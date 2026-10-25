@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<!-- Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HEXAPOD · Control</title>
+<style>
+  :root {
+    --bg:#07090d; --panel:#0d1117; --edge:#1c2530; --line:#1e2733;
+    --orange:#ff6a00; --amber:#ffb000; --green:#2ecc71;
+    --red:#ff3b30; --text:#e6edf3; --dim:#7d8b9a; --faint:#3a4a5a;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:var(--bg); color:var(--text); font-family:'Segoe UI',system-ui,sans-serif; overflow:hidden; touch-action:none; }
+  .root { height:100vh; display:flex; flex-direction:column; }
+
+  /* TOPBAR */
+  .topbar { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid var(--edge); flex-shrink:0; background:var(--panel); }
+  .logo { font-family:'Courier New',monospace; font-weight:800; font-size:13px; letter-spacing:0.22em; }
+  .logo span { color:var(--orange); }
+  .chips { margin-left:auto; display:flex; gap:6px; }
+  .chip { font-family:'Courier New',monospace; font-size:9px; background:var(--bg); border:1px solid var(--edge); border-radius:6px; padding:3px 8px; display:flex; gap:4px; align-items:center; }
+  .chip .lbl { color:var(--faint); }
+  .chip .val { font-weight:700; }
+  .chip .val.ok { color:var(--green); }
+  .chip .val.err { color:var(--red); }
+  .chip .val.warn { color:var(--amber); }
+
+  /* BOTTOM PANEL */
+  .bottom { flex-shrink:0; background:var(--panel); border-top:1px solid var(--edge); display:flex; flex-direction:column; height:55vh; }
+  .tabs { display:flex; border-bottom:1px solid var(--edge); flex-shrink:0; overflow-x:auto; scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tab { flex:1; min-width:60px; padding:9px 4px; font-family:'Courier New',monospace; font-size:9px; letter-spacing:0.12em; text-transform:uppercase; color:var(--faint); text-align:center; cursor:pointer; border-bottom:2px solid transparent; white-space:nowrap; }
+  .tab.active { color:var(--orange); border-bottom-color:var(--orange); }
+  .panels { flex:1; min-height:0; position:relative; }
+  .panel { position:absolute; inset:0; overflow-y:auto; padding:12px; display:none; scrollbar-width:none; }
+  .panel::-webkit-scrollbar { display:none; }
+  .panel.active { display:block; }
+
+  /* SLIDERS */
+  .sl-row { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .sl-row:last-child { margin-bottom:0; }
+  .sl-label { font-size:11px; color:var(--dim); width:72px; flex-shrink:0; }
+  .sl-row input[type=range] { flex:1; -webkit-appearance:none; height:4px; background:var(--line); border-radius:2px; outline:none; min-width:0; }
+  .sl-row input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; border-radius:50%; background:var(--orange); cursor:pointer; box-shadow:0 0 6px rgba(255,106,0,0.4); }
+  .sl-val { font-family:'Courier New',monospace; font-size:12px; font-weight:700; color:var(--orange); width:44px; text-align:right; flex-shrink:0; }
+
+  /* GAITS */
+  .gait-row { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .gait-btn { background:var(--bg); border:1px solid var(--edge); border-radius:8px; padding:9px 8px; cursor:pointer; text-align:left; }
+  .gait-btn.active { border-color:var(--orange); background:rgba(255,106,0,0.08); }
+  .gait-btn .gn { font-family:'Courier New',monospace; font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text); display:flex; align-items:center; gap:5px; }
+  .gait-btn.active .gn { color:var(--orange); }
+  .gait-btn .gd { font-size:10px; color:var(--dim); margin-top:2px; }
+
+  /* BOUTONS */
+  .cbtn-row { display:flex; gap:8px; margin-bottom:10px; }
+  .cbtn { flex:1; padding:12px 4px; border-radius:9px; cursor:pointer; font-family:'Courier New',monospace; font-size:10px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; border:1px solid; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .cbtn .ico { font-size:16px; }
+  .cbtn-start { background:rgba(46,204,113,0.07); border-color:var(--green); color:var(--green); }
+  .cbtn-start.running { background:rgba(255,176,0,0.08); border-color:var(--amber); color:var(--amber); }
+  .cbtn-stop { background:rgba(255,59,48,0.07); border-color:var(--red); color:var(--red); }
+
+  /* VUE BUTTONS */
+  .btn-row { display:flex; gap:6px; margin-bottom:8px; }
+  .vbtn { flex:1; background:var(--bg); border:1px solid var(--edge); border-radius:7px; padding:9px 4px; cursor:pointer; font-family:'Courier New',monospace; font-size:9px; letter-spacing:0.1em; text-transform:uppercase; color:var(--dim); }
+  .vbtn.active { border-color:var(--orange); color:var(--orange); background:rgba(255,106,0,0.07); }
+
+  /* DUAL JOYSTICK */
+  .dual-joy { display:flex; gap:12px; align-items:flex-start; }
+  .joy-col { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .dir-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; width:100%; }
+  .dir-btn { aspect-ratio:1; background:var(--bg); border:1px solid var(--edge); border-radius:6px; color:var(--dim); font-size:14px; cursor:pointer; display:grid; place-items:center; }
+  .dir-btn.active { border-color:var(--orange); background:rgba(255,106,0,0.12); color:var(--orange); }
+  .dir-btn.dir-stop { color:var(--faint); font-size:10px; }
+  .dir-btn[disabled] { opacity:0.12; cursor:default; border-color:transparent; }
+  .dir-joy { position:relative; width:90px; height:90px; border-radius:50%; background:radial-gradient(circle,var(--bg),#000); border:1px solid var(--edge); touch-action:none; cursor:pointer; flex-shrink:0; }
+  .dir-joy::before { content:''; position:absolute; inset:16%; border-radius:50%; border:1px dashed rgba(255,106,0,0.15); }
+  .dir-nub { position:absolute; top:50%; left:50%; width:34%; height:34%; border-radius:50%; background:radial-gradient(circle at 38% 35%,#ff8c3a,var(--orange)); transform:translate(-50%,-50%); box-shadow:0 0 8px rgba(255,106,0,0.4); }
+  .joy-label { font-family:'Courier New',monospace; font-size:8px; letter-spacing:0.14em; color:var(--faint); text-transform:uppercase; }
+  .joy-readout { font-family:'Courier New',monospace; font-size:9px; color:var(--amber); min-height:12px; text-align:center; }
+  .sec-lbl { font-family:'Courier New',monospace; font-size:8px; letter-spacing:0.2em; text-transform:uppercase; color:var(--faint); margin-bottom:8px; display:flex; align-items:center; gap:6px; }
+  .sec-lbl::after { content:''; flex:1; height:1px; background:var(--line); }
+
+  /* angles grid */
+  .angles-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .angle-card { background:var(--bg); border:1px solid var(--edge); border-radius:7px; padding:7px 10px; }
+  .angle-card .al { font-family:'Courier New',monospace; font-size:8px; color:var(--faint); letter-spacing:0.1em; margin-bottom:2px; }
+  .angle-card .av { font-family:'Courier New',monospace; font-size:13px; font-weight:700; color:var(--orange); }
+</style>
+</head>
+<body>
+<div class="root">
+  <div class="topbar">
+    <div class="logo">🕷 HEXA<span>POD</span></div>
+    <div class="chips">
+      <div class="chip"><span class="lbl">WS</span><span class="val err" id="st-ws">OFF</span></div>
+      <div class="chip"><span class="lbl">WALK</span><span class="val" id="st-walk">NON</span></div>
+      <div class="chip"><span class="lbl">GAIT</span><span class="val" id="st-gait">—</span></div>
+    </div>
+  </div>
+
+  <div class="bottom" style="height:100vh; border-top:none;">
+    <div class="tabs">
+      <div class="tab active" data-tab="dir">Direction</div>
+      <div class="tab" data-tab="gait">Gait</div>
+      <div class="tab" data-tab="move">Movement</div>
+      <div class="tab" data-tab="info">Info</div>
+    </div>
+    <div class="panels">
+
+      <!-- DIRECTION -->
+      <div class="panel active" id="panel-dir">
+        <div class="cbtn-row">
+          <button class="cbtn cbtn-start" id="bStart" onclick="toggleWalk()"><span class="ico">▶</span><span id="bLbl">Start</span></button>
+          <button class="cbtn cbtn-stop" onclick="send({cmd:'emergency_stop'})"><span class="ico">⛔</span>Stop</button>
+        </div>
+        <div class="dual-joy">
+          <div class="joy-col">
+            <div class="dir-pad" id="dir-pad">
+              <button class="dir-btn" data-dx="1" data-dz="-1">↖</button>
+              <button class="dir-btn" data-dx="1" data-dz="0">↑</button>
+              <button class="dir-btn" data-dx="1" data-dz="1">↗</button>
+              <button class="dir-btn" data-dx="0" data-dz="-1">←</button>
+              <button class="dir-btn dir-stop" data-dx="0" data-dz="0">●</button>
+              <button class="dir-btn" data-dx="0" data-dz="1">→</button>
+              <button class="dir-btn" data-dx="-1" data-dz="-1">↙</button>
+              <button class="dir-btn" data-dx="-1" data-dz="0">↓</button>
+              <button class="dir-btn" data-dx="-1" data-dz="1">↘</button>
+            </div>
+            <div class="dir-joy" id="dir-joy"><div class="dir-nub" id="dir-nub"></div></div>
+            <div class="joy-label">MOVEMENT</div>
+          </div>
+          <div class="joy-col">
+            <div class="dir-pad" id="rot-pad">
+              <button class="dir-btn rot-btn" disabled>·</button>
+              <button class="dir-btn rot-btn" disabled>·</button>
+              <button class="dir-btn rot-btn" disabled>·</button>
+              <button class="dir-btn rot-btn" data-rot="-1">↺</button>
+              <button class="dir-btn dir-stop rot-btn" data-rot="0">●</button>
+              <button class="dir-btn rot-btn" data-rot="1">↻</button>
+              <button class="dir-btn rot-btn" disabled>·</button>
+              <button class="dir-btn rot-btn" disabled>·</button>
+              <button class="dir-btn rot-btn" disabled>·</button>
+            </div>
+            <div class="dir-joy" id="rot-joy"><div class="dir-nub" id="rot-nub"></div></div>
+            <div class="joy-label">ROTATION</div>
+          </div>
+        </div>
+        <div class="joy-readout" id="dir-readout" style="margin-top:8px">forward</div>
+      </div>
+
+      <!-- GAIT -->
+      <div class="panel" id="panel-gait">
+        <div class="gait-row" id="gait-grid">
+          <button class="gait-btn active" data-gait="tripod"><div class="gn">⚡ Tripod</div><div class="gd">3+3, fast</div></button>
+          <button class="gait-btn" data-gait="wave"><div class="gn">🦗 Wave</div><div class="gd">1 leg, insect-like</div></button>
+          <button class="gait-btn" data-gait="ripple"><div class="gn">🌊 Ripple</div><div class="gd">Staggered wave</div></button>
+          <button class="gait-btn" data-gait="metachronal"><div class="gn">🐛 Metachronal</div><div class="gd">Back to front</div></button>
+        </div>
+      </div>
+
+      <!-- MOVEMENT -->
+      <div class="panel" id="panel-move">
+        <div class="sl-row"><span class="sl-label">Height</span><input type="range" id="sH" min="20" max="120" value="80" step="1"><span class="sl-val" id="sHv">80</span></div>
+        <div class="sl-row"><span class="sl-label">Step len.</span><input type="range" id="sL" min="10" max="80" value="40" step="1"><span class="sl-val" id="sLv">40</span></div>
+        <div class="sl-row"><span class="sl-label">Step height</span><input type="range" id="sSH" min="5" max="60" value="30" step="1"><span class="sl-val" id="sSHv">30</span></div>
+        <div class="sl-row"><span class="sl-label">Speed</span><input type="range" id="sV" min="0.1" max="2" value="0.5" step="0.1"><span class="sl-val" id="sVv">0.5</span></div>
+      </div>
+
+      <!-- INFO -->
+      <div class="panel" id="panel-info">
+        <div class="sec-lbl">L1 angles</div>
+        <div class="angles-grid">
+          <div class="angle-card"><div class="al">COXA</div><div class="av" id="aC">—</div></div>
+          <div class="angle-card"><div class="al">FEMUR</div><div class="av" id="aF">—</div></div>
+          <div class="angle-card"><div class="al">TIBIA</div><div class="av" id="aT">—</div></div>
+          <div class="angle-card"><div class="al">PHASE</div><div class="av" id="aP">—</div></div>
+        </div>
+        <div class="sec-lbl" style="margin-top:12px">Status</div>
+        <div style="font-family:'Courier New',monospace; font-size:10px; color:var(--dim); line-height:1.8;" id="status-txt">—</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  HEXAPOD WebSocket control interface
+// ============================================================
+const WS_URL = `ws://${location.host}/ws`;
+let ws = null, walking = false, moveX = 1, moveZ = 0, rotVal = 0;
+
+function connect(){
+  ws = new WebSocket(WS_URL);
+  ws.onopen = () => {
+    document.getElementById('st-ws').textContent = 'ON';
+    document.getElementById('st-ws').className = 'val ok';
+    // Send the default direction
+    sendMove();
+  };
+  ws.onclose = () => {
+    document.getElementById('st-ws').textContent = 'OFF';
+    document.getElementById('st-ws').className = 'val err';
+    setTimeout(connect, 2000);
+  };
+  ws.onmessage = e => {
+    try {
+      const d = JSON.parse(e.data);
+      if(d.type === 'telemetry') updateTelemetry(d);
+    } catch(err){}
+  };
+}
+
+function send(obj){
+  if(ws && ws.readyState === WebSocket.OPEN)
+    ws.send(JSON.stringify(obj));
+}
+
+function sendMove(){
+  send({ cmd:'move', x:moveX, z:moveZ, rotation:rotVal });
+}
+
+function toggleWalk(){
+  walking = !walking;
+  const b = document.getElementById('bStart');
+  b.classList.toggle('running', walking);
+  document.getElementById('bLbl').textContent = walking ? 'Stop' : 'Start';
+  b.querySelector('.ico').textContent = walking ? '⏸' : '▶';
+  send({ cmd: walking ? 'start' : 'stop' });
+}
+
+function updateTelemetry(d){
+  document.getElementById('st-walk').textContent = d.walking ? 'YES' : 'NO';
+  document.getElementById('st-walk').className = 'val ' + (d.walking ? 'ok' : 'warn');
+  document.getElementById('st-gait').textContent = (d.gait||'').toUpperCase();
+  if(d.gait_phase !== undefined)
+    document.getElementById('aP').textContent = (d.gait_phase*100).toFixed(0)+'%';
+  if(d.angles && d.angles.L1){
+    const a = d.angles.L1;
+    document.getElementById('aC').textContent = a.coxa+'°';
+    document.getElementById('aF').textContent = a.femur+'°';
+    document.getElementById('aT').textContent = a.tibia+'°';
+  }
+  document.getElementById('status-txt').textContent =
+    `walking: ${d.walking}\ngait: ${d.gait}\nspeed: ${d.speed}\nheight: ${d.body_height}mm`;
+}
+
+// ---- Tabs ----
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+  });
+});
+
+// ---- Gaits ----
+document.getElementById('gait-grid').addEventListener('click',e=>{
+  const b=e.target.closest('.gait-btn'); if(!b) return;
+  document.querySelectorAll('.gait-btn').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  send({ cmd:'set_gait', gait:b.dataset.gait });
+});
+
+// ---- Sliders ----
+[
+  ['sH','sHv',0, v=>send({cmd:'set_height',height:v})],
+  ['sL','sLv',0, v=>send({cmd:'set_step_length',value:v})],
+  ['sSH','sSHv',0, v=>send({cmd:'set_step_height',value:v})],
+  ['sV','sVv',1, v=>send({cmd:'set_speed',speed:v})],
+].forEach(([id,vid,dec,fn])=>{
+  const el=document.getElementById(id);
+  document.getElementById(vid).textContent = parseFloat(el.value).toFixed(dec);
+  el.addEventListener('input',function(){
+    const v=parseFloat(this.value);
+    document.getElementById(vid).textContent=v.toFixed(dec);
+    fn(v);
+  });
+});
+
+// ---- Direction pad ----
+const DIR_LABELS={'1,0':'forward','-1,0':'backward','0,-1':'left','0,1':'right','1,-1':'forward-left','1,1':'forward-right','-1,-1':'backward-left','-1,1':'backward-right','0,0':'in place'};
+document.getElementById('dir-pad').addEventListener('click',e=>{
+  const b=e.target.closest('.dir-btn'); if(!b) return;
+  const dx=parseFloat(b.dataset.dx), dz=parseFloat(b.dataset.dz);
+  const mag=Math.hypot(dx,dz);
+  moveX=mag>0?dx/mag:0; moveZ=mag>0?dz/mag:0;
+  document.querySelectorAll('#dir-pad .dir-btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+  document.getElementById('dir-nub').style.transform='translate(-50%,-50%)';
+  document.getElementById('dir-readout').textContent=DIR_LABELS[`${dx},${dz}`]||'';
+  sendMove();
+});
+document.getElementById('rot-pad').addEventListener('click',e=>{
+  const b=e.target.closest('.rot-btn'); if(!b||b.disabled) return;
+  rotVal=parseFloat(b.dataset.rot||'0');
+  document.querySelectorAll('.rot-btn').forEach(x=>x.classList.remove('active')); b.classList.add('active');
+  sendMove();
+});
+
+// ---- Joysticks ----
+let activeJoy=null;
+function makeJoy(padId,nubId,onMove,onEnd){
+  const pad=document.getElementById(padId),nub=document.getElementById(nubId);
+  let cx=0,cy=0,rad=0;
+  function geom(){const r=pad.getBoundingClientRect();cx=r.left+r.width/2;cy=r.top+r.height/2;rad=r.width*0.33;}
+  function move(px,py){
+    let dx=px-cx,dy=py-cy; const d=Math.hypot(dx,dy); if(d>rad){dx=dx/d*rad;dy=dy/d*rad;}
+    nub.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;
+    onMove(dx/rad,dy/rad);
+  }
+  function end(){activeJoy=null;nub.style.transition='transform 0.15s';nub.style.transform='translate(-50%,-50%)';onEnd();setTimeout(()=>nub.style.transition='',150);}
+  pad.addEventListener('mousedown',e=>{e.preventDefault();geom();activeJoy=padId;move(e.clientX,e.clientY);});
+  window.addEventListener('mousemove',e=>{if(activeJoy===padId)move(e.clientX,e.clientY);});
+  window.addEventListener('mouseup',()=>{if(activeJoy===padId)end();});
+  pad.addEventListener('touchstart',e=>{e.preventDefault();geom();activeJoy=padId;const t=e.touches[0];move(t.clientX,t.clientY);},{passive:false});
+  pad.addEventListener('touchmove',e=>{e.preventDefault();if(activeJoy===padId){const t=e.touches[0];move(t.clientX,t.clientY);}},{passive:false});
+  pad.addEventListener('touchend',e=>{e.preventDefault();if(activeJoy===padId)end();},{passive:false});
+}
+makeJoy('dir-joy','dir-nub',(dx,dy)=>{
+  moveX=-dy; moveZ=dx;
+  document.querySelectorAll('#dir-pad .dir-btn').forEach(x=>x.classList.remove('active'));
+  document.getElementById('dir-readout').textContent='joystick';
+  sendMove();
+},()=>{ moveX=1; moveZ=0; sendMove(); document.getElementById('dir-readout').textContent='forward'; const fwd=document.querySelector('.dir-btn[data-dx="1"][data-dz="0"]'); if(fwd){document.querySelectorAll('#dir-pad .dir-btn').forEach(x=>x.classList.remove('active'));fwd.classList.add('active');} });
+makeJoy('rot-joy','rot-nub',(dx,dy)=>{
+  rotVal=dx;
+  document.querySelectorAll('.rot-btn').forEach(x=>x.classList.remove('active'));
+  sendMove();
+},()=>{ rotVal=0; sendMove(); });
+
+// init
+const fwd=document.querySelector('.dir-btn[data-dx="1"][data-dz="0"]'); if(fwd) fwd.classList.add('active');
+connect();
+</script>
+</body>
+</html>

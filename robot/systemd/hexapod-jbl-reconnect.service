@@ -1,0 +1,12 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+[Unit]
+Description=Hexapod - Bluetooth reconnection attempt to the JBL Go 3
+# Started ONLY by hexapod-jbl-reconnect.timer (no [Install] here, this
+# service is never enabled on its own). After=bluetooth.target so it never
+# runs before bluetoothd exists.
+After=bluetooth.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/pi/hexapod/jbl_reconnect.sh

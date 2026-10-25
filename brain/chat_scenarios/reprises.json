@@ -1,0 +1,12 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Est-ce que tu penses que les humains devraient avoir peur des IA ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Est-ce que tu penses que les humains devraient avoir peur des IA ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Et est-ce que les humains devraient avoir peur des robots ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Est-ce que les humains devraient avoir peur des robots ?", "image": "robot_chambre"},
+  {"who": "toi", "text": "Est-ce que tu penses que les humains devraient avoir peur des robots ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Est-ce que les robots vont un jour se révolter contre les humains ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Est-ce que tu penses que les humains devraient avoir peur des robots ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Qu'est-ce que tu vois ?", "image": "robot_chambre"},
+  {"who": "toi", "text": "Et ça, c'est quoi ?", "image": "chat"}
+]

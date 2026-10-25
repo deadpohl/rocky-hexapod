@@ -1,0 +1,14 @@
+{
+ "base": 15,
+ "base_a": 3,
+ "base_b": 3,
+ "base_c": 3,
+ "clip": 1,
+ "shell": 12,
+ "coxa": 11,
+ "femur": 9,
+ "tibia": 5,
+ "cap_tpu": 2,
+ "assembly": 8,
+ "splice": 1
+}

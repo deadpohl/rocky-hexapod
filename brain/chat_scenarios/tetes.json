@@ -1,0 +1,13 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Fais ta tête de blasé.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Montre-moi que tu es triste.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Et là, fais l'étonné !", "image": "robot_fabien"},
+  {"who": "toi", "text": "Tu as vu la porte ?", "image": "robot_porte_1"},
+  {"who": "toi", "text": "Fais-moi un clin d'oeil.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Prends un air méfiant.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Je suis un peu triste aujourd'hui.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Ferme les yeux.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Fais une tête de quelqu'un qui réfléchit très fort.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Fais une tête toute mignonne.", "image": "robot_fabien"}
+]

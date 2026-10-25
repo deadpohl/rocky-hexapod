@@ -1,0 +1,16 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Regarde, je te présente mon chat.", "image": "chat"},
+  {"who": "initiative", "image": "chat_neige"},
+  {"who": "toi", "text": "Et ça, c'est le chien des voisins.", "image": "chien"},
+  {"who": "toi", "text": "Tu sais ce que c'est, ça ?", "image": "plante"},
+  {"who": "initiative", "image": "araignee"},
+  {"who": "toi", "text": "Qu'est-ce que tu vois ?", "image": "pigeon"},
+  {"who": "toi", "text": "C'est un poisson rouge, il s'appelle Gloup.", "image": "poisson"},
+  {"who": "initiative", "image": "robot_porte_1"},
+  {"who": "toi", "text": "Regarde qui est là !", "image": "robot_porte_2"},
+  {"who": "toi", "text": "Pourquoi tu poses autant de questions ?"},
+  {"who": "ennui", "image": "robot_chambre"},
+  {"who": "initiative", "image": "fourmi"},
+  {"who": "musique", "image": "robot_chambre"}
+]

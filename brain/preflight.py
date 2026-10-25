@@ -1,0 +1,304 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""
+preflight.py -- Check before filming (rocky_voice.py --check): everything
+that can ruin a take, in ~10s, WITHOUT sound or movement (the microphone is
+only listened to for one second to check that it picks up sound).
+
+OK = good, !! = keep an eye on it, KO = fix before filming.
+"""
+import os
+import re
+import subprocess
+import time
+
+import numpy as np
+import requests
+import sounddevice as sd
+
+import voice_core as vc
+
+# 12b LLM (8.6 GB with an 8192 context, measured; going from 4096 to 8192
+# costs +240 MB) + XTTS + whisper int8. XTTS's GPT in half precision saves
+# 588 MB (see voice_core.load_xtts), a 6144 context another 360 MB and 5120
+# about 180 more (see rocky_voice --num-ctx).
+GPU_NEEDED_MB = 10120
+# Programs that take graphics card memory (seen in nvidia-smi): close them
+# before starting Rocky (reminded at every launch).
+HEAVY_APPS = {"chrome.exe": "Chrome", "msedge.exe": "Edge", "firefox.exe": "Firefox", "brave.exe": "Brave",
+              "opera.exe": "Opera", "photoshop.exe": "Photoshop", "adobe premiere pro.exe": "Premiere",
+              "afterfx.exe": "After Effects", "lightroom.exe": "Lightroom", "acrobat.exe": "Acrobat",
+              "acrocef.exe": "Acrobat", "resolve.exe": "DaVinci Resolve", "blender.exe": "Blender",
+              "obs64.exe": "OBS", "snapmaker-orca.exe": "the slicer (Snapmaker Orca)", "orca-slicer.exe": "OrcaSlicer",
+              "prusa-slicer.exe": "PrusaSlicer", "bambu-studio.exe": "Bambu Studio", "ultimaker-cura.exe": "Cura",
+              "discord.exe": "Discord", "steam.exe": "Steam", "vlc.exe": "VLC", "capcut.exe": "CapCut"}
+LAUNCH_WAIT_S = 120     # at launch, not enough memory: it waits for you to close programs (Enter: launch anyway)
+RAM_NEEDED_MB = 8000    # Rocky ~4 GB + llama.cpp ~1.5 GB (measured), with some margin
+
+
+class Report:
+    def __init__(self):
+        self.ko = 0
+
+    def ok(self, msg):
+        print(f"  OK  {msg}")
+
+    def warn(self, msg):
+        print(f"  !!  {msg}")
+
+    def bad(self, msg):
+        self.ko += 1
+        print(f"  KO  {msg}")
+
+
+def _ollama(r, model):
+    base = vc.OLLAMA_URL.rsplit("/api/", 1)[0]
+    try:
+        names = [m["name"] for m in requests.get(f"{base}/api/tags", timeout=3).json()["models"]]
+    except (requests.RequestException, ValueError, KeyError):
+        return r.bad("Ollama is not responding (start the Ollama app)")
+    if model in names or f"{model}:latest" in names:
+        r.ok(f"Ollama, model {model} installed")
+    else:
+        r.bad(f"model {model} missing from Ollama ({len(names)} models installed)")
+    try:
+        loaded = [m["name"] for m in requests.get(f"{base}/api/ps", timeout=3).json()["models"]]
+        others = [n for n in loaded if not n.startswith(model)]
+        if others:
+            r.warn(f"other models in VRAM: {', '.join(others)} (they take up space)")
+    except (requests.RequestException, ValueError, KeyError):
+        pass
+
+
+def vram_mb():
+    """(used, total) in MB over the whole card, other programs included, or
+    None. Uses nvidia-smi: on Windows, torch.cuda.mem_get_info reports ~1.1 GB
+    more free memory than there really is (measured)."""
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        used, total = (int(x) for x in out.strip().splitlines()[0].split(","))
+        return used, total
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def ram_mb():
+    """(available, total) PC RAM in MB, or None (Windows only)."""
+    try:
+        import ctypes
+
+        class MemStatus(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+        st = MemStatus()
+        st.dwLength = ctypes.sizeof(MemStatus)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return None
+        return st.ullAvailPhys // 2 ** 20, st.ullTotalPhys // 2 ** 20
+    except (AttributeError, OSError):
+        return None
+
+
+def gpu_apps():
+    """Names of the HEAVY_APPS programs using the graphics card (nvidia-smi
+    table; on Windows the per-program memory is unreadable, "N/A"), and the
+    compute programs with their memory ("python.exe 3200 MB": ComfyUI...)."""
+    try:
+        out = subprocess.run(["nvidia-smi"], capture_output=True, text=True, timeout=5,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    found = []
+    for line in out.splitlines():
+        m = re.search(r"\s(C\+G|C|G)\s+(.+?)\s+(\d+)?(?:MiB|N/A)\s*\|\s*$", line)
+        if not m:
+            continue
+        exe = m.group(2).replace("/", "\\").rsplit("\\", 1)[-1].strip().lower()
+        if exe in HEAVY_APPS:
+            found.append(HEAVY_APPS[exe])
+        elif m.group(3) and int(m.group(3)) >= 300:
+            found.append(f"{exe} ({int(m.group(3))} MB)")
+    return sorted(set(found))
+
+
+def stale_llama_servers():
+    """llama-server.exe left over from a Rocky session (or a test bench):
+    they hold ~8.5 GB of the card. List of psutil.Process, empty if psutil is
+    missing."""
+    try:
+        import psutil
+        return [p for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == "llama-server.exe"]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def launch_check(need_mb=GPU_NEEDED_MB, wait_s=LAUNCH_WAIT_S):
+    """At every Rocky launch, before loading the models: reminder to close
+    everything, free graphics card memory, memory-hungry programs open. Not
+    enough memory: it waits for you to close programs (checks again every 3s,
+    Enter to launch anyway). Returns the free VRAM (MB) or None."""
+    print("\n[lancement] Reminder: close the browser, Photoshop, Premiere, the slicer... before Rocky.")
+    for p in stale_llama_servers():
+        try:
+            print(f"[lancement] an old model server is still running (pid {p.pid}): closing it")
+            p.kill()
+        except Exception as e:  # noqa: BLE001
+            print(f"[lancement] cannot close it ({e}): close llama-server.exe in the Task Manager")
+    if stale_llama_servers():
+        time.sleep(2.0)
+    until, warned = time.time() + wait_s, False
+    while True:
+        mb = vram_mb()
+        if mb is None:
+            print("[lancement] graphics card memory unreadable (nvidia-smi): launching anyway")
+            return None
+        free = mb[1] - mb[0]
+        apps = gpu_apps()
+        if free >= need_mb:
+            if apps:
+                print(f"[lancement] card: {free / 1024:.1f} GB free, enough for now. Still open: "
+                      f"{', '.join(apps)} (they may take some back during the session)")
+            else:
+                print(f"[lancement] card: {free / 1024:.1f} GB free -- OK")
+            return free
+        if not warned:
+            print("\n" + "!" * 70)
+            print(f"[lancement] WARNING: {free / 1024:.1f} GB free on the graphics card, Rocky needs "
+                  f"~{need_mb / 1024:.1f} GB. Otherwise everything slows down (Windows spills over into PC memory).")
+            print(f"[lancement] To close: {', '.join(apps) if apps else 'the open programs (no known one found)'}")
+            print("[lancement] Checking again every 3s. Enter: launch anyway.")
+            print("!" * 70)
+            warned = True
+        if time.time() > until:
+            print("[lancement] still not enough room: launching anyway")
+            return free
+        if _enter_pressed(3.0):
+            print("[lancement] launching anyway, as you asked")
+            return free
+
+
+def _enter_pressed(seconds):
+    """Waits `seconds`; True if Enter was pressed (Windows console)."""
+    try:
+        import msvcrt
+    except ImportError:
+        time.sleep(seconds)
+        return False
+    end = time.time() + seconds
+    while time.time() < end:
+        if msvcrt.kbhit() and msvcrt.getwch() in ("\r", "\n"):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _gpu(r):
+    mb = vram_mb()
+    if mb is None:
+        return r.warn("VRAM: nvidia-smi unreadable")
+    used, total = mb
+    free = total - used
+    msg = f"free VRAM {free / 1024:.1f} GB of {total / 1024:.1f}"
+    if free >= GPU_NEEDED_MB:
+        r.ok(msg)
+    else:
+        r.warn(msg + f" -- ~{GPU_NEEDED_MB / 1024:.0f} GB needed: close Premiere/the slicer, otherwise everything slows down")
+    ram = ram_mb()
+    if ram:
+        msg = f"free RAM {ram[0] / 1024:.1f} GB of {ram[1] / 1024:.0f}"
+        r.ok(msg) if ram[0] >= RAM_NEEDED_MB else r.warn(msg + " -- Rocky takes ~6 GB: close what uses it")
+
+
+def _audio(r, args):
+    try:
+        out, wasapi = vc.output_device()
+        out = out if out is not None else sd.default.device[1]
+        r.ok(f"output: {sd.query_devices(out)['name']}" + ("" if args.speaker else " (Windows default)")
+             + (", via WASAPI" if wasapi is not None else ", via MME"))
+    except Exception as e:  # noqa: BLE001
+        r.bad(f"audio output: {e}")
+    try:
+        dev = vc.MIC_DEVICE if vc.MIC_DEVICE is not None else sd.default.device[0]
+        name = sd.query_devices(dev)["name"]
+        rec = sd.rec(vc.MIC_RATE, samplerate=vc.MIC_RATE, channels=1, dtype="float32", device=vc.MIC_DEVICE)
+        sd.wait()
+        level = float(np.sqrt(np.mean(rec ** 2)))
+        msg = f"microphone: {name}" + ("" if args.mic else " (Windows default)") + f", level {level:.4f}"
+        if level < 1e-5:
+            r.bad(msg + " -- total silence: microphone muted, or DJI receiver not paired?")
+        else:
+            r.ok(msg)
+    except Exception as e:  # noqa: BLE001
+        r.bad(f"microphone: {e}")
+
+
+def _camera(r, source):
+    import cv2
+    cap = cv2.VideoCapture(int(source), cv2.CAP_DSHOW) if str(source).isdigit() else cv2.VideoCapture(str(source))
+    ok, frame = (cap.read() if cap.isOpened() else (False, None))
+    cap.release()
+    if ok and frame is not None:
+        h, w = frame.shape[:2]
+        light = float(frame.mean())
+        msg = f"camera {source}: {w}x{h}, brightness {light:.0f}/255"
+        r.warn(msg + " -- quite dark, it will see poorly") if light < 40 else r.ok(msg)
+    else:
+        r.bad(f"camera {source}: no image")
+
+
+def _robot(r, url):
+    base = url.replace("ws://", "http://").rsplit("/ws", 1)[0]
+    try:
+        st = requests.get(f"{base}/status", timeout=2).json()
+    except (requests.RequestException, ValueError):
+        return r.bad(f"robot unreachable ({base}): Pi on, same WiFi, main_serial.py running?")
+    r.ok(f"robot reachable: standing={st.get('standing')}, mode={st.get('mode')}, armed={st.get('armed')}")
+    if not st.get("standing"):
+        r.warn("robot lying down: autonomous mode (L1+B) will be refused until it stands up")
+    try:
+        hb = requests.get(f"{base}/rocky/heartbeat", timeout=2).json()
+    except (requests.RequestException, ValueError):
+        return r.bad("robot without /rocky/heartbeat: Pi code not up to date (git pull + restart)")
+    if "tof_ok" not in hb:
+        r.warn("robot without ToF in its code: git pull on the Pi")
+    elif hb.get("tof_ok"):
+        r.ok(f"ToF: {hb.get('tof_mm')} mm" + (" -- OBSTACLE ahead" if hb.get("obstacle") else ""))
+    else:
+        r.warn("ToF missing: only the A button (STOP) protects autonomous walking")
+    try:
+        import websocket
+        websocket.create_connection(url, timeout=3).close()
+        r.ok("robot WebSocket")
+    except Exception as e:  # noqa: BLE001
+        r.bad(f"robot WebSocket: {e}")
+
+
+def run(args, model):
+    t = time.time()
+    r = Report()
+    print("\n=== Check before filming (no sound, no movement) ===")
+    _ollama(r, model)   # with --llm llamacpp too: the model file comes from Ollama
+    if getattr(args, "llm", "ollama") == "llamacpp":
+        import llm
+        exe = os.path.join(llm.LLAMACPP_DIR, "llama-server.exe")
+        r.ok("llama.cpp present") if os.path.exists(exe) else r.bad(f"llama.cpp missing: {exe} (see llm.py)")
+    _gpu(r)
+    _audio(r, args)
+    if vc.voice_exists(args.speaker_wav):
+        r.ok(f"reference voice: {os.path.basename(args.speaker_wav)}")
+    else:
+        r.bad(f"reference voice not found: {args.speaker_wav}")
+    if not args.no_cam:
+        _camera(r, args.camera)
+    if args.robot:
+        _robot(r, args.robot)
+    elif args.body:
+        r.warn("dry-run body (--body without --robot): nothing will be sent to the robot")
+    print(f"=== {'READY' if r.ko == 0 else f'{r.ko} problem(s) to fix'} ({time.time() - t:.0f}s) ===")
+    return r.ko == 0

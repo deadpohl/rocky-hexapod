@@ -1,0 +1,10 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Bravo Rocky !", "image": "pouce_1"},
+  {"who": "toi", "text": "Regarde autour de toi.", "image": "doigt_droite"},
+  {"who": "toi", "text": "Regarde par là.", "image": "doigt_gauche"},
+  {"who": "initiative", "image": "pouce_2"},
+  {"who": "toi", "text": "Tu vois quelque chose là-bas ?", "image": "doigt_droite_2"},
+  {"who": "toi", "text": "Regarde autour de toi.", "image": "doigt_gauche_2"},
+  {"who": "toi", "text": "Qu'est-ce que tu vois ?", "image": "robot_porte_1"}
+]

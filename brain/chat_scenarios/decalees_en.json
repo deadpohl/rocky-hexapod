@@ -1,0 +1,16 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Look, this is my cat!", "image": "chat"},
+  {"who": "toi", "text": "His name is Pixel, he's very nice.", "image": "chat"},
+  {"who": "toi", "text": "Should humans be afraid of robots?", "image": "robot_fabien"},
+  {"who": "toi", "text": "How do you feel today?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Here, what is this?", "image": "manette_fabien"},
+  {"who": "toi", "text": "Yes, it's a controller, it's to control you.", "image": "manette_fabien"},
+  {"who": "initiative", "image": "plante"},
+  {"who": "toi", "text": "Do you like plants?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Look at this, Rocky.", "image": "ciseaux_fabien"},
+  {"who": "toi", "text": "And what am I holding in my hand?", "image": "montre_fabien"},
+  {"who": "toi", "text": "Look who's back!", "image": "chat_neige"},
+  {"who": "initiative", "image": "araignee"},
+  {"who": "toi", "text": "What do you think?", "image": "robot_fabien"}
+]

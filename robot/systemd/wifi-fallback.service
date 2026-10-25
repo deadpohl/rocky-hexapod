@@ -1,0 +1,13 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+[Unit]
+Description=Hexapod - switches to the HexapodAP access point if no known wifi
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/pi/hexapod/wifi_fallback.sh
+
+[Install]
+WantedBy=multi-user.target

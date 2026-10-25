@@ -1,0 +1,7 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "initiative", "image": "robot_porte_1"},
+  {"who": "toi", "text": "Regarde qui est là !", "image": "robot_porte_2"},
+  {"who": "toi", "text": "Elle s'appelle Zoé, c'est ma petite voisine.", "image": "robot_porte_2"},
+  {"who": "toi", "text": "Et moi, tu me reconnais ?", "image": "robot_fabien"}
+]

@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local settings (IP, Bluetooth addresses, hotspot password): copy the
+# settings.example.conf next to them and edit, never commit the real ones
+robot/settings.conf
+brain/settings.conf
+
+# Archives, logs
+*.zip
+*.log
+*.tmp
+
+# Robot runtime state (written by the scripts on the Pi)
+robot/.robot_state.json
+robot/.robot_activity.json
+robot/.display_state.json
+robot/.rocky_face.json*
+robot/.skin_state.json
+robot/.lux.json
+robot/wifi_backup/
+robot/display/screens/custom/
+robot/display/screens/luminosite.txt
+
+# Brain (PC): Python environment, downloaded models, caches, logs, and no
+# audio at all (voices, recordings)
+/tools/
+brain/.venv-tts/
+brain/assets/
+brain/models/
+brain/voice_cache/
+brain/fillers_cache/
+brain/logs/
+brain/memory/
+brain/chat_scenarios/images/
+brain/*.wav
+
+# Body CAD (body/): intermediate files, release zips, old part versions,
+# your own settings, and the DS3218 vendor STEP (not redistributable)
+body/.venv/
+body/build/
+body/releases/
+body/stl/archive/
+body/settings.json
+body/cad/vendor/

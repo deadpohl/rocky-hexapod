@@ -1,0 +1,67 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Rocky's behaviors: "off" to turn one off, then restart Rocky.
+# For a single session: rocky_voice.py --off startle,imitation
+# (detail of each one in features.py)
+
+# Body
+breathing = off           # the body breathes at rest (off: the servos were shaking all the time)
+inspiration = on          # it takes a breath just before speaking
+nose_up = on              # it raises its nose to see a standing human in full
+body_follows = on         # the body turns toward your face, feet fixed
+nods = on                 # a small nod when you pause while talking
+personal_space = on       # it leans the torso back when you get the camera too close
+imitation = on            # you tilt your head, it tilts its body the same way
+follow_offscreen = on     # you leave the frame through an edge, it turns to find you again
+startle = on              # it startles at sudden noises
+ears_perk = on            # you call it: a startled, attentive reaction, eyes wide open, body turned toward you
+shared_attention = on     # you turn your head toward something: its eyes, then its body, look the same way
+examine = on              # you show it something: it leans the torso forward to examine it
+laugh = on                # you laugh: it laughs with you (small bounces, laughing eyes)
+body_emotions = on        # its body follows the mood of its eyes (sad: slumped; amazed: nose raised...)
+wave_back = on            # you wave at it: it waves back with its leg
+rhythm = on               # you tap a rhythm (hands, table): it repeats it by tapping its foot
+pride = on                # it finds what it was looking for: a victory wiggle; otherwise it looks disappointed
+
+# Eyes
+eye_gaze = on             # its eyes look at what it is looking at (your face, the thing pointed out)
+thinking_gaze = on        # its eyes look up when it is thinking
+follow_motion = on        # with no face in view, its eyes follow what moves (ball, cat, hand)
+listening_reactions = on  # while you talk, its eyes react to your words (sad, amazed...)
+expressions = on          # eye expressions (happy, sad, curious...)
+wink = on                 # a wink now and then instead of a smile
+dj_eyes = on              # music: its eyes become an equalizer that jumps on the beat (otherwise they just smile)
+sentence_blink = on       # it blinks at pauses in its voice, like at the end of a sentence
+eyes_dance = on           # its eyes pulse on the beat of the music
+
+# Music
+dance = on                # it reacts to music
+music_nod = off           # it nods its head in rhythm, and only really dances if you tell it to "danse" (off: it was dancing as soon as there was music, as before)
+
+# Initiative
+comments = on             # it comments on its own when the scene changes
+alien_descriptions = on   # new thing: described like an alien engineer ("hairy biological machine")
+new_topic = on            # its spontaneous comments avoid what it already talked about (otherwise it loops on the tripod)
+scan = on                 # it turns on its own to look elsewhere when no one is talking
+look_around = on          # it looks around on its own when no one is talking to it
+impatience = on           # it gets impatient when ignored for a long time
+wait = on                 # "wait, I'll be back": it stays quiet until you return, then greets you
+curiosity = on            # it goes to look at a new object in the room on its own
+
+# Requests
+timer = on                # "remind me in 10 minutes to...": it warns you at the time, and insists once
+photo = on                # "take my photo": three, two, one, click (RockyVideos\photos)
+adjustable_voice = on     # "speak louder / slower": the volume and pace of its voice
+checked_voice = off       # the end of each sentence is checked by Whisper: invented syllables are cut (off: it was cutting mid-word)
+time = on                 # it knows the time and date when you bring it up
+look_at_someone = on      # "look at Alice": it turns to her (a known face) and talks to her
+hide_and_seek = on        # hide and seek: it counts to ten with its eyes closed, then looks for you
+face_on_request = on      # "make your bored face": the expression and posture asked for
+
+# Listening
+known_voice = on          # it recognizes your voice: when it's not you speaking, it knows
+
+
+# Objects
+object_photos = on        # it keeps a photo of objects you show it, to find them again
+go_to = on                # "go to the water bottle": it walks to it (otherwise it only looks for it)

@@ -1,0 +1,13 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# gemma4:12b without the MTP draft model (speculative decoding), which is the first thing to fail when VRAM is full.
+# Create it with: ollama create gemma4-12b-nodraft -f Modelfile.gemma4-nodraft  (replace the two FROM paths below with the blobs of the already downloaded gemma4:12b: run `ollama show --modelfile gemma4:12b` and copy its two FROM lines).
+FROM <path to your Ollama models folder>\blobs\sha256-bb722270d54346adc198f213851dbe0207e87c3ecf2a0aff4d92262726215391
+FROM <path to your Ollama models folder>\blobs\sha256-0cb0cd0a5c499d92942caa22fe5abb98f6e8874868d590e2b094ece4ac8e6d28
+TEMPLATE {{ .Prompt }}
+RENDERER gemma4
+PARSER gemma4
+PARAMETER temperature 1
+PARAMETER top_k 64
+PARAMETER top_p 0.95
+

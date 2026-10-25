@@ -1,0 +1,9 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Salut Rocky, ça va ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Bonjour Rocky ! Tu es trop mignon.", "voix": "autre", "image": "robot_porte_2"},
+  {"who": "toi", "text": "Tu sais faire quoi ?", "voix": "autre", "image": "robot_fabien"},
+  {"who": "toi", "text": "C'était ma petite voisine qui te parlait.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Rocky, tourne à gauche !", "voix": "autre", "image": "robot_chambre"},
+  {"who": "toi", "text": "Et moi, qui je suis ?", "image": "robot_fabien"}
+]

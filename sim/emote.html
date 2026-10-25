@@ -1,0 +1,1480 @@
+<!DOCTYPE html>
+<!-- Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hexapod -- Emote Studio</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background:#101216; color:#cfd6dd; font:13px/1.45 system-ui,Segoe UI,sans-serif;
+         display:flex; height:100vh; overflow:hidden; }
+  #cv { flex:1 1 auto; min-width:300px; display:block; cursor:grab; touch-action:none; }
+  /* Resize handle between the 3D view and the panel: drag it to share the
+     space directly (more intuitive than an abstract slider). */
+  #splitter { flex:0 0 7px; background:#20242c; cursor:col-resize; touch-action:none;
+              position:relative; }
+  #splitter:hover, #splitter.dragging { background:#3a4356; }
+  #splitter::after { content:""; position:absolute; top:50%; left:50%;
+        width:3px; height:36px; transform:translate(-50%,-50%);
+        border-left:1px solid #4a5568; border-right:1px solid #4a5568; }
+  /* Panel: FIXED columns (grouped by hand in the HTML, no balancing
+     algorithm), cards NEVER change column whatever the content (number of
+     keyframes, etc.). Total width set by dragging #splitter; each column's
+     width set by the "Column width" slider (both settings are independent
+     and saved). */
+  #panel { flex:0 0 auto; overflow-y:auto; overflow-x:hidden;
+           background:#171a20; padding:12px 14px 40px; --col-width:460px; }
+  h1 { font-size:14px; color:#fff; margin-bottom:2px; }
+  h1 a { color:#7fa8d6; font-size:11px; float:right; text-decoration:none; }
+  h1 a:hover { text-decoration:underline; }
+  #panelCols { display:flex; flex-wrap:wrap; align-items:flex-start; gap:0 20px; }
+  .panel-col { flex:0 0 var(--col-width); width:var(--col-width);
+               display:flex; flex-direction:column; gap:14px; }
+  .card { margin-bottom:0; }
+  h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:#7f8ea0;
+       margin:16px 0 6px; border-bottom:1px solid #262b33; padding-bottom:3px; }
+  .card h2 { margin-top:0; }
+  button { background:#2a3140; color:#dfe6ee; border:1px solid #3a4356; border-radius:6px;
+           padding:5px 10px; cursor:pointer; font-size:12px; }
+  button:hover { background:#343d50; }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:#2d5a43; border-color:#3c7a5a; }
+  button.danger { background:#5a2d2d; border-color:#7a3c3c; }
+  button.small { padding:2px 6px; font-size:11px; }
+  .jrow button.nudge, .poserow button.nudge { padding:2px 0; font-size:10px; width:100%; }
+  select, input[type=number], input[type=text], textarea {
+    background:#20242c; color:#dfe6ee; border:1px solid #3a4356; border-radius:4px;
+    padding:3px 6px; font-size:12px; }
+  input[type=number] { width:62px; }
+  textarea { width:100%; height:90px; font-family:Consolas,monospace; font-size:11px; }
+  .row { display:flex; align-items:center; gap:6px; margin:4px 0; flex-wrap:wrap; }
+  /* 3-column grid = physical layout of the robot seen from above (L on the
+     left, R on the right, PER-PAIR mirror arrows in the middle): L1|↔|R1 front,
+     L2|↔|R2 middle, L3|↔|R3 rear. See LEG_PAIRS (JS). */
+  #legs { display:grid; grid-template-columns:1fr auto 1fr; gap:6px 8px; align-items:stretch; }
+  .leg-pair-arrows { display:flex; flex-direction:column; justify-content:center;
+                     align-items:center; gap:4px; }
+  .leg-pair-arrows button { padding:1px 6px; font-size:13px; line-height:1.4; min-width:24px; }
+  .leg { border:1px solid #262b33; border-radius:8px; margin:0; overflow:hidden; }
+  .leg-head { display:flex; justify-content:space-between; padding:5px 10px; cursor:pointer;
+              background:#1d222b; font-weight:600; }
+  .leg-head:hover { background:#232937; }
+  .leg.sel .leg-head { background:#28354a; color:#fff; }
+  .leg-foot { font-weight:400; font-size:11px; color:#8b98a8; }
+  .jrow { display:grid; grid-template-columns:36px 26px 1fr 26px 54px; gap:4px; align-items:center;
+          padding:2px 10px; }
+  .jrow label { font-size:11px; color:#9aa7b6; }
+  .jrow input[type=range] { width:100%; -webkit-appearance:none; height:14px;
+        border-radius:7px; outline:none; }
+  .jrow input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px;
+        height:14px; border-radius:50%; background:#e8eef5; border:2px solid #555;
+        cursor:pointer; }
+  .jrow input[type=number] { width:100%; }
+  .jrow input.out { color:#ff8844; border-color:#ff8844; }
+  .poserow { display:grid; grid-template-columns:52px 26px 1fr 26px 54px; gap:4px; align-items:center;
+             padding:2px 0; }
+  .poserow label { font-size:11px; color:#9aa7b6; }
+  .poserow input[type=range] { width:100%; }
+  #info { background:#1b1f27; border:1px solid #262b33; border-radius:8px;
+          padding:8px 10px; font-family:Consolas,monospace; font-size:11.5px;
+          white-space:pre; color:#a9c3d6; }
+  #scrub { width:100%; }
+  .hint { font-size:11px; color:#66717f; margin-top:2px; }
+  .kf-list { display:flex; flex-direction:column; gap:4px; max-height:44vh;
+             overflow-y:auto; overflow-x:hidden; padding-right:2px; }
+  .kf { border:1px solid #262b33; border-left-width:4px; border-radius:6px;
+        padding:6px 8px; background:#1b1f27; }
+  .kf.sel { border-color:#3c7a5a; background:#1a2620; }
+  .kf .row { margin:3px 0; }
+  .kf .idx { color:#7fd6ff; font-weight:600; font-size:11px; }
+  .kf-empty { color:#66717f; font-size:11px; padding:8px 0; }
+  .kf-top { display:flex; gap:8px; align-items:flex-start; }
+  .kf-thumb { width:104px; height:66px; flex:0 0 auto; border:1px solid #2a3140;
+              border-radius:4px; background:#0e1014; cursor:pointer; }
+  .kf-thumb:hover { border-color:#7fd6ff; }
+  .kf.sel .kf-thumb { border-color:#3c7a5a; }
+  .kf-meta { flex:1; min-width:0; }
+  .kf-title { cursor:pointer; display:flex; align-items:center; gap:6px; }
+  .kf-title:hover .idx { text-decoration:underline; }
+  .kf-dot { width:10px; height:10px; border-radius:50%; flex:0 0 auto; }
+  .kf.dragging { opacity:.45; }
+  .kf.dropbefore { box-shadow:0 -3px 0 #7fd6ff; }
+  .kf.dropafter  { box-shadow:0  3px 0 #7fd6ff; }
+  .kf-grip { cursor:grab; color:#66717f; font-size:14px; user-select:none;
+             padding:0 2px; }
+  .kf-grip:hover { color:#cfd6dd; }
+  #status { font-size:11px; min-height:14px; margin-top:2px; }
+  #status.ok { color:#7fd6a8; }
+  #status.err { color:#ff8844; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="splitter" title="drag to resize"></div>
+<div id="panel">
+  <h1>Emote Studio <a href="/">← simulator</a></h1>
+  <div id="intro" class="hint">Poses and animations in wire degrees, playable on the real robot (emote_player.py).</div>
+  <div id="colWidthRow" class="row">
+    <label>Column width</label>
+    <input type="range" id="colWidth" min="300" max="700" step="10" value="460" style="flex:1;max-width:220px">
+    <span id="colWidthVal">460px</span>
+    <button id="btnUndo" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
+  </div>
+
+  <div id="panelCols">
+  <div class="panel-col">
+
+  <div class="card">
+  <h2>Body</h2>
+  <div class="row">
+    <label>Reference height</label>
+    <button class="small" id="bhMinus" title="-5mm">−5</button>
+    <input type="range" id="bh" min="20" max="320" step="1" style="flex:1">
+    <button class="small" id="bhPlus" title="+5mm">+5</button>
+    <input type="number" id="bhn" min="20" max="320" step="1">
+    <span>mm</span>
+  </div>
+  <div class="hint">This height alone does NOT make the robot stand up or crouch (at rest,
+    the IK always gives the same angles whatever the height, because of the geometry).
+    For a real height move, use "up/down" in Body posture (feet kept on the ground).
+    This setting is the reference for the posture and for individual legs.</div>
+  <div class="row">
+    <button id="btnRest">Rest (0°)</button>
+  </div>
+
+  <h2>Step reference <span class="hint">(visual only, no collision)</span></h2>
+  <div class="row">
+    <label><input type="checkbox" id="stepOn" style="width:auto"> Show</label>
+    <label>height</label><input type="number" id="stepH" value="175" step="5" style="width:64px">
+    <label>distance</label><input type="number" id="stepD" value="250" step="10" style="width:64px">
+    <span>mm</span>
+  </div>
+
+  <h2>Stability (static)</h2>
+  <div class="row">
+    <label><input type="checkbox" id="stabChk" checked> show the support polygon + center</label>
+  </div>
+  <div id="stabStatus" class="hint">–</div>
+  <div class="hint">Green = the body center projects INSIDE the polygon of the grounded feet (statically stable).
+    Red = outside (the robot would tip over). Approximation: geometric body center ≈ center of gravity.
+    For the physical truth (dynamics, inertia), use the PyBullet test.</div>
+  </div>
+
+  <div class="card">
+  <h2>Body posture (6DOF)</h2>
+  <div class="hint">The feet stay PLANTED on the ground (fixed position): the body (rectangle
+    in the 3D view) tilts/shifts relative to them, as on the real robot.
+    Set the global posture FIRST, adjust a single leg AFTER (e.g. raise it to wave):
+    the leg setting combines with the current posture without overwriting it.</div>
+  <div id="poseRows"></div>
+  <div class="row">
+    <button id="btnResetPose">Reset the posture (0)</button>
+    <span id="poseWarn" style="color:#ff8844;font-weight:600"></span>
+  </div>
+  </div>
+
+  <div class="card">
+  <h2>Joints (wire degrees)</h2>
+  <div class="hint">Layout = robot seen from above (front at the top). The → ← arrows
+    between each pair copy ONE leg to its twin (local mirror). Green zone
+    on the slider = measured limits. Click a leg to select it.</div>
+  <div id="legs"></div>
+  </div>
+
+  <div class="card">
+  <h2>Selected leg</h2>
+  <div id="info">–</div>
+  </div>
+
+  <div class="card">
+  <h2>Left/right symmetry</h2>
+  <div class="row">
+    <button id="btnMirrorL2R">Copy L→R</button>
+    <button id="btnMirrorR2L">Copy R→L</button>
+    <button id="btnMirrorSwap">Swap L↔R</button>
+    <span id="mirrorWarn" style="color:#ff8844;font-weight:600"></span>
+  </div>
+  <div class="hint">Mirror computed on the foot positions (sagittal plane): set one side,
+    copy it to the other for a symmetric pose. "Swap" moves an asymmetric pose to the
+    other side (e.g. a wave of the left leg → right leg). These buttons act on the
+    <b>3 pairs at once</b>; for a single leg, use the → ← arrows in "Joints".</div>
+  </div>
+
+  </div><!-- /panel-col 1 (pose editing) -->
+
+  <div class="panel-col">
+
+  <div class="card">
+  <h2>Keyframes</h2>
+  <div id="editModeStatus" class="row" style="background:#20242c;border-radius:6px;padding:6px 8px;">
+    <span id="editModeText" style="flex:1"></span>
+    <label class="hint" style="margin:0" title="shows the previous (cyan) and next (orange) keyframes as ghosts in the 3D view, to see where the move comes from and goes to">
+      <input type="checkbox" id="onionChk" checked> onion-skin</label>
+    <button id="btnDeselectKf" class="small" disabled>Deselect</button>
+  </div>
+  <div class="hint"><b>transition</b> = time to go from the previous pose to this one
+    (= speed of the move: longer = slower). <b>hold</b> = time frozen on the pose once
+    reached. 1st keyframe: its transition is only used for the return if "loop" is checked.</div>
+  <div class="row">
+    <label><input type="checkbox" id="loopChk"> loop (back to kf0 at the end of the cycle)</label>
+  </div>
+  <div class="row">
+    <label>lift height <input type="number" id="liftHeight" value="40" min="0" step="5" style="width:52px">mm</label>
+  </div>
+  <div class="hint">"lift" box PER keyframe (in each block below): check it for the
+    transition that brings the robot into position (the feet move in an arc, without scraping);
+    uncheck it for the following transitions once in place (fine moves that do not need a lift,
+    lifting anyway makes them move oddly). The arc height is shared by all the transitions
+    with "lift" checked.</div>
+  <div id="kfList" class="kf-list"></div>
+  <div class="row">
+    <button id="btnAddKf" class="primary">+ Capture the current pose</button>
+  </div>
+  </div>
+
+  <div class="card">
+  <h2>Preview / Playback</h2>
+  <div class="row">
+    <button id="btnPreview" class="primary">Preview</button>
+    <button id="btnPlay" disabled>▶</button>
+    <span id="gwarn"></span>
+  </div>
+  <div class="row">
+    <input type="range" id="scrub" min="0" max="0" value="0" step="1" style="flex:1" disabled>
+    <span id="fidx">–</span>
+  </div>
+  <div class="hint">This editor is pure kinematics: it does NOT know whether a pose
+    stands up (no gravity, no center of gravity). Test it in real physics:</div>
+  <div class="row">
+    <button id="btnPyBulletAnim" class="primary">🪲 Test the ANIMATION in PyBullet</button>
+    <button id="btnPyBullet">Pose only</button>
+  </div>
+  <div class="hint" id="pbmsg"></div>
+  <div class="hint">⚠️ Drives the REAL robot servos over SSH: check that the robot is
+    standing, clear of obstacles, and that <code>hexapod-controller.service</code> (gamepad)
+    is not running (same serial port) before clicking:</div>
+  <div class="row">
+    <button id="btnRobotPlay" class="danger">🤖 Play on the ROBOT (SSH)</button>
+  </div>
+  <div class="hint" id="robotmsg" style="white-space:pre-wrap"></div>
+  </div>
+
+  <div class="card">
+  <h2>Save / Load</h2>
+  <div class="row">
+    <input type="text" id="nameInput" placeholder="emote_name (letters/digits/_/-)" style="flex:1">
+    <button id="btnSave" class="primary">Save</button>
+  </div>
+  <div class="row">
+    <select id="emoteSelect" style="flex:1"></select>
+    <button id="btnLoad">Load</button>
+    <button id="btnNew" class="danger">New</button>
+  </div>
+  <div id="status"></div>
+  <div class="row"><textarea id="descInput" placeholder="description (optional)" style="height:40px"></textarea></div>
+  </div>
+
+  <div class="card">
+  <h2>JSON (debug/copy)</h2>
+  <div class="row"><button id="btnShowJson">Show / refresh</button></div>
+  <textarea id="jsonView" readonly></textarea>
+  </div>
+
+  </div><!-- /panel-col 2 (keyframes/emote) -->
+
+  </div><!-- /panelCols -->
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const JN = ["coxa", "femur", "tibia"];
+
+let META = null;
+let angles = new Array(18).fill(0);
+let bh = 80;
+let stepOn = false, stepH = 175, stepD = 250;   // visual step reference (no collision)
+let pose = null;
+let selLeg = 0;
+let seq = null;
+let playing = false, playT0 = 0, frameIdx = 0;
+
+let keyframes = [];   // {angles:[18], duration_ms, hold_ms, easing}
+let selKf = -1;
+let dragKfIdx = -1;   // index of the keyframe being dragged (drag & drop)
+
+// ── Undo ──────────────────────────────────────────────────────────────────
+// Pushes a snapshot BEFORE each action that changes the pose/keyframes.
+// Bursts from one continuous gesture (dragging a slider) are merged into ONE
+// step (~700ms coalescing window), otherwise Undo would only go back one
+// slider pixel at a time. Discrete actions (capture/duplicate/delete a
+// keyframe, mirror, load an emote/pose, "New"...) always force a NEW step
+// (pushUndo(true)), even close together in time.
+let undoStack = [];
+let undoLastPush = 0;
+const UNDO_COALESCE_MS = 700;
+const UNDO_MAX = 50;
+
+function snapshotState() {
+  return {
+    angles: angles.slice(),
+    poseVals: {...poseVals},
+    bh,
+    keyframes: JSON.parse(JSON.stringify(keyframes)),
+    selKf,
+  };
+}
+function pushUndo(force) {
+  const now = performance.now();
+  if (!force && undoStack.length && now - undoLastPush < UNDO_COALESCE_MS) return;
+  undoLastPush = now;
+  undoStack.push(snapshotState());
+  if (undoStack.length > UNDO_MAX) undoStack.shift();
+  const btn = document.getElementById("btnUndo");
+  if (btn) btn.disabled = false;
+}
+function undo() {
+  if (!undoStack.length) return;
+  const s = undoStack.pop();
+  keyframes = s.keyframes;
+  selKf = s.selKf;
+  Object.keys(poseVals).forEach(k => {
+    poseVals[k] = s.poseVals[k] || 0;
+    poseSliders[k].value = poseNumbers[k].value = poseVals[k];
+  });
+  setBH(s.bh, false);
+  setAngles(s.angles);
+  renderTimeline();
+  if (!undoStack.length) document.getElementById("btnUndo").disabled = true;
+}
+
+// ── Camera (same as the simulator) ──────────────────────────────────────────
+const cam = { yaw:-2.35, pitch:0.42, dist:820, tx:0, ty:70, tz:0, f:900 };
+const cv = $("cv"), ctx = cv.getContext("2d");
+
+function project(p) {
+  const dx=p[0]-cam.tx, dy=p[1]-cam.ty, dz=cam.tz-p[2];
+  const cy=Math.cos(cam.yaw), sy=Math.sin(cam.yaw);
+  const cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
+  const x1 = dx*cy - dz*sy;
+  const z1 = dx*sy + dz*cy;
+  const y2 = dy*cp - z1*sp;
+  const z2 = dy*sp + z1*cp;
+  const s = cam.f / Math.max(60, cam.dist - z2);
+  return [cv.width/2 + x1*s, cv.height/2 - y2*s, s];
+}
+function line(a, b, color, w) {
+  const p=project(a), q=project(b);
+  ctx.strokeStyle=color; ctx.lineWidth=w;
+  ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(q[0],q[1]); ctx.stroke();
+}
+function dot(p, color, r) {
+  const q=project(p);
+  ctx.fillStyle=color;
+  ctx.beginPath(); ctx.arc(q[0],q[1], r*q[2]*1.4, 0, 7); ctx.fill();
+}
+function text(p, str, color) {
+  const q=project(p);
+  ctx.fillStyle=color; ctx.font="11px system-ui";
+  ctx.fillText(str, q[0]+6, q[1]-6);
+}
+function drawGhostLegs(legs, color) {
+  for (let i=0;i<6;i++) {
+    const L = legs[i];
+    [[L.shoulder,L.coxa_end],[L.coxa_end,L.knee],[L.knee,L.foot]].forEach(s => line(s[0], s[1], color, 2));
+  }
+}
+
+const BODY_ORDER = [0,1,2,5,4,3];
+
+// Visual reference for a step (wireframe box) -- NO collision, just a
+// reference to judge by eye where the feet land. depth/width fixed
+// (reasonable for a stair step), height/distance adjustable.
+function drawStep() {
+  if (!stepOn) return;
+  const depth = 320, half = 260;
+  const x0 = stepD, x1 = stepD + depth, y1 = stepH, z0 = -half, z1 = half;
+  const c = "rgba(200,140,70,0.85)";
+  const top = [[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1],[x0,y1,z0]];
+  for (let k=0;k<4;k++) line(top[k], top[k+1], c, 2);
+  const corners = [[x0,0,z0],[x1,0,z0],[x1,0,z1],[x0,0,z1]];
+  const tops = [[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]];
+  for (let k=0;k<4;k++) line(corners[k], tops[k], c, 2);
+  line([x0,0,z0],[x1,0,z0], c, 1.5);
+  line([x0,0,z1],[x1,0,z1], c, 1.5);
+}
+
+// ── "Ground-relative" transform for display ─────────────────────────────
+// ik.py::solve_body_pose computes the servo angles by bringing the WORLD foot
+// target into the body's LOCAL (unmoved) frame via R^T (feet planted, body
+// imagined as moved). The 3D render (shoulder/coxa_end/knee/foot returned by
+// /fk and /bodypose) stays in that LOCAL frame, so the body would NEVER move
+// visually, only the legs would bend.
+// Fix: apply HERE, for DISPLAY only (never sent to the server/robot), the
+// FORWARD transform (inverse of solve_body_pose's):
+// f_world = R·(p_local - center) + center + d. Applied to the foot it gives
+// back the original rest position exactly (error 0.000000mm): the feet stay
+// visually planted, only the body polygon (shoulders) tilts.
+// Applies the same whether the last change was a posture slider or a single
+// leg slider: both go through requestFK(). Identity when poseVals is all 0
+// (no change by default).
+function bodyRotationMatrix(rollDeg, pitchDeg, yawDeg) {
+  const r=rollDeg*Math.PI/180, p=pitchDeg*Math.PI/180, y=yawDeg*Math.PI/180;
+  const cr=Math.cos(r), sr=Math.sin(r);
+  const cp=Math.cos(p), sp=Math.sin(p);
+  const cy=Math.cos(y), sy=Math.sin(y);
+  return [
+    [cy*cp, -cy*sp*cr + sy*sr,  cy*sp*sr + sy*cr],
+    [sp,     cp*cr,            -cp*sr           ],
+    [-sy*cp, sy*sp*cr + cy*sr, -sy*sp*sr + cy*cr],
+  ];
+}
+function worldPoint(pLocal, R, center, d) {
+  const vx=pLocal[0]-center[0], vy=pLocal[1]-center[1], vz=pLocal[2]-center[2];
+  const wx = R[0][0]*vx + R[0][1]*vy + R[0][2]*vz;
+  const wy = R[1][0]*vx + R[1][1]*vy + R[1][2]*vz;
+  const wz = R[2][0]*vx + R[2][1]*vy + R[2][2]*vz;
+  return [wx+center[0]+d[0], wy+center[1]+d[1], wz+center[2]+d[2]];
+}
+function applyGroundTransform(legs, pv, bhVal) {
+  pv = pv || poseVals;
+  bhVal = (bhVal != null) ? bhVal : bh;
+  const R = bodyRotationMatrix(pv.roll || 0, pv.pitch || 0, pv.yaw || 0);
+  const center = [0, bhVal, 0];
+  const d = [pv.dx || 0, pv.dy || 0, pv.dz || 0];
+  return legs.map(L => ({
+    shoulder: worldPoint(L.shoulder, R, center, d),
+    coxa_end: worldPoint(L.coxa_end, R, center, d),
+    knee:     worldPoint(L.knee,     R, center, d),
+    foot:     worldPoint(L.foot,     R, center, d),
+  }));
+}
+
+// Keyframe color palette (stable color per index).
+const KF_COLORS = ["#7fd6ff","#ffb454","#7fd6a8","#e58ce5","#ff8888",
+                   "#b6e36a","#66c2d6","#d6b36a","#c88cff","#88e0b0"];
+function kfColor(i) { return KF_COLORS[i % KF_COLORS.length]; }
+
+// THUMBNAIL projection with a fixed camera (independent of the main view's
+// orbit): every thumbnail is seen from the same 3/4 angle, so two poses can
+// be compared at a glance.
+function drawThumb(canvas, legs) {
+  const c = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  c.clearRect(0, 0, W, H);
+  const yaw = -2.35, pitch = 0.42, cyw = Math.cos(yaw), syw = Math.sin(yaw),
+        cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const pts = [];
+  const proj = p => {
+    const dx = p[0], dy = p[1] - 80, dz = -p[2];
+    const x1 = dx * cyw - dz * syw, z1 = dx * syw + dz * cyw;
+    const y2 = dy * cp - z1 * sp;
+    return [x1, -y2];
+  };
+  // auto-fit: project everything, compute the bounds, scale
+  const all = [];
+  legs.forEach(L => { all.push(L.shoulder, L.coxa_end, L.knee, L.foot); });
+  const P = all.map(proj);
+  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+  P.forEach(q => { minx=Math.min(minx,q[0]); maxx=Math.max(maxx,q[0]);
+                   miny=Math.min(miny,q[1]); maxy=Math.max(maxy,q[1]); });
+  const spanx = Math.max(1, maxx-minx), spany = Math.max(1, maxy-miny);
+  const s = Math.min((W-12)/spanx, (H-12)/spany);
+  const ox = (W - spanx*s)/2 - minx*s, oy = (H - spany*s)/2 - miny*s;
+  const tp = p => { const q = proj(p); return [q[0]*s+ox, q[1]*s+oy]; };
+  // body
+  const order = [0,1,2,5,4,3];
+  c.beginPath();
+  order.forEach((i,k) => { const q = tp(legs[i].shoulder); k?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]); });
+  c.closePath(); c.fillStyle = "rgba(70,90,120,.3)"; c.fill();
+  c.strokeStyle = "#4a5a75"; c.lineWidth = 1.5; c.stroke();
+  // legs
+  legs.forEach(L => {
+    const segs = [[L.shoulder,L.coxa_end],[L.coxa_end,L.knee],[L.knee,L.foot]];
+    c.strokeStyle = "#3fae7e"; c.lineWidth = 1.5;
+    segs.forEach(sg => { const a=tp(sg[0]),b=tp(sg[1]);
+      c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0],b[1]); c.stroke(); });
+    const f = tp(L.foot);
+    c.fillStyle = "#fff"; c.beginPath(); c.arc(f[0],f[1],1.6,0,7); c.fill();
+  });
+}
+
+// Gets a keyframe's FK (its height + its posture) and draws its thumbnail.
+// One /fk request per keyframe (few of them, negligible on localhost). The
+// ground-relative transform uses THIS keyframe's posture (kf.pose_vals) to
+// show the captured tilt.
+async function renderThumb(canvas, kf) {
+  try {
+    const bhK = (kf.body_height != null) ? kf.body_height : bh;
+    const r = await fetch("/fk", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({frames:[kf.angles], body_height: bhK})});
+    const j = await r.json();
+    const legs = applyGroundTransform(j.frames[0].legs, kf.pose_vals || {}, bhK);
+    drawThumb(canvas, legs);
+  } catch (e) { /* thumbnail is best-effort */ }
+}
+
+function jointOut(i, j) {
+  const key = META.servo_keys[i*3+j];
+  const [lo, hi] = META.limits_wire[key];
+  const v = (seq ? seq.frames[frameIdx].angles : angles)[i*3+j];
+  return v < lo - 0.01 || v > hi + 0.01;
+}
+
+// ── Static stability: support polygon + projection of the center ──────────
+// Model: the grounded feet (foot.y <= threshold) form the support polygon;
+// the body center = mean of the 6 shoulders (= geometric center, independent
+// of the display frame: transformed live view OR local playback, see the
+// applyGroundTransform comment). Statically stable IFF the vertical projection
+// of the center falls INSIDE that polygon. Approximation (no inertia/dynamics):
+// the physical truth is the PyBullet test.
+let showStab = true;
+const GROUND_Y = 12;   // mm: a foot below this height counts as grounded
+
+function convexHull(pts) {
+  if (pts.length < 3) return pts.slice();
+  const P = pts.slice().sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+  const cross = (o,a,b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+  const lower = [];
+  for (const p of P) { while (lower.length>=2 && cross(lower[lower.length-2],lower[lower.length-1],p)<=0) lower.pop(); lower.push(p); }
+  const upper = [];
+  for (let i=P.length-1;i>=0;i--){ const p=P[i]; while (upper.length>=2 && cross(upper[upper.length-2],upper[upper.length-1],p)<=0) upper.pop(); upper.push(p); }
+  lower.pop(); upper.pop(); return lower.concat(upper);
+}
+function segDist(p, a, b) {
+  const vx=b[0]-a[0], vy=b[1]-a[1], wx=p[0]-a[0], wy=p[1]-a[1];
+  const L2=vx*vx+vy*vy; let t = L2>0 ? (wx*vx+wy*vy)/L2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p[0]-(a[0]+t*vx), p[1]-(a[1]+t*vy));
+}
+function stabInfo(hull, com) {
+  if (hull.length < 3) return {inside:false, margin:0, degenerate:true};
+  let sign = 0, inside = true;
+  for (let i=0;i<hull.length;i++){
+    const a=hull[i], b=hull[(i+1)%hull.length];
+    const c=(b[0]-a[0])*(com[1]-a[1]) - (b[1]-a[1])*(com[0]-a[0]);
+    if (Math.abs(c) < 1e-9) continue;
+    const s = Math.sign(c);
+    if (sign===0) sign=s; else if (s!==sign) { inside=false; break; }
+  }
+  let margin = 1e9;
+  for (let i=0;i<hull.length;i++) margin = Math.min(margin, segDist(com, hull[i], hull[(i+1)%hull.length]));
+  return {inside, margin, degenerate:false};
+}
+
+function drawStability() {
+  const gf = [], allShoulder = [];
+  pose.legs.forEach(L => {
+    allShoulder.push([L.shoulder[0], L.shoulder[2]]);
+    if (L.foot[1] <= GROUND_Y) gf.push([L.foot[0], L.foot[2]]);
+  });
+  const com = [allShoulder.reduce((s,p)=>s+p[0],0)/6, allShoulder.reduce((s,p)=>s+p[1],0)/6];
+  const st = $("stabStatus");
+  if (gf.length < 3) {
+    st.textContent = `⚠ only ${gf.length} foot/feet on the ground: no support polygon (unstable).`;
+    st.style.color = "#ff8844";
+    // still mark the center
+    dot([com[0],0,com[1]], "#ff8844", 3.5);
+    return;
+  }
+  const hull = convexHull(gf);
+  const info = stabInfo(hull, com);
+  const col = info.inside ? "#3fae7e" : "#ff5555";
+  // polygon on the ground (y=0)
+  ctx.beginPath();
+  hull.forEach((p,k) => { const q = project([p[0],0,p[1]]); k?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]); });
+  ctx.closePath();
+  ctx.fillStyle = info.inside ? "rgba(63,174,126,.16)" : "rgba(255,85,85,.18)";
+  ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
+  // plumb line: body center -> ground
+  const meanY = pose.legs.reduce((s,L)=>s+L.shoulder[1],0)/6;
+  line([com[0],meanY,com[1]], [com[0],0,com[1]], "#8899aa", 1);
+  // projected center marker
+  dot([com[0],0,com[1]], col, 4);
+  st.textContent = info.inside
+    ? `✅ Stable, margin ${info.margin.toFixed(0)} mm (${gf.length} feet on the ground)`
+    : `❌ UNSTABLE: center outside the support polygon (${gf.length} feet on the ground)`;
+  st.style.color = col;
+}
+
+function draw() {
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if (!META || !pose) return;
+
+  for (let g=-300; g<=300; g+=50) {
+    const c = g===0 ? "#333c48" : "#1c2129";
+    line([g,0,-300],[g,0,300], c, 1);
+    line([-300,0,g],[300,0,g], c, 1);
+  }
+  drawStep();
+
+  const sh = BODY_ORDER.map(i => pose.legs[i].shoulder);
+  ctx.beginPath();
+  sh.concat([sh[0]]).forEach((p,k) => {
+    const q=project(p); k ? ctx.lineTo(q[0],q[1]) : ctx.moveTo(q[0],q[1]);
+  });
+  ctx.fillStyle="rgba(70,90,120,.25)"; ctx.fill();
+  ctx.strokeStyle="#4a5a75"; ctx.lineWidth=3; ctx.stroke();
+
+  line([0,bh,0],[95,bh,0], "#e04444", 2.5);
+  text([95,bh,0], "FRONT", "#e04444");
+
+  if (onionPrev) drawGhostLegs(onionPrev, "rgba(127,214,255,0.38)");
+  if (onionNext) drawGhostLegs(onionNext, "rgba(255,180,84,0.38)");
+
+  for (let i=0;i<6;i++) {
+    const L = pose.legs[i];
+    const segs = [[L.shoulder,L.coxa_end],[L.coxa_end,L.knee],[L.knee,L.foot]];
+    const wsel = i===selLeg ? 2 : 0;
+    const gc = seq && seq.frames[frameIdx].legs[i].clamped !== undefined
+             ? (seq.frames[frameIdx].legs[i].clamped || !seq.frames[frameIdx].legs[i].valid)
+             : false;
+    segs.forEach((s,j) => {
+      const bad = gc || jointOut(i,j);
+      line(s[0], s[1], bad ? "#ff8844" : (i===selLeg ? "#7fd6ff" : "#3fae7e"), 2.5+wsel);
+    });
+    dot(L.coxa_end, "#8899aa", 2.2); dot(L.knee, "#8899aa", 2.2);
+    const under = L.foot[1] < -0.5;
+    dot([L.foot[0], 0, L.foot[2]], "#2a3038", 2.5);
+    dot(L.foot, under ? "#ff4444" : "#ffffff", 3);
+    text(L.shoulder, META.legs[i].label, i===selLeg ? "#7fd6ff" : "#68758a");
+  }
+  if (showStab) drawStability();
+  updateInfo();
+}
+
+function updateInfo() {
+  const L = pose.legs[selLeg];
+  const a = (seq ? seq.frames[frameIdx].angles : angles).slice(selLeg*3, selLeg*3+3);
+  const f = L.foot;
+  const rel = [f[0], f[1]-bh, f[2]];
+  $("info").textContent =
+    `${META.legs[selLeg].label}\n` +
+    `wire   coxa ${a[0].toFixed(1)}°  femur ${a[1].toFixed(1)}°  tibia ${a[2].toFixed(1)}°\n` +
+    `foot   world  X ${f[0].toFixed(1)}  Y ${f[1].toFixed(1)}  Z ${f[2].toFixed(1)}\n` +
+    `       /body  X ${rel[0].toFixed(1)}  Y ${rel[1].toFixed(1)}  Z ${rel[2].toFixed(1)}`;
+}
+
+// ── FK live ──────────────────────────────────────────────────────────────
+async function fetchFkLegs(angles18, bhOverride, pvOverride) {
+  const r = await fetch("/fk", {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({frames:[angles18], body_height: bhOverride != null ? bhOverride : bh})});
+  const j = await r.json();
+  return applyGroundTransform(j.frames[0].legs, pvOverride, bhOverride);
+}
+
+let fkTimer = null;
+function requestFK() {
+  clearTimeout(fkTimer);
+  fkTimer = setTimeout(async () => {
+    pose = {legs: await fetchFkLegs(angles, bh, poseVals)};
+    draw();
+  }, 25);
+}
+
+// ── Onion-skin: translucent ghost of the previous (cyan) and next (orange)
+// keyframe while a keyframe is selected, to see where the move comes from and
+// goes to without scrubbing the preview. Each ghost uses ITS OWN height/posture
+// (kf.body_height/pose_vals), not the ones being edited, otherwise the ghost
+// shape would be geometrically wrong.
+let onionPrev = null, onionNext = null;
+async function updateOnionSkin() {
+  onionPrev = onionNext = null;
+  if ($("onionChk").checked && selKf >= 0 && selKf < keyframes.length) {
+    const jobs = [];
+    if (selKf > 0) {
+      const k = keyframes[selKf - 1];
+      jobs.push(fetchFkLegs(k.angles, k.body_height, k.pose_vals).then(legs => onionPrev = legs));
+    }
+    if (selKf < keyframes.length - 1) {
+      const k = keyframes[selKf + 1];
+      jobs.push(fetchFkLegs(k.angles, k.body_height, k.pose_vals).then(legs => onionNext = legs));
+    }
+    await Promise.all(jobs);
+  }
+  draw();
+}
+$("onionChk").onchange = updateOnionSkin;
+
+// ── Per-leg sliders ──────────────────────────────────────────────────────
+const sliders = [], numbers = [];
+// L/R pairs by real leg index (0..5 = L1,L2,L3,R1,R2,R3, S-frame/firmware
+// order, UNCHANGED). Drives both the display layout (L1|R1 front, L2|R2
+// middle, L3|R3 rear, robot seen from above) AND the LOCAL mirror arrows
+// between each pair (pair index == L index, see /mirror on the server:
+// MIRROR_PAIRS = [(0,3),(1,4),(2,5)]).
+const LEG_PAIRS = [[0, 3], [1, 4], [2, 5]];
+
+const legCopySelects = [], legCopyBtns = [];
+
+function buildLegCard(i) {
+  const leg = META.legs[i];
+  const div = document.createElement("div");
+  div.className = "leg" + (i===selLeg ? " sel" : "");
+  div.innerHTML = `<div class="leg-head"><span>${leg.label}</span>
+                   <span class="leg-foot" id="lf${i}"></span></div>
+                   <div class="row leg-copy">
+                     <label class="hint" style="margin:0" title="copies ONLY ${leg.label} from another keyframe into the current pose (if a keyframe is selected, overwrites it live like any other leg change)">copy ${leg.label} from</label>
+                     <select class="copyKfSel small"></select>
+                     <button class="small copyKfBtn" title="paste the copied leg here">↙ paste</button>
+                   </div>`;
+  div.querySelector(".leg-head").onclick = () => {
+    selLeg = i;
+    document.querySelectorAll(".leg").forEach((e,k)=>e.classList.toggle("sel",k===i));
+    draw();
+  };
+  legCopySelects[i] = div.querySelector(".copyKfSel");
+  legCopyBtns[i] = div.querySelector(".copyKfBtn");
+  legCopyBtns[i].onclick = () => copyLegFromKf(i, parseInt(legCopySelects[i].value, 10));
+  for (let j=0;j<3;j++) {
+    const idx = i*3+j;
+    const key = META.servo_keys[idx];
+    const [lo,hi] = META.limits_wire[key];
+    const pl = ((lo+90)/180*100).toFixed(1), ph = ((hi+90)/180*100).toFixed(1);
+    const row = document.createElement("div");
+    row.className = "jrow";
+    row.innerHTML = `<label>${JN[j]}</label>
+      <button class="small nudge" data-d="-5" title="-5°">−5</button>
+      <input type="range" min="-90" max="90" step="0.5" value="0"
+        style="background:linear-gradient(to right,#3a2020 ${pl}%,#1f3a2c ${pl}% ${ph}%,#3a2020 ${ph}%)">
+      <button class="small nudge" data-d="5" title="+5°">+5</button>
+      <input type="number" min="-90" max="90" step="0.5" value="0">`;
+    const [rng, num] = row.querySelectorAll("input");
+    const [btnMinus, btnPlus] = row.querySelectorAll("button.nudge");
+    const on = v => {
+      stopSeq();
+      pushUndo();
+      angles[idx] = Math.max(-90, Math.min(90, parseFloat(v) || 0));
+      rng.value = num.value = angles[idx];
+      num.classList.toggle("out", jointOut(i,j));
+      requestFK();
+      syncSelectedKf();
+    };
+    rng.oninput = () => on(rng.value);
+    num.onchange = () => on(num.value);
+    btnMinus.onclick = () => on(angles[idx] - 5);
+    btnPlus.onclick = () => on(angles[idx] + 5);
+    sliders[idx]=rng; numbers[idx]=num;
+    div.appendChild(row);
+  }
+  return div;
+}
+
+function buildLegs() {
+  const box = $("legs");
+  box.innerHTML = "";
+  LEG_PAIRS.forEach(([lIdx, rIdx], pairIdx) => {
+    box.appendChild(buildLegCard(lIdx));
+
+    const arrows = document.createElement("div");
+    arrows.className = "leg-pair-arrows";
+    arrows.innerHTML =
+      `<button class="small" title="Copy ${META.legs[lIdx].label} → ${META.legs[rIdx].label}">→</button>` +
+      `<button class="small" title="Copy ${META.legs[rIdx].label} → ${META.legs[lIdx].label}">←</button>`;
+    const [btnToR, btnToL] = arrows.querySelectorAll("button");
+    btnToR.onclick = () => doMirror("l2r", pairIdx);
+    btnToL.onclick = () => doMirror("r2l", pairIdx);
+    box.appendChild(arrows);
+
+    box.appendChild(buildLegCard(rIdx));
+  });
+}
+
+// ── Copy a leg between keyframes ────────────────────────────────────────
+// Copies ONLY the 3 angles of leg i from keyframes[srcIdx] into the pose being
+// composed; if a keyframe is selected, it is overwritten live (same mechanism
+// as moving a leg slider).
+function copyLegFromKf(i, srcIdx) {
+  if (Number.isNaN(srcIdx) || !keyframes[srcIdx]) return;
+  pushUndo(true);
+  const src = keyframes[srcIdx].angles;
+  for (let j = 0; j < 3; j++) angles[i * 3 + j] = src[i * 3 + j];
+  setAngles(angles);
+  syncSelectedKf();
+}
+
+function refreshLegCopySelectors() {
+  for (let i = 0; i < 6; i++) {
+    const sel = legCopySelects[i];
+    if (!sel) continue;
+    const prev = sel.value;
+    sel.innerHTML = keyframes.map((kf, idx) => `<option value="${idx}">#${idx}</option>`).join("");
+    if (keyframes[prev] !== undefined) sel.value = prev;
+    legCopyBtns[i].disabled = keyframes.length === 0;
+  }
+}
+
+function setAngles(arr, refreshFK=true) {
+  angles = arr.map(Number);
+  angles.forEach((v,idx) => {
+    sliders[idx].value = numbers[idx].value = v;
+    numbers[idx].classList.toggle("out", jointOut(Math.floor(idx/3), idx%3));
+  });
+  if (refreshFK) requestFK();
+}
+
+function setBH(v, refreshFK=true) {
+  bh = Math.max(20, Math.min(320, Number(v)));
+  $("bh").value = $("bhn").value = bh;
+  if (refreshFK) requestFK();
+}
+
+// ── Body posture (6DOF) ──────────────────────────────────────────────────
+const POSE_AXES = [
+  {key:"dx", label:"fwd/back", min:-80, max:80, unit:"mm"},
+  {key:"dy", label:"up/down",        min:-100, max:100, unit:"mm"},
+  {key:"dz", label:"left/right", min:-60, max:60, unit:"mm"},
+  {key:"roll",  label:"roll",    min:-25, max:25, unit:"°"},
+  {key:"pitch", label:"pitch",   min:-25, max:25, unit:"°"},
+  {key:"yaw",   label:"yaw",     min:-25, max:25, unit:"°"},
+];
+let poseVals = {dx:0, dy:0, dz:0, roll:0, pitch:0, yaw:0};
+const poseSliders = {}, poseNumbers = {};
+
+function buildPoseRows() {
+  const box = $("poseRows");
+  POSE_AXES.forEach(ax => {
+    const row = document.createElement("div");
+    row.className = "poserow";
+    row.innerHTML = `<label>${ax.label}</label>
+      <button class="small nudge" data-d="-5" title="-5${ax.unit}">−5</button>
+      <input type="range" min="${ax.min}" max="${ax.max}" step="0.5" value="0">
+      <button class="small nudge" data-d="5" title="+5${ax.unit}">+5</button>
+      <input type="number" min="${ax.min}" max="${ax.max}" step="0.5" value="0">`;
+    const [rng, num] = row.querySelectorAll("input");
+    const [btnMinus, btnPlus] = row.querySelectorAll("button.nudge");
+    const on = v => {
+      stopSeq();
+      pushUndo();
+      poseVals[ax.key] = Math.max(ax.min, Math.min(ax.max, parseFloat(v) || 0));
+      rng.value = num.value = poseVals[ax.key];
+      applyBodyPose();
+    };
+    rng.oninput = () => on(rng.value);
+    num.onchange = () => on(num.value);
+    btnMinus.onclick = () => on(poseVals[ax.key] - 5);
+    btnPlus.onclick = () => on(poseVals[ax.key] + 5);
+    poseSliders[ax.key] = rng; poseNumbers[ax.key] = num;
+    box.appendChild(row);
+  });
+}
+
+function resetPoseVals() {
+  Object.keys(poseVals).forEach(k => {
+    poseVals[k] = 0;
+    poseSliders[k].value = poseNumbers[k].value = 0;
+  });
+  $("poseWarn").textContent = "";
+}
+$("btnResetPose").onclick = () => {
+  // Resetting only the sliders is not enough (requestFK() would re-render the
+  // UNCHANGED angles, so the previous tilted posture stayed active):
+  // applyBodyPose() REALLY recomputes the neutral angles via /bodypose now that
+  // poseVals are 0. Without it, capturing a keyframe right after "Reset"
+  // captured the OLD posture, not the displayed neutral one.
+  pushUndo(true);
+  resetPoseVals();
+  applyBodyPose();
+};
+
+let poseTimer = null;
+function applyBodyPose() {
+  clearTimeout(poseTimer);
+  poseTimer = setTimeout(async () => {
+    const p = new URLSearchParams({
+      dx: poseVals.dx, dy: poseVals.dy, dz: poseVals.dz,
+      roll: poseVals.roll, pitch: poseVals.pitch, yaw: poseVals.yaw,
+      body_height: bh});
+    const r = await fetch("/bodypose?"+p);
+    const j = await r.json();
+    if (j.error) { $("poseWarn").textContent = "Error: "+j.error; return; }
+    $("poseWarn").textContent = j.n_clamped ? `⚠ ${j.n_clamped}/6 legs out of reach` : "";
+    setAngles(j.angles);
+    syncSelectedKf();
+  }, 25);
+}
+
+// ── Sequences (emote preview) ─────────────────────────────────────────────
+function stopSeq() {
+  playing = false; $("btnPlay").textContent = "▶";
+  if (seq) { seq = null; $("scrub").disabled = true; $("btnPlay").disabled = true;
+             $("fidx").textContent = "–"; }
+}
+function loadSeq(s, loop) {
+  // loop: if absent/false, the preview plays ONE cycle then stops on the
+  // last frame (instead of looping forever by default).
+  seq = s; seq.loop = !!loop; frameIdx = 0;
+  $("scrub").max = s.frames.length-1; $("scrub").value = 0;
+  $("scrub").disabled = false; $("btnPlay").disabled = false;
+  showFrame(0);
+  playing = true; playT0 = performance.now(); $("btnPlay").textContent = "⏸";
+  requestAnimationFrame(tick);
+}
+function showFrame(k) {
+  frameIdx = k;
+  const fr = seq.frames[k];
+  pose = fr.legs[0].joints ? {legs: fr.legs.map(l => l.joints)} : {legs: fr.legs};
+  fr.angles.forEach((v,idx) => {
+    sliders[idx].value = numbers[idx].value = v;
+    numbers[idx].classList.toggle("out", jointOut(Math.floor(idx/3), idx%3));
+  });
+  angles = fr.angles.slice();
+  $("fidx").textContent = `${k+1}/${seq.frames.length}`;
+  $("scrub").value = k;
+  draw();
+}
+function tick(now) {
+  if (!playing || !seq) return;
+  const n = seq.frames.length;
+  const elapsed = (now - playT0) / 1000;
+  if (seq.loop) {
+    const k = Math.floor((elapsed % seq.cycle_s) / seq.cycle_s * n) % n;
+    if (k !== frameIdx) showFrame(k);
+  } else {
+    if (elapsed >= seq.cycle_s) {
+      showFrame(n - 1);   // final pose, held (as on the real robot/PyBullet)
+      playing = false; $("btnPlay").textContent = "▶";
+      return;             // stop the requestAnimationFrame loop, no repeat
+    }
+    const k = Math.min(n - 1, Math.floor(elapsed / seq.cycle_s * n));
+    if (k !== frameIdx) showFrame(k);
+  }
+  requestAnimationFrame(tick);
+}
+$("btnPlay").onclick = () => {
+  if (!seq) return;
+  if (!playing && !seq.loop && frameIdx >= seq.frames.length - 1) {
+    // non-looping preview at its end: "▶" restarts from the beginning
+    playT0 = performance.now();
+    playing = true; $("btnPlay").textContent = "⏸";
+    requestAnimationFrame(tick);
+    return;
+  }
+  playing = !playing;
+  $("btnPlay").textContent = playing ? "⏸" : "▶";
+  if (playing) { playT0 = performance.now() - frameIdx/seq.frames.length*seq.cycle_s*1000;
+                 requestAnimationFrame(tick); }
+};
+$("scrub").oninput = () => { playing=false; $("btnPlay").textContent="▶";
+                             showFrame(Number($("scrub").value)); };
+
+// ── Keyframe timeline ─────────────────────────────────────────────────────
+// ALWAYS visible edit-mode status: shows explicitly WHETHER a keyframe is
+// being edited live (syncSelectedKf updates it on every change) or whether
+// the pose is being composed freely.
+function updateEditModeStatus() {
+  const txt = $("editModeText"), btn = $("btnDeselectKf");
+  if (selKf >= 0 && selKf < keyframes.length) {
+    txt.textContent = `✏️ Editing keyframe #${selKf} live (any pose/posture/height change overwrites it)`;
+    txt.style.color = "#ffb454";
+    btn.disabled = false;
+  } else {
+    txt.textContent = "○ No keyframe selected: the pose composed above affects nothing until you click \"Capture\"";
+    txt.style.color = "#7f8ea0";
+    btn.disabled = true;
+  }
+}
+$("btnDeselectKf").onclick = () => { selKf = -1; renderTimeline(); };
+
+function renderTimeline() {
+  updateEditModeStatus();
+  const box = $("kfList");
+  box.innerHTML = "";
+  if (!keyframes.length) {
+    box.innerHTML = `<div class="kf-empty">No keyframe. Set a pose above then
+      "Capture the current pose".</div>`;
+    updateOnionSkin();
+    refreshLegCopySelectors();
+    return;
+  }
+  keyframes.forEach((kf, i) => {
+    const col = kfColor(i);
+    const div = document.createElement("div");
+    div.className = "kf" + (i===selKf ? " sel" : "");
+    div.style.borderLeftColor = col;
+    div.innerHTML = `
+      <div class="kf-top">
+        <canvas class="kf-thumb" width="104" height="66"></canvas>
+        <div class="kf-meta">
+          <div class="kf-title"><span class="kf-grip" title="drag to reorder">⠿</span>
+            <span class="kf-dot" style="background:${col}"></span>
+            <span class="idx">#${i}</span>
+            <span class="hint" style="margin:0">click = select · drag ⠿ = reorder</span></div>
+          <div class="row">
+            <label title="time to go from the previous pose to this one (= transition speed)">transition</label><input type="number" class="dur" min="0" step="50" value="${kf.duration_ms}" title="transition time from the previous pose (ms), larger = slower move">ms
+            <label title="time frozen on the pose once reached">hold</label><input type="number" class="hold" min="0" step="50" value="${kf.hold_ms}" title="time the robot holds the pose (ms)">ms
+          </div>${i===0 ? '<div class="hint" style="margin:0">(#0: transition only used when looping back)</div>' : ''}
+          <div class="row">
+            <label>easing</label>
+            <select class="ease">
+              <option value="linear">linear</option>
+              <option value="ease_in">ease_in</option>
+              <option value="ease_out">ease_out</option>
+              <option value="ease_in_out">ease_in_out</option>
+            </select>
+            <label title="this transition lifts the moving feet (no scraping)">
+              <input type="checkbox" class="liftChk"> lift</label>
+          </div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="small btnReplaceKf">Replace with current pose</button>
+        <button class="small btnDupKf">Duplicate</button>
+        <button class="small" ${i===0?"disabled":""} data-up>↑</button>
+        <button class="small" ${i===keyframes.length-1?"disabled":""} data-down>↓</button>
+        <button class="small danger" data-del>✕</button>
+      </div>`;
+    div.querySelector(".ease").value = kf.easing;
+    div.querySelector(".liftChk").checked = kf.lift !== false;   // ON by default if absent (new keyframe)
+    div.querySelector(".dur").onchange = e => { kf.duration_ms = Math.max(0, Number(e.target.value)||0); };
+    div.querySelector(".hold").onchange = e => { kf.hold_ms = Math.max(0, Number(e.target.value)||0); };
+    div.querySelector(".ease").onchange = e => { kf.easing = e.target.value; };
+    div.querySelector(".liftChk").onchange = e => { pushUndo(true); kf.lift = e.target.checked; };
+    const selectKf = () => {
+      stopSeq();
+      if (selKf === i) { selKf = -1; renderTimeline(); return; }   // click again = deselect
+      selKf=i;
+      const pv = kf.pose_vals || {};
+      Object.keys(poseVals).forEach(k => {
+        poseVals[k] = pv[k] || 0;
+        poseSliders[k].value = poseNumbers[k].value = poseVals[k];
+      });
+      if (kf.body_height != null) setBH(kf.body_height, false);
+      setAngles(kf.angles);
+      renderTimeline();
+    };
+    // click on the thumbnail OR the title = select/load
+    div.querySelector(".kf-thumb").onclick = selectKf;
+    div.querySelector(".kf-title").onclick = selectKf;
+    div.querySelector(".btnReplaceKf").onclick = () => {
+      pushUndo(true);
+      kf.angles = angles.slice(); kf.body_height = bh; kf.pose_vals = {...poseVals};
+      renderTimeline();
+    };
+    div.querySelector(".btnDupKf").onclick = () => {
+      pushUndo(true);
+      const clone = {angles: kf.angles.slice(), body_height: kf.body_height,
+        duration_ms: kf.duration_ms, hold_ms: kf.hold_ms, easing: kf.easing,
+        lift: kf.lift, lift_height: kf.lift_height,
+        pose_vals: kf.pose_vals ? {...kf.pose_vals} : null};
+      keyframes.splice(i+1, 0, clone); selKf = i+1; renderTimeline();
+    };
+    div.querySelector("[data-up]").onclick = () => { if (i>0) { pushUndo(true); [keyframes[i-1],keyframes[i]]=[keyframes[i],keyframes[i-1]]; if(selKf===i)selKf=i-1; else if(selKf===i-1)selKf=i; renderTimeline(); } };
+    div.querySelector("[data-down]").onclick = () => { if (i<keyframes.length-1) { pushUndo(true); [keyframes[i+1],keyframes[i]]=[keyframes[i],keyframes[i+1]]; if(selKf===i)selKf=i+1; else if(selKf===i+1)selKf=i; renderTimeline(); } };
+    div.querySelector("[data-del]").onclick = () => { pushUndo(true); keyframes.splice(i,1); if (selKf===i) selKf=-1; else if (selKf>i) selKf--; renderTimeline(); };
+
+    // Drag & drop to reorder. Dragging is armed only from the ⠿ grip, so
+    // the keyframe's sliders/inputs stay usable (a draggable on the whole div
+    // would prevent selecting text or click-dragging a number input).
+    const grip = div.querySelector(".kf-grip");
+    grip.onpointerdown = () => { div.draggable = true; };
+    // Disarm if the pointerdown on the grip did NOT lead to a real HTML5 drag
+    // (plain click/tap), otherwise draggable=true stayed stuck on this div
+    // (any later click-drag elsewhere in the card, text selection or a
+    // slider, could start an unwanted native drag). The "dragging" class
+    // (set in ondragstart) is the signal: during a real drag, do not disarm.
+    const disarmIfNoDrag = () => { if (!div.classList.contains("dragging")) div.draggable = false; };
+    grip.onpointerup = disarmIfNoDrag;
+    grip.onpointercancel = disarmIfNoDrag;
+    div.ondragstart = e => {
+      dragKfIdx = i; div.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      // Firefox starts/ends an HTML5 drag reliably ONLY if setData() is
+      // called in dragstart (otherwise dragover/drop do not always fire);
+      // Chrome is more tolerant. The data itself is unused (the state lives
+      // in dragKfIdx), only its presence matters.
+      e.dataTransfer.setData("text/plain", String(i));
+    };
+    div.ondragend   = () => { div.draggable = false; dragKfIdx = -1;
+      document.querySelectorAll(".kf").forEach(k => k.classList.remove("dragging","dropbefore","dropafter")); };
+    div.ondragover  = e => {
+      if (dragKfIdx < 0 || dragKfIdx === i) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = "move";
+      const after = i > dragKfIdx;
+      div.classList.toggle("dropafter", after);
+      div.classList.toggle("dropbefore", !after);
+    };
+    div.ondragleave = () => div.classList.remove("dropbefore","dropafter");
+    div.ondrop = e => {
+      e.preventDefault();
+      if (dragKfIdx < 0 || dragKfIdx === i) return;
+      pushUndo(true);
+      const moved = keyframes.splice(dragKfIdx, 1)[0];
+      const dest = dragKfIdx < i ? i - 1 : i;   // the target index shifts if removing before it
+      keyframes.splice(dest, 0, moved);
+      selKf = dest;
+      renderTimeline();
+    };
+
+    box.appendChild(div);
+    renderThumb(div.querySelector(".kf-thumb"), kf);   // draw the thumbnail (async)
+  });
+  updateOnionSkin();
+  refreshLegCopySelectors();
+}
+
+// Edit binding: if a keyframe is SELECTED, any pose change (leg, posture,
+// height) updates THAT keyframe live + its thumbnail, so "Replace" is not
+// needed for the usual flow (duplicate then adjust). If nothing is selected
+// (selKf=-1, e.g. right after "New"), a pose is composed freely for capture
+// without touching any existing keyframe.
+let syncThumbTimer = null;
+function syncSelectedKf() {
+  if (selKf < 0 || selKf >= keyframes.length) return;
+  const kf = keyframes[selKf];
+  kf.angles = angles.slice();
+  kf.body_height = bh;
+  kf.pose_vals = {...poseVals};
+  clearTimeout(syncThumbTimer);
+  syncThumbTimer = setTimeout(() => {
+    const canvases = document.querySelectorAll("#kfList .kf-thumb");
+    if (canvases[selKf]) renderThumb(canvases[selKf], kf);
+  }, 80);
+}
+
+$("btnAddKf").onclick = () => {
+  pushUndo(true);
+  // body_height: captured PER keyframe (a crouched pose and a standing pose
+  // do not have the same body height), used to rebuild the FK with the right
+  // geometry in the preview. pose_vals: editor only (restores the posture
+  // context on reload). Both are ignored by emote_player.py, which reads ONLY
+  // 'angles' (the only values sent to the robot).
+  // lift=true by default (no scraping), can be unchecked later in the
+  // timeline for transitions that do not need it (e.g. a fine adjustment
+  // once already in position).
+  keyframes.push({angles: angles.slice(), body_height: bh, duration_ms: 400,
+                  hold_ms: 0, easing: "ease_in_out", lift: true,
+                  pose_vals: {...poseVals}});
+  // NO auto-selection of the new keyframe: "Capture" freezes the current
+  // pose and goes back to FREE COMPOSITION, to prepare the next pose without
+  // overwriting the one just captured. "Duplicate", on the other hand, does
+  // select the copy, since the point there is to keep editing it.
+  selKf = -1;
+  renderTimeline();
+};
+
+function currentEmote() {
+  return {
+    name: $("nameInput").value.trim(),
+    description: $("descInput").value,
+    body_height: bh,   // emote "default" height (fallback for old keyframes)
+    loop: $("loopChk").checked,
+    lift_height: Math.max(0, Number($("liftHeight").value) || 0),
+    keyframes: keyframes.map(k => ({angles: k.angles,
+      body_height: (k.body_height != null ? k.body_height : bh),
+      duration_ms: k.duration_ms, hold_ms: k.hold_ms, easing: k.easing,
+      lift: k.lift !== false,   // PER keyframe (incoming transition)
+      pose_vals: k.pose_vals || null})),
+  };
+}
+
+function status(msg, ok) {
+  const el = $("status");
+  el.textContent = msg;
+  el.className = ok ? "ok" : "err";
+}
+
+$("btnPreview").onclick = async () => {
+  if (!keyframes.length) { status("No keyframe to preview.", false); return; }
+  const r = await fetch("/emote/frames", {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({emote: currentEmote(), fps: 30})});
+  const j = await r.json();
+  if (j.error) { status("Error: "+j.error, false); return; }
+  $("gwarn").textContent = j.n_clamped ? `⚠ ${j.n_clamped}/${j.frames.length} frames out of reach` : "";
+  loadSeq(j, $("loopChk").checked);
+};
+
+$("btnShowJson").onclick = () => {
+  $("jsonView").value = JSON.stringify(currentEmote(), null, 2);
+};
+
+$("btnPyBullet").onclick = async () => {
+  // displayed pose: either the current frame of a running preview, or the
+  // pose being edited. Sends the wire angles + the current body height.
+  const cur = seq ? seq.frames[frameIdx].angles : angles;
+  $("pbmsg").textContent = "Launching PyBullet…";
+  try {
+    const r = await fetch("/pybullet", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({angles: cur, body_height: bh})});
+    const j = await r.json();
+    $("pbmsg").textContent = j.ok
+      ? "PyBullet window launched: this pose under real gravity (watch whether the robot holds or tips over)."
+      : "Error: " + j.error;
+  } catch (e) {
+    $("pbmsg").textContent = "Error: server unreachable.";
+  }
+};
+
+$("btnPyBulletAnim").onclick = async () => {
+  if (!keyframes.length) { $("pbmsg").textContent = "No keyframe to play."; return; }
+  $("pbmsg").textContent = "Launching the animation in PyBullet…";
+  try {
+    // repeat=1: plays ONE cycle then holds the final pose (if the emote does
+    // not loop). A higher default, not shown in the UI, looked like a bug.
+    // The replay button in the PyBullet window restarts it by hand.
+    const r = await fetch("/pybullet/emote", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({emote: currentEmote(), repeat: 1})});
+    const j = await r.json();
+    $("pbmsg").textContent = j.ok
+      ? "PyBullet window launched: the animation under real gravity (replay button in the window to restart)."
+      : "Error: " + j.error;
+  } catch (e) {
+    $("pbmsg").textContent = "Error: server unreachable.";
+  }
+};
+
+$("btnRobotPlay").onclick = async () => {
+  if (!keyframes.length) { $("robotmsg").textContent = "No keyframe to play."; return; }
+  if (!confirm("Play this animation on the REAL robot now?\n\n" +
+               "Check that the robot is standing, clear of obstacles, and that the gamepad " +
+               "controller is not running at the same time (same serial port).")) return;
+  $("robotmsg").textContent = "Sending to the robot (SSH)…";
+  try {
+    const r = await fetch("/robot/play", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({emote: currentEmote()})});
+    const j = await r.json();
+    if (j.ok) {
+      $("robotmsg").textContent = "✅ Played on the robot." + (j.stdout ? "\n" + j.stdout : "");
+    } else {
+      $("robotmsg").textContent = "❌ " + (j.error || "failed") + (j.stderr ? "\n" + j.stderr : "");
+    }
+  } catch (e) {
+    $("robotmsg").textContent = "Error: server unreachable.";
+  }
+};
+
+$("btnSave").onclick = async () => {
+  const name = $("nameInput").value.trim();
+  if (!name) { status("Give the emote a name first.", false); return; }
+  if (!keyframes.length) { status("No keyframe to save.", false); return; }
+  const r = await fetch("/emote/save", {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({name, emote: currentEmote()})});
+  const j = await r.json();
+  if (j.error) { status("Error: "+j.error, false); return; }
+  status(`Saved: emotes/${name}.json`, true);
+  refreshEmoteList(name);
+};
+
+$("btnLoad").onclick = async () => {
+  const name = $("emoteSelect").value;
+  if (!name) return;
+  pushUndo(true);
+  const r = await fetch("/emote/load?name="+encodeURIComponent(name));
+  const j = await r.json();
+  if (j.error) { status("Error: "+j.error, false); return; }
+  $("nameInput").value = j.name || name;
+  $("descInput").value = j.description || "";
+  $("loopChk").checked = !!j.loop;
+  if (j.lift_height != null) $("liftHeight").value = j.lift_height;
+  setBH(j.body_height || META.body_height_default, false);
+  keyframes = (j.keyframes || []).map(k => ({angles: k.angles.slice(),
+    body_height: (k.body_height != null ? k.body_height : (j.body_height || META.body_height_default)),
+    duration_ms: k.duration_ms, hold_ms: k.hold_ms, easing: k.easing || "ease_in_out",
+    // backward compat: a keyframe without its own 'lift' field takes the
+    // emote's old global flag (emotes made before per-transition lift),
+    // normalized here once (the next "Save" writes the explicit value).
+    lift: (k.lift !== undefined ? k.lift : !!j.lift),
+    lift_height: k.lift_height,
+    pose_vals: k.pose_vals || null}));
+  selKf = -1;
+  renderTimeline();
+  if (keyframes.length) {
+    const pv = keyframes[0].pose_vals || {};
+    Object.keys(poseVals).forEach(k => {
+      poseVals[k] = pv[k] || 0;
+      poseSliders[k].value = poseNumbers[k].value = poseVals[k];
+    });
+    if (keyframes[0].body_height != null) setBH(keyframes[0].body_height, false);
+    setAngles(keyframes[0].angles);
+  }
+  status(`Loaded: ${name}`, true);
+};
+
+$("btnNew").onclick = () => {
+  pushUndo(true);
+  stopSeq();
+  keyframes = []; selKf = -1;
+  $("nameInput").value = ""; $("descInput").value = ""; $("loopChk").checked = false;
+  $("liftHeight").value = 40;   // default arc height (lift itself is PER keyframe)
+  $("gwarn").textContent = ""; $("jsonView").value = "";
+  status("New emote (legs at rest).", true);
+  renderTimeline();
+  resetPoseVals();
+  setAngles(META.rest_wire.slice());
+};
+
+async function refreshEmoteList(selectName) {
+  const r = await fetch("/emote/list");
+  const j = await r.json();
+  const sel = $("emoteSelect");
+  sel.innerHTML = "";
+  (j.names || []).forEach(n => {
+    const o = document.createElement("option"); o.value = o.textContent = n;
+    sel.appendChild(o);
+  });
+  if (selectName) sel.value = selectName;
+}
+
+$("btnRest").onclick = () => { pushUndo(true); stopSeq(); resetPoseVals(); setAngles(META.rest_wire.slice()); };
+$("stabChk").onchange = () => { showStab = $("stabChk").checked; draw(); };
+$("stepOn").onchange = () => { stepOn = $("stepOn").checked; draw(); };
+$("stepH").oninput   = () => { stepH = parseFloat($("stepH").value) || 0; draw(); };
+$("stepD").oninput   = () => { stepD = parseFloat($("stepD").value) || 0; draw(); };
+
+$("btnUndo").onclick = () => undo();
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    undo();
+  }
+});
+
+async function doMirror(mode, pair) {
+  // pair: pair index (0=front, 1=middle, 2=rear) for a local arrow between
+  // L and R of ONE leg; undefined/null = all 3 pairs (global "Left/right
+  // symmetry" buttons).
+  stopSeq();
+  pushUndo(true);
+  const body = {angles, body_height: bh, mode};
+  if (pair != null) body.pair = pair;
+  const r = await fetch("/mirror", {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(body)});
+  const j = await r.json();
+  if (j.error) { $("mirrorWarn").textContent = "Error: "+j.error; return; }
+  $("mirrorWarn").textContent = j.n_clamped ? `⚠ ${j.n_clamped} leg(s) out of reach` : "";
+  setAngles(j.angles);
+  syncSelectedKf();
+}
+$("btnMirrorL2R").onclick  = () => doMirror("l2r");
+$("btnMirrorR2L").onclick  = () => doMirror("r2l");
+$("btnMirrorSwap").onclick = () => doMirror("swap");
+
+// Changing bh must recompute the angles: setBH()+requestFK() alone redraws
+// the SAME wire angles at another height, so with an active posture the
+// angles stayed computed for the OLD height while the keyframe stored the
+// NEW one -> wrong FK rebuild (render AND the cartesian "lift" interpolation
+// used by PyBullet/the robot). applyBodyPose() recomputes the 18 angles for
+// the new height + the current posture. With poseVals=0 this gives the
+// neutral rest at that height (rest_pose does not depend on bh, by design of
+// the IK; for a real height move, use the "up/down" slider of Body posture,
+// which keeps the feet on the ground).
+$("bh").oninput  = () => { stopSeq(); pushUndo(); setBH($("bh").value, false); applyBodyPose(); };
+$("bhn").onchange = () => { stopSeq(); pushUndo(); setBH($("bhn").value, false); applyBodyPose(); };
+$("bhMinus").onclick = () => { stopSeq(); pushUndo(); setBH(bh - 5, false); applyBodyPose(); };
+$("bhPlus").onclick  = () => { stopSeq(); pushUndo(); setBH(bh + 5, false); applyBodyPose(); };
+
+// ── Mouse / touch (same as the simulator) ─────────────────────────────────
+let drag=null, pinch0=0, needsRedraw=false;
+const SENS = 0.04;
+function requestDraw() { needsRedraw = true; }
+(function renderLoop() {
+  if (needsRedraw) { needsRedraw = false; draw(); }
+  requestAnimationFrame(renderLoop);
+})();
+cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; };
+cv.onpointerup = e => { drag = null; try { cv.releasePointerCapture(e.pointerId); } catch (err) {} cv.style.cursor = "grab"; };
+cv.onpointercancel = () => { drag = null; cv.style.cursor = "grab"; };
+cv.onpointermove = e => {
+  if (!drag) return;
+  cam.yaw   -= (e.clientX-drag[0])*SENS;
+  cam.pitch  = Math.max(-0.15, Math.min(1.5, cam.pitch+(e.clientY-drag[1])*SENS));
+  drag=[e.clientX,e.clientY]; requestDraw();
+};
+cv.onwheel = e => { e.preventDefault();
+  cam.dist = Math.max(250, Math.min(2600, cam.dist*(e.deltaY>0?1.1:0.9))); requestDraw(); };
+cv.addEventListener("touchstart", e => {
+  if (e.touches.length === 2) {
+    pinch0 = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+    drag = null;
+  }
+}, {passive: true});
+cv.addEventListener("touchmove", e => {
+  if (e.touches.length === 2) {
+    e.preventDefault();
+    const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
+    cam.dist = Math.max(250, Math.min(2600, cam.dist*pinch0/d)); pinch0=d; requestDraw();
+  }
+}, {passive: false});
+
+function resize() {
+  cv.width = cv.clientWidth * devicePixelRatio;
+  cv.height = cv.clientHeight * devicePixelRatio;
+  draw();
+}
+window.onresize = resize;
+
+// ── 3D view / panel resize handle ─────────────────────────────────────────
+// Dragging #splitter sets the panel width directly (so the space shared with
+// the 3D view), more direct than an abstract slider. Saved.
+(function initSplitter() {
+  const panel = $("panel"), splitter = $("splitter");
+  const MIN_PANEL = 380, MIN_CANVAS = 260;
+  const maxPanel = () => window.innerWidth - MIN_CANVAS - 7;
+  function setWidth(w) {
+    w = Math.max(MIN_PANEL, Math.min(maxPanel(), w));
+    panel.style.width = w + "px";
+    localStorage.setItem("emotePanelWidth", w);
+    resize();   // resize the canvas buffer + redraw right away while dragging
+  }
+  const saved = parseInt(localStorage.getItem("emotePanelWidth"), 10);
+  setWidth(saved > 0 ? saved : Math.round(window.innerWidth * 0.5));
+
+  let dragging = false;
+  splitter.onpointerdown = e => {
+    dragging = true;
+    splitter.setPointerCapture(e.pointerId);
+    splitter.classList.add("dragging");
+  };
+  splitter.onpointermove = e => {
+    if (!dragging) return;
+    setWidth(window.innerWidth - e.clientX);
+  };
+  const stopDrag = e => {
+    dragging = false;
+    splitter.classList.remove("dragging");
+    try { splitter.releasePointerCapture(e.pointerId); } catch (err) {}
+  };
+  splitter.onpointerup = stopDrag;
+  splitter.onpointercancel = stopDrag;
+})();
+
+// ── Column width (adjustable, saved) ────────────────────────────────────
+(function initColWidth() {
+  const panel = $("panel"), rng = $("colWidth"), val = $("colWidthVal");
+  const saved = parseInt(localStorage.getItem("emoteColWidth"), 10);
+  const initial = (saved >= 300 && saved <= 700) ? saved : 460;
+  rng.value = initial;
+  panel.style.setProperty("--col-width", initial + "px");
+  val.textContent = initial + "px";
+  rng.oninput = () => {
+    const w = Number(rng.value);
+    panel.style.setProperty("--col-width", w + "px");
+    val.textContent = w + "px";
+    localStorage.setItem("emoteColWidth", w);
+  };
+})();
+
+// ── Init ──────────────────────────────────────────────────────────────────
+(async function init() {
+  META = await (await fetch("/meta")).json();
+  buildLegs();
+  buildPoseRows();
+  setBH(META.body_height_default, false);
+  resize();
+  setAngles(META.rest_wire.slice());
+  renderTimeline();
+  await refreshEmoteList();
+})();
+</script>
+</body>
+</html>

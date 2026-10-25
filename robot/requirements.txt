@@ -1,0 +1,9 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+adafruit-circuitpython-pca9685>=3.4.0
+adafruit-blinka>=8.0.0
+Flask>=2.3.0
+flask-sock>=0.7.0
+numpy>=1.24.0
+pyserial>=3.5
+evdev>=1.9.3

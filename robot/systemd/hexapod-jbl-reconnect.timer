@@ -1,0 +1,15 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+[Unit]
+Description=Hexapod - periodic restart of hexapod-jbl-reconnect.service
+
+[Timer]
+# 15 s after boot (time for bluetoothd to be really ready), then every 60 s.
+# Quick no-op when already connected (see the script), so a short interval
+# costs nothing and quickly picks up a speaker turned back on.
+OnBootSec=15s
+OnUnitActiveSec=60s
+Unit=hexapod-jbl-reconnect.service
+
+[Install]
+WantedBy=timers.target

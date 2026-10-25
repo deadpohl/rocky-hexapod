@@ -1,0 +1,22 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+[Unit]
+Description=Hexapod - gamepad control (real-time walking, no laptop needed)
+# Bluetooth must be up to find the already paired gamepad (evdev only sees
+# devices that are ALREADY connected, otherwise find_pad() fails, see
+# controller_walk.py). No network dependency: must work without wifi.
+After=bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/hexapod
+# After changing the script below: `sudo systemctl daemon-reload && sudo systemctl restart hexapod-controller`.
+ExecStart=/home/pi/hexapod/venv/bin/python /home/pi/hexapod/controller_walk.py
+Restart=on-failure
+RestartSec=3
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target

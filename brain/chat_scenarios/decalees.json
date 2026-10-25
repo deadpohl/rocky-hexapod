@@ -1,0 +1,16 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Regarde, c'est mon chat !", "image": "chat"},
+  {"who": "toi", "text": "Il s'appelle Pixel, il est gentil.", "image": "chat"},
+  {"who": "toi", "text": "Est-ce que les humains devraient avoir peur des robots ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Comment tu te sens aujourd'hui ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Tiens, qu'est-ce que c'est ça ?", "image": "manette_fabien"},
+  {"who": "toi", "text": "Oui, c'est une manette, c'est pour te contrôler toi.", "image": "manette_fabien"},
+  {"who": "initiative", "image": "plante"},
+  {"who": "toi", "text": "Tu aimes les plantes ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Regarde ça, Rocky.", "image": "ciseaux_fabien"},
+  {"who": "toi", "text": "Et ça, qu'est-ce que je tiens dans la main ?", "image": "montre_fabien"},
+  {"who": "toi", "text": "Regarde qui revient !", "image": "chat_neige"},
+  {"who": "initiative", "image": "araignee"},
+  {"who": "toi", "text": "Qu'est-ce que tu en penses ?", "image": "robot_fabien"}
+]

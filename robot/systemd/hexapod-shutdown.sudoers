@@ -1,0 +1,10 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Lets the hexapod web service (running as user pi) shut the Pi down cleanly
+# from the web interface (shutdown button in templates/drive.html +
+# server.py::handle_command "shutdown_pi") without a password. Deliberately
+# limited to this one exact command (no general sudo). Installed by setup.sh
+# as /etc/sudoers.d/hexapod-shutdown (permissions 0440, checked with
+# `visudo -c` before installing). NEVER edit /etc/sudoers.d directly without
+# that check: a syntax error can break sudo for the whole system.
+pi ALL=(root) NOPASSWD: /sbin/shutdown -h now

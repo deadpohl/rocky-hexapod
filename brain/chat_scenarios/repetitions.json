@@ -1,0 +1,9 @@
+[
+  {"who": "eveil", "image": "chat"},
+  {"who": "initiative", "image": "chat"},
+  {"who": "toi", "text": "Qu'est-ce que tu vois ?", "image": "chat"},
+  {"who": "initiative", "image": "chat"},
+  {"who": "toi", "text": "Et tu sais ce que c'est cette créature ?", "image": "chat"},
+  {"who": "initiative", "image": "chat"},
+  {"who": "toi", "text": "Elle est très douce.", "image": "chat"}
+]

@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<!-- Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<!-- "Add to Home Screen" launches without the browser address bar/chrome
+     (iOS Safari AND Android Chrome) -- no equivalent JS API on iOS for a
+     plain web page, these meta tags are the only reliable way. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#07090d">
+<title>HEXAPOD · Drive</title>
+<style>
+  :root {
+    --bg:#07090d; --panel:#0d1117; --edge:#1c2530; --line:#1e2733;
+    --orange:#ff6a00; --amber:#ffb000; --green:#2ecc71;
+    --red:#ff3b30; --text:#e6edf3; --dim:#7d8b9a; --faint:#3a4a5a;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; user-select:none; }
+  /* html keeps the background (fallback color before the camera loads);
+     body stays WITHOUT a background -- otherwise its own opaque background
+     paints over #camFeed despite its z-index:-1 (classic CSS trap: a
+     negative z-index only sinks below its own parent's content, not below
+     the background painted by that same parent). */
+  html { height:100%; background:var(--bg); }
+  body { height:100%; color:var(--text);
+    font-family:'Segoe UI',system-ui,sans-serif; overflow:hidden; touch-action:none; }
+
+  /* ---- Camera feed (full-screen background, always on -- no CAM button:
+     the gamepad drives, this page is just a monitor) ---- */
+  /* object-position:left -- the control panel is on the right (.stage
+     justify-content:flex-end); centering the video (default) makes it
+     overflow under the translucent panel as soon as the screen is wider
+     than 4:3. Pinning it left frees the right column for the panel without
+     covering the video. */
+  #camFeed { position:fixed; inset:0; width:100%; height:100%; object-fit:contain;
+    object-position:left center; z-index:-1; background:#000; }
+  /* "Frosted glass" panels over the camera feed background. */
+  .chips, .modebox { background:rgba(13,17,23,0.55); backdrop-filter:blur(3px); }
+
+  .stage { height:100dvh; display:flex; align-items:center; justify-content:flex-end;
+    padding:8px calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left)); }
+
+  /* ---- Control column (only column since the touch joysticks were removed) ---- */
+  /* Enlarged (text + column) to stay readable on a phone mounted on the
+     gamepad and viewed from a distance while driving. */
+  /* max-height+overflow-y -- without this, on a landscape phone with little
+     height, the bottom of the column (REC, even SETTINGS) can run off
+     screen and become completely unreachable. touch-action:pan-y is needed
+     despite overflow-y:auto -- body has touch-action:none (prevents
+     accidental scrolling of the whole page while driving), which would
+     also block this inner scroll without this explicit re-enable. */
+  .center { width:clamp(180px, 26vw, 280px); max-height:100%; overflow-y:auto;
+    touch-action:pan-y; display:flex; flex-direction:column; gap:6px; flex-shrink:0; }
+  .chips { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; border-radius:8px; padding:6px; }
+  .chip { font-family:'Courier New',monospace; font-size:13px; background:var(--panel);
+    border:1px solid var(--edge); border-radius:6px; padding:5px 9px; display:flex; gap:6px; }
+  .chip .lbl { color:var(--faint); }
+  .chip .val { font-weight:700; }
+  .chip .val.ok { color:var(--green); } .chip .val.err { color:var(--red); } .chip .val.warn { color:var(--amber); }
+
+  .estop { border:1px solid var(--red); background:rgba(255,59,48,0.10); color:var(--red);
+    border-radius:12px; padding:12px 4px; font-family:'Courier New',monospace; font-weight:800;
+    font-size:15px; letter-spacing:0.18em; cursor:pointer; }
+  .estop:active { background:rgba(255,59,48,0.35); }
+  .arm { border-color:var(--green); background:rgba(46,204,113,0.10); color:var(--green); display:none; }
+
+  /* flex:1/min-height:0 removed -- harmless while .center had no bounded
+     height (flex:1 had nothing to fill), became active once max-height:100%
+     was added on .center (see above): with total content exceeding the
+     available space, flexbox squashed .modebox to near-zero height, but
+     mode-name/legend/pose-ro overflowed over the neighboring buttons
+     (E-STOP above, MODE below) instead of staying contained -- a visual
+     overlap seen on the real phone. */
+  .modebox { border:1px solid var(--edge); border-radius:12px;
+    padding:10px; text-align:center; display:flex; flex-direction:column; justify-content:center; gap:8px; }
+  .mode-name { font-family:'Courier New',monospace; font-weight:800; font-size:20px;
+    letter-spacing:0.14em; color:var(--orange); text-transform:uppercase; }
+  .legend { font-size:14px; color:var(--dim); line-height:1.6; }
+  .legend b { color:var(--text); font-weight:600; }
+  .pose-ro { font-family:'Courier New',monospace; font-size:12px; color:var(--faint); line-height:1.6; }
+
+  .btn { background:var(--panel); border:1px solid var(--edge); border-radius:10px; padding:10px 4px;
+    font-family:'Courier New',monospace; font-size:10px; font-weight:700; letter-spacing:0.1em;
+    text-transform:uppercase; color:var(--text); cursor:pointer; }
+  .btn:active { border-color:var(--orange); color:var(--orange); }
+  .btn-mode { border-color:var(--orange); color:var(--orange); font-size:12px; padding:12px 4px; }
+  .btn.on { border-color:var(--green); color:var(--green); background:rgba(46,204,113,0.10); }
+  .row2 { display:flex; gap:6px; }
+  .row2 .btn { flex:1; }
+
+  /* ---- Settings drawer ---- */
+  .drawer { position:fixed; inset:0; background:rgba(4,6,9,0.86); display:none; z-index:40; }
+  .drawer.open { display:flex; align-items:center; justify-content:center; }
+  .drawer-card { width:min(480px, 92vw); max-height:88dvh; overflow-y:auto; touch-action:pan-y;
+    background:var(--panel); border:1px solid var(--edge); border-radius:14px; padding:16px; }
+  .sec { font-family:'Courier New',monospace; font-size:9px; letter-spacing:0.2em;
+    text-transform:uppercase; color:var(--faint); margin:12px 0 8px; }
+  .sec:first-child { margin-top:0; }
+  .gait-row { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .gait-btn { background:var(--bg); border:1px solid var(--edge); border-radius:8px; padding:9px; cursor:pointer;
+    font-family:'Courier New',monospace; font-size:11px; color:var(--text); text-align:center; }
+  .gait-btn.active { border-color:var(--orange); color:var(--orange); background:rgba(255,106,0,0.08); }
+  .sl-row { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .sl-label { font-size:11px; color:var(--dim); width:70px; flex-shrink:0; }
+  .sl-row input[type=range] { flex:1; -webkit-appearance:none; height:4px; background:var(--line); border-radius:2px; min-width:0; }
+  .sl-row input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px;
+    border-radius:50%; background:var(--orange); cursor:pointer; }
+  .sl-val { font-family:'Courier New',monospace; font-size:12px; font-weight:700; color:var(--orange);
+    width:42px; text-align:right; flex-shrink:0; }
+
+  /* ---- Portrait: ask to rotate ---- */
+  .rotate-hint { position:fixed; inset:0; background:var(--bg); z-index:60; display:none;
+    flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:24px; }
+  .rotate-hint .icon { font-size:44px; }
+  .rotate-hint .txt { color:var(--dim); font-size:14px; }
+  @media (orientation: portrait) { .rotate-hint { display:flex; } }
+</style>
+</head>
+<body>
+
+<img id="camFeed" alt="">
+
+<div class="stage">
+  <div class="center">
+    <div class="chips">
+      <div class="chip"><span class="lbl">WS</span><span class="val err" id="st-ws">OFF</span></div>
+      <div class="chip"><span class="lbl">WALK</span><span class="val warn" id="st-walk">NO</span></div>
+      <div class="chip"><span class="lbl">GAIT</span><span class="val" id="st-gait">—</span></div>
+      <div class="chip"><span class="lbl">DISPLAY</span><span class="val ok" id="st-display">—</span></div>
+    </div>
+    <button class="btn btn-mode" id="bStand">▲ STAND UP</button>
+    <button class="estop" id="bEstop">⛔ E-STOP</button>
+    <button class="estop arm" id="bArm">▶ RESUME</button>
+    <div class="modebox">
+      <div class="mode-name" id="mode-name">—</div>
+      <div class="legend" id="legend">connecting…</div>
+      <div class="pose-ro" id="pose-ro"></div>
+    </div>
+    <button class="btn btn-mode" id="bMode">MODE ⟳</button>
+    <div class="row2">
+      <button class="btn" id="bPoseReset">POSE 0</button>
+      <button class="btn" id="bSettings">SETTINGS</button>
+    </div>
+    <div class="row2">
+      <button class="btn" id="bRec">⏺ REC (saves on this PC)</button>
+    </div>
+  </div>
+</div>
+
+<div class="drawer" id="drawer">
+  <div class="drawer-card">
+    <div class="sec">Gait</div>
+    <div class="gait-row" id="gait-grid">
+      <button class="gait-btn" data-gait="tripod">⚡ tripod</button>
+      <button class="gait-btn active" data-gait="metachronal">🐛 metachronal</button>
+    </div>
+    <div class="sec">Demo</div>
+    <button class="btn btn-mode" id="bTheatrical" style="width:100%">🎬 THEATRICAL WAKE-UP</button>
+    <div style="font-size:11px;color:var(--dim);line-height:1.7;margin-top:6px">
+      Legs unfold one at a time instead of all together, for filming. No
+      effect if already standing.
+    </div>
+    <button class="btn btn-mode" id="bTheatricalOff" style="width:100%;margin-top:8px">🌙 THEATRICAL SHUTDOWN</button>
+    <div style="font-size:11px;color:var(--dim);line-height:1.7;margin-top:6px">
+      Reverse of wake-up: normal descent, then legs released one at a time.
+      No effect if already lying down.
+    </div>
+    <button class="btn btn-mode" id="bIdleAnim" style="width:100%;margin-top:8px">IDLE ANIMATION: OFF</button>
+    <div style="font-size:11px;color:var(--dim);line-height:1.7;margin-top:6px">
+      Small sway while the robot is standing still. Off by default, unrelated
+      to the eye, which keeps its own idle behavior.
+    </div>
+    <div class="sec">Settings</div>
+    <div class="sl-row"><span class="sl-label">Speed ×</span><input type="range" id="sV" min="0.2" max="1.5" value="1.0" step="0.1"><span class="sl-val" id="sVv">1.0</span></div>
+    <div class="sl-row"><span class="sl-label">Height</span><input type="range" id="sH" min="40" max="110" value="80" step="1"><span class="sl-val" id="sHv">80</span></div>
+    <div class="sl-row"><span class="sl-label">Foot lift</span><input type="range" id="sSH" min="10" max="60" value="35" step="1"><span class="sl-val" id="sSHv">35</span></div>
+    <div class="sec">Diagnostic (temporary)</div>
+    <div class="sl-row"><span class="sl-label">ALPHA smoothing</span><input type="range" id="sA" min="0.1" max="1.0" value="0.35" step="0.05"><span class="sl-val" id="sAv">0.35</span></div>
+    <div style="font-size:11px;color:var(--dim);line-height:1.7;margin-top:-4px;margin-bottom:10px">
+      Anti-jitter test: close to 1 means almost no ESP32 smoothing. RAM only,
+      resets to 0.35 on board reboot. No effect in "bounded duration" mode
+      (button below).
+    </div>
+    <button class="btn btn-mode" id="bInterpMode" style="width:100%">MODE: ALPHA (S)</button>
+    <div style="font-size:11px;color:var(--dim);line-height:1.7;margin-top:6px;margin-bottom:10px">
+      Switches to bounded-duration interpolation ("D", see ROADMAP), like
+      teeffelen/SSC-32: immune to a Pi delay after sending. RAM only, resets
+      to ALPHA on board reboot.
+    </div>
+    <div class="sec">Display</div>
+    <button class="btn" id="bFullscreen" style="width:100%">⛶ FULLSCREEN</button>
+    <div style="font-size:11px;color:var(--dim);line-height:1.7;margin-top:6px">
+      On iPhone (no fullscreen API for a web page): Share → <b>Add to
+      Home Screen</b>, then relaunch from that icon -- it opens without an
+      address bar. Also works on Android.
+    </div>
+    <div class="sec">Links</div>
+    <div style="font-size:11px;color:var(--dim);line-height:1.7">
+      Classic interface (sliders/telemetry): <a href="/classic" style="color:var(--orange)">/classic</a><br>
+      Gamepad mapping (cheat sheet): <a href="/mapping" style="color:var(--orange)">/mapping</a><br>
+      Keyboard (PC test): M = mode, R = pose 0, Space = E-STOP.
+    </div>
+    <div class="sec">System</div>
+    <button class="estop" id="bShutdown" style="width:100%">⏻ SHUT DOWN THE PI</button>
+    <div style="font-size:11px;color:var(--dim);line-height:1.7;margin-top:6px">
+      Troubleshooting until there is a real physical power button, cleanly
+      shuts down the Pi (not the servos). To restart: unplug/replug the
+      power.
+    </div>
+    <button class="btn" id="bCloseDrawer" style="width:100%;margin-top:14px">CLOSE</button>
+  </div>
+</div>
+
+<div class="rotate-hint">
+  <div class="icon">📱↻</div>
+  <div class="txt">Turn your phone to <b>landscape</b> to drive.</div>
+</div>
+
+<script>
+// ============================================================
+//  HEXAPOD Drive -- camera monitor + controls. No touch joysticks: the
+//  physical gamepad drives the sticks, this page shows the camera feed at
+//  all times plus telemetry and the backup buttons (E-STOP, stand/lie down,
+//  mode, gait, settings).
+//  The SERVER is the source of truth (mode, legend, armed): this page sends
+//  button events and displays whatever telemetry sends back.
+// ============================================================
+const WS_URL = `ws://${location.host}/ws`;
+let ws = null;
+
+function connect(){
+  ws = new WebSocket(WS_URL);
+  ws.onopen  = () => setWsChip(true);
+  ws.onclose = () => { setWsChip(false); setTimeout(connect, 2000); };
+  ws.onmessage = e => { try { const d = JSON.parse(e.data); if(d.type==='telemetry') onTelemetry(d); } catch(_){} };
+}
+function setWsChip(on){
+  const c = document.getElementById('st-ws');
+  c.textContent = on ? 'ON' : 'OFF'; c.className = 'val ' + (on ? 'ok' : 'err');
+}
+function send(o){ if(ws && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify(o)); }
+
+// ---- Telemetry -> display (mode, legend, armed, pose) ----
+function onTelemetry(d){
+  document.getElementById('st-walk').textContent = d.walking ? 'YES' : 'NO';
+  document.getElementById('st-walk').className = 'val ' + (d.walking ? 'ok' : 'warn');
+  document.getElementById('st-gait').textContent = (d.gait||'—').toUpperCase();
+  syncSlider('sV', 'sVv', 1, d.speed);
+  syncSlider('sH', 'sHv', 0, d.body_height);
+  syncSlider('sSH', 'sSHv', 0, d.step_height);
+  if (d.display_on !== undefined) {
+    document.getElementById('st-display').textContent = d.display_on ? 'ON' : 'OFF';
+    document.getElementById('st-display').className = 'val ' + (d.display_on ? 'ok' : 'warn');
+  }
+  if (d.standing !== undefined) {
+    document.getElementById('bStand').textContent = d.standing ? '▼ LIE DOWN' : '▲ STAND UP';
+  }
+  document.getElementById('mode-name').textContent = (d.mode||'—').toUpperCase();
+  if(d.legend)
+    document.getElementById('legend').innerHTML =
+      `<b>L</b>: ${d.legend.left}<br><b>R</b>: ${d.legend.right}`;
+  if(d.pose){
+    const p = d.pose;
+    document.getElementById('pose-ro').textContent =
+      `x${p.dx>=0?'+':''}${p.dx} y${p.dy>=0?'+':''}${p.dy} z${p.dz>=0?'+':''}${p.dz} | ` +
+      `r${p.roll>=0?'+':''}${p.roll}° p${p.pitch>=0?'+':''}${p.pitch}° l${p.yaw>=0?'+':''}${p.yaw}°`;
+  }
+  document.getElementById('bEstop').style.display = d.armed ? '' : 'none';
+  document.getElementById('bArm').style.display   = d.armed ? 'none' : '';
+  document.querySelectorAll('.gait-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.gait === d.gait));
+}
+
+// ---- Buttons ----
+document.getElementById('bStand').addEventListener('click', () => send({cmd:'toggle_stand'}));
+document.getElementById('bTheatrical').addEventListener('click', () => send({cmd:'stand_up_theatrical'}));
+document.getElementById('bTheatricalOff').addEventListener('click', () => send({cmd:'sit_down_theatrical'}));
+const bIdleAnim = document.getElementById('bIdleAnim');
+let idleAnimOn = false;
+bIdleAnim.addEventListener('click', () => {
+  idleAnimOn = !idleAnimOn;
+  bIdleAnim.textContent = idleAnimOn ? 'IDLE ANIMATION: ON' : 'IDLE ANIMATION: OFF';
+  bIdleAnim.classList.toggle('on', idleAnimOn);
+  send({cmd: 'toggle_idle_anim'});
+});
+document.getElementById('bEstop').addEventListener('click', () => send({cmd:'emergency_stop'}));
+document.getElementById('bArm').addEventListener('click',   () => send({cmd:'arm'}));
+document.getElementById('bMode').addEventListener('click',  () => send({cmd:'mode_next'}));
+document.getElementById('bPoseReset').addEventListener('click', () => send({cmd:'pose_reset'}));
+document.getElementById('bSettings').addEventListener('click', () => document.getElementById('drawer').classList.add('open'));
+
+// ---- Fullscreen (Fullscreen API -- not supported by iOS Safari for a plain
+// web page, see the "Add to Home Screen" note in the drawer).
+const bFullscreen = document.getElementById('bFullscreen');
+if (document.documentElement.requestFullscreen) {
+  bFullscreen.addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  });
+} else {
+  bFullscreen.style.display = 'none';
+}
+
+// ---- Firmware interpolation mode (anti-jitter diagnostic) ----
+const bInterpMode = document.getElementById('bInterpMode');
+let durationMode = false;
+bInterpMode.addEventListener('click', () => {
+  durationMode = !durationMode;
+  bInterpMode.textContent = durationMode ? 'MODE: BOUNDED DURATION (D)' : 'MODE: ALPHA (S)';
+  bInterpMode.classList.toggle('on', durationMode);
+  send({cmd: 'set_interp_mode', value: durationMode});
+});
+
+// ---- Clean Pi shutdown (troubleshooting, see settings drawer) ----
+document.getElementById('bShutdown').addEventListener('click', () => {
+  if (!confirm("Shut down the Pi now?\nYou will need to unplug/replug the power to turn it back on."))
+    return;
+  send({cmd: 'shutdown_pi'});
+});
+
+// ---- Camera (MJPEG feed, separate server on :8080, see camera_stream.py) ----
+// Always on from page load (no CAM button).
+const CAM_URL = `http://${location.hostname}:8080/stream`;
+const camFeed = document.getElementById('camFeed');
+// crossOrigin BEFORE src (page :8000, feed :8080 -- cross-origin): without
+// this the hidden REC <canvas> (below) becomes "tainted" as soon as this
+// feed is redrawn onto it, and MediaRecorder then produces an empty/invalid
+// file with no visible error. Requires the Access-Control-Allow-Origin
+// header on the camera_stream.py side.
+camFeed.crossOrigin = 'anonymous';
+camFeed.src = CAM_URL;
+
+// ---- Recording the feed -> .webm file downloaded on THIS device ----
+// An <img> MJPEG feed can't be captured directly (MediaRecorder needs a
+// MediaStream): each camFeed frame is redrawn onto a hidden <canvas> at
+// 30fps (captureStream), and that canvas stream is recorded. No file goes
+// through the Pi -- everything happens and downloads in this browser.
+const bRec = document.getElementById('bRec');
+let recCanvas, recCtx, recRAF, mediaRecorder, recChunks = [], recording = false;
+
+function startRecording(){
+  if (!camFeed.src) return;   // no active camera feed, nothing to record
+  recCanvas = document.createElement('canvas');
+  recCanvas.width = camFeed.naturalWidth || 1280;
+  recCanvas.height = camFeed.naturalHeight || 720;
+  recCtx = recCanvas.getContext('2d');
+  (function draw(){
+    if (camFeed.naturalWidth) recCtx.drawImage(camFeed, 0, 0, recCanvas.width, recCanvas.height);
+    recRAF = requestAnimationFrame(draw);
+  })();
+  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+    .find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  if (!mime) { alert('Video recording is not supported by this browser.'); return; }
+  // Explicit bitrate -- without this the browser picks a default low enough
+  // for 800x600 to look bad, even though this encoding is purely local
+  // (pixels already received) and costs NOTHING in network bandwidth, no
+  // relation to the wifi lag of the live feed.
+  mediaRecorder = new MediaRecorder(recCanvas.captureStream(30),
+    {mimeType: mime, videoBitsPerSecond: 6_000_000});
+  recChunks = [];
+  mediaRecorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+  mediaRecorder.onstop = () => {
+    cancelAnimationFrame(recRAF);
+    const blob = new Blob(recChunks, {type: 'video/webm'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    a.href = url; a.download = `hexapod-pov-${ts}.webm`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  mediaRecorder.start();
+}
+function stopRecording(){
+  if (recording) { recording = false; bRec.classList.remove('on'); bRec.textContent = '⏺ REC (saves on this PC)'; }
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+}
+bRec.addEventListener('click', () => {
+  recording = !recording;
+  bRec.classList.toggle('on', recording);
+  bRec.textContent = recording ? '⏹ STOP (recording…)' : '⏺ REC (saves on this PC)';
+  if (recording) startRecording(); else stopRecording();
+});
+document.getElementById('bCloseDrawer').addEventListener('click', () => document.getElementById('drawer').classList.remove('open'));
+document.getElementById('drawer').addEventListener('click', e => { if(e.target.id==='drawer') e.currentTarget.classList.remove('open'); });
+
+document.getElementById('gait-grid').addEventListener('click', e => {
+  const b = e.target.closest('.gait-btn'); if(!b) return;
+  send({cmd:'set_gait', gait:b.dataset.gait});
+});
+// userActive tracks sliders CURRENTLY BEING DRAGGED (between 'input' and
+// 'change'/release) -- onTelemetry() below does NOT resync them during that
+// window, otherwise the slider would jump under the user's finger on every
+// telemetry frame (~10Hz).
+const userActive = {};
+[ ['sV','sVv',1, v=>send({cmd:'set_speed', speed:v})],
+  ['sH','sHv',0, v=>send({cmd:'set_height', height:v})],
+  ['sSH','sSHv',0, v=>send({cmd:'set_step_height', value:v})],
+  ['sA','sAv',2, v=>send({cmd:'set_alpha', value:v})],
+].forEach(([id,vid,dec,fn]) => {
+  const el = document.getElementById(id);
+  document.getElementById(vid).textContent = parseFloat(el.value).toFixed(dec);
+  el.addEventListener('input', function(){
+    userActive[id] = true;
+    const v = parseFloat(this.value);
+    document.getElementById(vid).textContent = v.toFixed(dec); fn(v);
+  });
+  el.addEventListener('change', function(){ userActive[id] = false; });
+});
+
+// Syncs a slider from telemetry -- before this fix, sH/sSH/sV always showed
+// their default HTML values (never the robot's real values, e.g. height
+// shown as 80mm while the robot was actually at 104mm), so the slightest
+// touch on the slider made the robot jump to an unexpected value. Never
+// overwrites a slider being dragged (userActive) or under keyboard focus.
+function syncSlider(id, vid, dec, value){
+  if (value === undefined || userActive[id]) return;
+  const el = document.getElementById(id);
+  if (document.activeElement === el) return;
+  if (parseFloat(el.value) === value) return;
+  el.value = value;
+  document.getElementById(vid).textContent = parseFloat(value).toFixed(dec);
+}
+
+// ---- Keyboard (PC test): M = mode, R = pose 0, Space = E-STOP ----
+window.addEventListener('keydown', e => {
+  if(e.repeat) return;
+  if(e.code==='Space'){ send({cmd:'emergency_stop'}); return; }
+  if(e.code==='KeyM'){ send({cmd:'mode_next'}); return; }
+  if(e.code==='KeyR'){ send({cmd:'pose_reset'}); return; }
+});
+
+// ---- Keep screen on while driving (if supported) ----
+if('wakeLock' in navigator){
+  const grab = () => navigator.wakeLock.request('screen').catch(()=>{});
+  grab(); document.addEventListener('visibilitychange', () => { if(!document.hidden) grab(); });
+}
+
+connect();
+</script>
+</body>
+</html>

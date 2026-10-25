@@ -1,0 +1,21 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+[Unit]
+Description=Hexapod - MJPEG camera stream (http://<pi_ip>:8080)
+# Deliberately NO network dependency (like hexapod-display.service): starts
+# listening as soon as possible and is reachable once the wifi comes up, no
+# need to wait for network-online.target.
+After=local-fs.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/hexapod
+# SYSTEM python3, not the venv: picamera2 depends on libcamera installed with
+# apt (python3-picamera2), see the note at the top of camera_stream.py.
+ExecStart=/usr/bin/python3 /home/pi/hexapod/camera_stream.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

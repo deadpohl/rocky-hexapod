@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<!-- Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hexapod -- 3D Simulator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background:#101216; color:#cfd6dd; font:13px/1.45 system-ui,Segoe UI,sans-serif;
+         display:flex; height:100vh; overflow:hidden; }
+  #cv { flex:1; min-width:0; display:block; cursor:grab; touch-action:none; }
+  #panel { width:390px; overflow-y:auto; background:#171a20; padding:12px 14px 40px;
+           border-left:1px solid #262b33; }
+  h1 { font-size:14px; color:#fff; margin-bottom:8px; }
+  h2 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:#7f8ea0;
+       margin:16px 0 6px; border-bottom:1px solid #262b33; padding-bottom:3px; }
+  button { background:#2a3140; color:#dfe6ee; border:1px solid #3a4356; border-radius:6px;
+           padding:5px 10px; cursor:pointer; font-size:12px; }
+  button:hover { background:#343d50; }
+  button.primary { background:#2d5a43; border-color:#3c7a5a; }
+  select, input[type=number], textarea {
+    background:#20242c; color:#dfe6ee; border:1px solid #3a4356; border-radius:4px;
+    padding:3px 6px; font-size:12px; }
+  input[type=number] { width:62px; }
+  textarea { width:100%; height:70px; font-family:Consolas,monospace; font-size:11px; }
+  .row { display:flex; align-items:center; gap:8px; margin:4px 0; flex-wrap:wrap; }
+  .leg { border:1px solid #262b33; border-radius:8px; margin:6px 0; overflow:hidden; }
+  .leg-head { display:flex; justify-content:space-between; padding:5px 10px; cursor:pointer;
+              background:#1d222b; font-weight:600; }
+  .leg-head:hover { background:#232937; }
+  .leg.sel .leg-head { background:#28354a; color:#fff; }
+  .leg-foot { font-weight:400; font-size:11px; color:#8b98a8; }
+  .jrow { display:grid; grid-template-columns:44px 1fr 58px; gap:6px; align-items:center;
+          padding:2px 10px; }
+  .jrow label { font-size:11px; color:#9aa7b6; }
+  .jrow input[type=range] { width:100%; -webkit-appearance:none; height:14px;
+        border-radius:7px; outline:none; }
+  .jrow input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:14px;
+        height:14px; border-radius:50%; background:#e8eef5; border:2px solid #555;
+        cursor:pointer; }
+  .jrow input[type=number] { width:100%; }
+  .jrow input.out { color:#ff8844; border-color:#ff8844; }
+  #info { background:#1b1f27; border:1px solid #262b33; border-radius:8px;
+          padding:8px 10px; font-family:Consolas,monospace; font-size:11.5px;
+          white-space:pre; color:#a9c3d6; }
+  #posee { color:#7fd6a8; font-weight:600; }
+  #gwarn { color:#ff8844; font-weight:600; }
+  #scrub { width:100%; }
+  .hint { font-size:11px; color:#66717f; margin-top:2px; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="panel">
+  <h1>Hexapod -- 3D Simulator</h1>
+
+  <h2>Body</h2>
+  <div class="row">
+    <label>Height</label>
+    <input type="range" id="bh" min="20" max="320" step="1" style="flex:1">
+    <input type="number" id="bhn" min="20" max="320" step="1">
+    <span>mm</span>
+  </div>
+  <div class="row"><span>Ground clearance: <span id="posee">–</span></span></div>
+  <div class="row">
+    <button id="btnNeutral" class="primary">Neutral (femur flat / tibia vertical)</button>
+    <button id="btnRest">IK rest (0°)</button>
+  </div>
+
+  <h2>Step reference <span class="hint">(visual only, no collision)</span></h2>
+  <div class="row">
+    <label><input type="checkbox" id="stepOn" style="width:auto"> Show</label>
+    <label>height</label><input type="number" id="stepH" value="175" step="5" style="width:64px">
+    <label>distance</label><input type="number" id="stepD" value="250" step="10" style="width:64px">
+    <span>mm</span>
+  </div>
+
+  <h2>Joints (wire degrees, S-frame order)</h2>
+  <div class="hint">Green zone on the slider = measured limits. Click a leg to select it.</div>
+  <div id="legs"></div>
+
+  <h2>Selected leg</h2>
+  <div id="info">–</div>
+
+  <h2>Gait</h2>
+  <div class="row">
+    <select id="gname"></select>
+    <label>step</label><input type="number" id="gstep" value="40" step="5">
+    <label>lift</label><input type="number" id="glift" value="35" step="5">
+  </div>
+  <div class="row">
+    <label>direction°</label><input type="number" id="gdir" value="0" step="15">
+    <label>rotation</label><input type="number" id="grot" value="0" step="0.25" min="-1" max="1">
+    <label>frames</label><input type="number" id="gframes" value="60" step="10">
+  </div>
+  <div class="row">
+    <button id="btnGait" class="primary">Generate + play</button>
+    <span id="gwarn"></span>
+  </div>
+
+  <h2>Sequence playback</h2>
+  <div class="row">
+    <button id="btnPlay" disabled>▶</button>
+    <input type="range" id="scrub" min="0" max="0" value="0" step="1" style="flex:1" disabled>
+    <span id="fidx">–</span>
+  </div>
+
+  <h2>Export the displayed pose</h2>
+  <div class="row">
+    <button id="btnExport">Generate export</button>
+    <button id="btnPyBullet" class="primary">Send to PyBullet (physics)</button>
+  </div>
+  <div class="hint" id="pbmsg"></div>
+  <textarea id="exp" readonly placeholder="S frame + config.py suggestion"></textarea>
+
+  <h2>Paste angles (1 line = 18 angles = 1 frame)</h2>
+  <textarea id="paste" placeholder="e.g.: -6.0 -5.2 7.1 6.0 -1.2 8.1 ... (18 values, order L1,L2,L3,R1,R2,R3 x coxa,femur,tibia)"></textarea>
+  <div class="row"><button id="btnLoad">Load</button><span class="hint" id="perr"></span></div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const JN = ["coxa", "femur", "tibia"];
+
+let META = null;
+let angles = new Array(18).fill(0);
+let bh = 80;
+let stepOn = false, stepH = 175, stepD = 250;   // visual step reference (no collision)
+let pose = null;              // {legs:[...]} displayed frame
+let selLeg = 0;
+let seq = null;               // {frames, cycle_s, srcClamp?}
+let playing = false, playT0 = 0, frameIdx = 0;
+
+// ── Camera ───────────────────────────────────────────────────────────────
+const cam = { yaw:-2.35, pitch:0.42, dist:820, tx:0, ty:70, tz:0, f:900 };
+const cv = $("cv"), ctx = cv.getContext("2d");
+
+function project(p) {
+  // negative dz: the robot frame (X forward, Y up, Z LEFT) is left-handed,
+  // the screen is right-handed, without this flip the render is L/R mirrored.
+  const dx=p[0]-cam.tx, dy=p[1]-cam.ty, dz=cam.tz-p[2];
+  const cy=Math.cos(cam.yaw), sy=Math.sin(cam.yaw);
+  const cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
+  const x1 = dx*cy - dz*sy;
+  const z1 = dx*sy + dz*cy;
+  const y2 = dy*cp - z1*sp;
+  const z2 = dy*sp + z1*cp;
+  const s = cam.f / Math.max(60, cam.dist - z2);
+  return [cv.width/2 + x1*s, cv.height/2 - y2*s, s];
+}
+
+function line(a, b, color, w) {
+  const p=project(a), q=project(b);
+  ctx.strokeStyle=color; ctx.lineWidth=w;
+  ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(q[0],q[1]); ctx.stroke();
+}
+function dot(p, color, r) {
+  const q=project(p);
+  ctx.fillStyle=color;
+  ctx.beginPath(); ctx.arc(q[0],q[1], r*q[2]*1.4, 0, 7); ctx.fill();
+}
+function text(p, str, color) {
+  const q=project(p);
+  ctx.fillStyle=color; ctx.font="11px system-ui";
+  ctx.fillText(str, q[0]+6, q[1]-6);
+}
+
+const BODY_ORDER = [0,1,2,5,4,3];
+
+// Visual reference for a step (wireframe box) -- NO collision, just a
+// reference to judge by eye where the feet land. depth/width fixed
+// (reasonable for a stair step), height/distance adjustable.
+function drawStep() {
+  if (!stepOn) return;
+  const depth = 320, half = 260;
+  const x0 = stepD, x1 = stepD + depth, y1 = stepH, z0 = -half, z1 = half;
+  const c = "rgba(200,140,70,0.85)";
+  const top = [[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1],[x0,y1,z0]];
+  for (let k=0;k<4;k++) line(top[k], top[k+1], c, 2);
+  const corners = [[x0,0,z0],[x1,0,z0],[x1,0,z1],[x0,0,z1]];
+  const tops = [[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]];
+  for (let k=0;k<4;k++) line(corners[k], tops[k], c, 2);
+  line([x0,0,z0],[x1,0,z0], c, 1.5);
+  line([x0,0,z1],[x1,0,z1], c, 1.5);
+}
+
+function jointOut(i, j) {   // out of limits?
+  const key = META.servo_keys[i*3+j];
+  const [lo, hi] = META.limits_wire[key];
+  const v = (seq ? seq.frames[frameIdx].angles : angles)[i*3+j];
+  return v < lo - 0.01 || v > hi + 0.01;
+}
+
+function draw() {
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if (!META || !pose) return;
+
+  // Ground
+  for (let g=-300; g<=300; g+=50) {
+    const c = g===0 ? "#333c48" : "#1c2129";
+    line([g,0,-300],[g,0,300], c, 1);
+    line([-300,0,g],[300,0,g], c, 1);
+  }
+  drawStep();
+
+  // Body
+  const sh = BODY_ORDER.map(i => pose.legs[i].shoulder);
+  ctx.beginPath();
+  sh.concat([sh[0]]).forEach((p,k) => {
+    const q=project(p); k ? ctx.lineTo(q[0],q[1]) : ctx.moveTo(q[0],q[1]);
+  });
+  ctx.fillStyle="rgba(70,90,120,.25)"; ctx.fill();
+  ctx.strokeStyle="#4a5a75"; ctx.lineWidth=3; ctx.stroke();
+
+  // Forward arrow
+  line([0,bh,0],[95,bh,0], "#e04444", 2.5);
+  text([95,bh,0], "FRONT", "#e04444");
+
+  // Legs
+  for (let i=0;i<6;i++) {
+    const L = pose.legs[i];
+    const segs = [[L.shoulder,L.coxa_end],[L.coxa_end,L.knee],[L.knee,L.foot]];
+    const wsel = i===selLeg ? 2 : 0;
+    // clamp flags from the gait frames if present, else wire limits
+    const gc = seq && seq.frames[frameIdx].legs[i].clamped !== undefined
+             ? (seq.frames[frameIdx].legs[i].clamped || !seq.frames[frameIdx].legs[i].valid)
+             : false;
+    segs.forEach((s,j) => {
+      const bad = gc || jointOut(i,j);
+      line(s[0], s[1], bad ? "#ff8844" : (i===selLeg ? "#7fd6ff" : "#3fae7e"), 2.5+wsel);
+    });
+    dot(L.coxa_end, "#8899aa", 2.2); dot(L.knee, "#8899aa", 2.2);
+    const under = L.foot[1] < -0.5;
+    dot([L.foot[0], 0, L.foot[2]], "#2a3038", 2.5);           // shadow
+    dot(L.foot, under ? "#ff4444" : "#ffffff", 3);
+    text(L.shoulder, META.legs[i].label, i===selLeg ? "#7fd6ff" : "#68758a");
+  }
+
+  // Ground clearance + info
+  const minY = Math.min(...pose.legs.map(l => l.foot[1]));
+  $("posee").textContent = (bh - minY).toFixed(1) + " mm" +
+      (minY < -0.5 ? "  (foot/feet below the ground!)" : "");
+  updateInfo();
+}
+
+function updateInfo() {
+  const L = pose.legs[selLeg];
+  const a = (seq ? seq.frames[frameIdx].angles : angles).slice(selLeg*3, selLeg*3+3);
+  const f = L.foot;
+  const rel = [f[0], f[1]-bh, f[2]];
+  $("info").textContent =
+    `${META.legs[selLeg].label}\n` +
+    `wire   coxa ${a[0].toFixed(1)}°  femur ${a[1].toFixed(1)}°  tibia ${a[2].toFixed(1)}°\n` +
+    (L.femur_abs_deg !== undefined ?
+    `abs    femur/horiz ${L.femur_abs_deg.toFixed(1)}°  tibia/horiz ${L.tibia_abs_deg.toFixed(1)}°\n` : "") +
+    `foot   world  X ${f[0].toFixed(1)}  Y ${f[1].toFixed(1)}  Z ${f[2].toFixed(1)}\n` +
+    `       /body  X ${rel[0].toFixed(1)}  Y ${rel[1].toFixed(1)}  Z ${rel[2].toFixed(1)}`;
+}
+
+// ── FK live (sliders) ────────────────────────────────────────────────────
+let fkTimer = null;
+function requestFK() {
+  clearTimeout(fkTimer);
+  fkTimer = setTimeout(async () => {
+    const r = await fetch("/fk", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({frames:[angles], body_height: bh})});
+    const j = await r.json();
+    pose = j.frames[0];
+    draw();
+  }, 25);
+}
+
+// ── UI sliders ────────────────────────────────────────────────────────────
+const sliders = [], numbers = [];
+function buildLegs() {
+  const box = $("legs");
+  META.legs.forEach((leg, i) => {
+    const div = document.createElement("div");
+    div.className = "leg" + (i===selLeg ? " sel" : "");
+    div.innerHTML = `<div class="leg-head"><span>${leg.label}</span>
+                     <span class="leg-foot" id="lf${i}"></span></div>`;
+    div.querySelector(".leg-head").onclick = () => {
+      selLeg = i;
+      document.querySelectorAll(".leg").forEach((e,k)=>e.classList.toggle("sel",k===i));
+      draw();
+    };
+    for (let j=0;j<3;j++) {
+      const idx = i*3+j;
+      const key = META.servo_keys[idx];
+      const [lo,hi] = META.limits_wire[key];
+      const pl = ((lo+90)/180*100).toFixed(1), ph = ((hi+90)/180*100).toFixed(1);
+      const row = document.createElement("div");
+      row.className = "jrow";
+      row.innerHTML = `<label>${JN[j]}</label>
+        <input type="range" min="-90" max="90" step="0.5" value="0"
+          style="background:linear-gradient(to right,#3a2020 ${pl}%,#1f3a2c ${pl}% ${ph}%,#3a2020 ${ph}%)">
+        <input type="number" min="-90" max="90" step="0.5" value="0">`;
+      const [rng, num] = row.querySelectorAll("input");
+      const on = v => {
+        stopSeq();
+        angles[idx] = parseFloat(v) || 0;
+        rng.value = num.value = angles[idx];
+        num.classList.toggle("out", jointOut(i,j));
+        requestFK();
+      };
+      rng.oninput = () => on(rng.value);
+      num.onchange = () => on(num.value);
+      sliders[idx]=rng; numbers[idx]=num;
+      div.appendChild(row);
+    }
+    box.appendChild(div);
+  });
+}
+
+function setAngles(arr, refreshFK=true) {
+  angles = arr.map(Number);
+  angles.forEach((v,idx) => {
+    sliders[idx].value = numbers[idx].value = v;
+    numbers[idx].classList.toggle("out", jointOut(Math.floor(idx/3), idx%3));
+  });
+  if (refreshFK) requestFK();
+}
+
+function setBH(v, refreshFK=true) {
+  bh = Math.max(20, Math.min(320, Number(v)));
+  $("bh").value = $("bhn").value = bh;
+  if (refreshFK) requestFK();
+}
+
+// ── Sequences (gait / pasted) ─────────────────────────────────────────────
+function stopSeq() {
+  playing = false; $("btnPlay").textContent = "▶";
+  if (seq) { seq = null; $("scrub").disabled = true; $("btnPlay").disabled = true;
+             $("fidx").textContent = "–"; }
+}
+function loadSeq(s) {
+  seq = s; frameIdx = 0;
+  $("scrub").max = s.frames.length-1; $("scrub").value = 0;
+  $("scrub").disabled = false; $("btnPlay").disabled = false;
+  showFrame(0);
+  playing = true; playT0 = performance.now(); $("btnPlay").textContent = "⏸";
+  requestAnimationFrame(tick);
+}
+function showFrame(k) {
+  frameIdx = k;
+  const fr = seq.frames[k];
+  pose = fr.legs[0].joints ? {legs: fr.legs.map(l => l.joints)} : {legs: fr.legs};
+  fr.angles.forEach((v,idx) => {
+    sliders[idx].value = numbers[idx].value = v;
+    numbers[idx].classList.toggle("out", jointOut(Math.floor(idx/3), idx%3));
+  });
+  angles = fr.angles.slice();
+  $("fidx").textContent = `${k+1}/${seq.frames.length}`;
+  $("scrub").value = k;
+  draw();
+}
+function tick(now) {
+  if (!playing || !seq) return;
+  const n = seq.frames.length;
+  const k = Math.floor(((now-playT0)/1000 % seq.cycle_s) / seq.cycle_s * n) % n;
+  if (k !== frameIdx) showFrame(k);
+  requestAnimationFrame(tick);
+}
+
+// ── Buttons ───────────────────────────────────────────────────────────────
+$("btnPlay").onclick = () => {
+  playing = !playing;
+  $("btnPlay").textContent = playing ? "⏸" : "▶";
+  if (playing) { playT0 = performance.now() - frameIdx/seq.frames.length*seq.cycle_s*1000;
+                 requestAnimationFrame(tick); }
+};
+$("scrub").oninput = () => { playing=false; $("btnPlay").textContent="▶";
+                             showFrame(Number($("scrub").value)); };
+
+$("btnNeutral").onclick = async () => {
+  stopSeq();
+  const r = await fetch(`/neutral?body_height=${META.tibia_length}`);
+  const j = await r.json();
+  setBH(META.tibia_length, false);
+  setAngles(j.angles);
+};
+$("btnRest").onclick = () => { stopSeq(); setAngles(META.rest_wire.slice()); };
+
+$("stepOn").onchange = () => { stepOn = $("stepOn").checked; draw(); };
+$("stepH").oninput   = () => { stepH = parseFloat($("stepH").value) || 0; draw(); };
+$("stepD").oninput   = () => { stepD = parseFloat($("stepD").value) || 0; draw(); };
+
+$("btnGait").onclick = async () => {
+  stopSeq();
+  const p = new URLSearchParams({
+    name: $("gname").value, step_length: $("gstep").value,
+    step_height: $("glift").value, dir_deg: $("gdir").value,
+    rotation: $("grot").value, frames: $("gframes").value, body_height: bh});
+  const r = await fetch("/gait?"+p);
+  const j = await r.json();
+  $("gwarn").textContent = j.n_clamped
+    ? `⚠ ${j.n_clamped}/${j.frames.length} frames clamped/out of reach` : "";
+  loadSeq(j);
+};
+
+$("btnExport").onclick = () => {
+  const cur = seq ? seq.frames[frameIdx].angles : angles;
+  let out = "# S frame (wire degrees, order L1,L2,L3,R1,R2,R3 × coxa,femur,tibia)\n";
+  out += "S " + cur.map(v => Number(v).toFixed(1)).join(" ") + "\n";
+  $("exp").value = out;
+  $("exp").select();
+};
+
+$("btnPyBullet").onclick = async () => {
+  const cur = seq ? seq.frames[frameIdx].angles : angles;
+  $("pbmsg").textContent = "Launching…";
+  try {
+    const r = await fetch("/pybullet", {method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({angles: cur, body_height: bh})});
+    const j = await r.json();
+    $("pbmsg").textContent = j.ok
+      ? "PyBullet window launched: this pose, in real physics."
+      : "Error: " + j.error;
+  } catch (e) {
+    $("pbmsg").textContent = "Error: server unreachable.";
+  }
+};
+
+$("btnLoad").onclick = async () => {
+  stopSeq(); $("perr").textContent = "";
+  const lines = $("paste").value.trim().split(/\n+/).filter(l=>l.trim());
+  const frames = [];
+  for (const [li,l] of lines.entries()) {
+    const nums = l.replace(/^S\s+/i,"").split(/[,\s;]+/).filter(x=>x).map(Number);
+    if (nums.length !== 18 || nums.some(isNaN)) {
+      $("perr").textContent = `line ${li+1}: ${nums.length} values (18 expected)`;
+      return;
+    }
+    frames.push(nums);
+  }
+  if (!frames.length) return;
+  const r = await fetch("/fk", {method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({frames, body_height: bh})});
+  const j = await r.json();
+  if (frames.length === 1) { setAngles(frames[0]); }
+  else loadSeq({frames: j.frames, cycle_s: 2.0});
+};
+
+$("bh").oninput  = () => { stopSeq(); setBH($("bh").value); };
+$("bhn").onchange = () => { stopSeq(); setBH($("bhn").value); };
+
+// ── Mouse / touch ─────────────────────────────────────────────────────────
+// Pointer Events (mouse + touch + pen unified) with capture: the drag
+// cannot stay "stuck" if the release happens outside the canvas.
+let drag=null, pinch0=0, needsRedraw=false;
+const SENS = 0.04;
+
+function requestDraw() { needsRedraw = true; }
+(function renderLoop() {
+  if (needsRedraw) { needsRedraw = false; draw(); }
+  requestAnimationFrame(renderLoop);
+})();
+
+cv.onpointerdown = e => {
+  drag = [e.clientX, e.clientY];
+  cv.setPointerCapture(e.pointerId);
+  cv.style.cursor = "grabbing";
+};
+cv.onpointerup = e => {
+  drag = null;
+  try { cv.releasePointerCapture(e.pointerId); } catch (err) {}
+  cv.style.cursor = "grab";
+};
+cv.onpointercancel = () => { drag = null; cv.style.cursor = "grab"; };
+cv.onpointermove = e => {
+  if (!drag) return;
+  cam.yaw   -= (e.clientX-drag[0])*SENS;
+  cam.pitch  = Math.max(-0.15, Math.min(1.5, cam.pitch+(e.clientY-drag[1])*SENS));
+  drag=[e.clientX,e.clientY]; requestDraw();
+};
+cv.onwheel = e => { e.preventDefault();
+  cam.dist = Math.max(250, Math.min(2600, cam.dist*(e.deltaY>0?1.1:0.9))); requestDraw(); };
+
+// Two-finger pinch (touch zoom): pointer events handle only one pointer
+// at a time natively, so a dedicated touch listener is kept for it.
+cv.addEventListener("touchstart", e => {
+  if (e.touches.length === 2) {
+    pinch0 = Math.hypot(e.touches[0].clientX-e.touches[1].clientX,
+                        e.touches[0].clientY-e.touches[1].clientY);
+    drag = null;  // the pinch takes over from the orbit
+  }
+}, {passive: true});
+cv.addEventListener("touchmove", e => {
+  if (e.touches.length === 2) {
+    e.preventDefault();
+    const d = Math.hypot(e.touches[0].clientX-e.touches[1].clientX,
+                         e.touches[0].clientY-e.touches[1].clientY);
+    cam.dist = Math.max(250, Math.min(2600, cam.dist*pinch0/d)); pinch0=d; requestDraw();
+  }
+}, {passive: false});
+
+function resize() {
+  cv.width = cv.clientWidth * devicePixelRatio;
+  cv.height = cv.clientHeight * devicePixelRatio;
+  draw();
+}
+window.onresize = resize;
+
+// ── Init ──────────────────────────────────────────────────────────────────
+(async function init() {
+  META = await (await fetch("/meta")).json();
+  Object.keys(META.gaits).forEach(g => {
+    const o=document.createElement("option"); o.value=o.textContent=g;
+    $("gname").appendChild(o);
+  });
+  $("gstep").value = META.step_length_default;
+  $("glift").value = META.step_height_default;
+  buildLegs();
+  setBH(META.body_height_default, false);
+  resize();
+  setAngles(META.rest_wire.slice());   // start at the real IK rest pose (trims included)
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Attends, je vais chercher un truc.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Me revoilà. Attends, regarde ça !", "image": "robot_porte_1"},
+  {"who": "toi", "text": "Bouge pas, je reviens.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Attends, c'est quoi ça ?", "image": "robot_porte_2"},
+  {"who": "toi", "text": "Deux minutes Rocky, je téléphone.", "image": "robot_chambre"},
+  {"who": "toi", "text": "Tu as vu la porte ?", "image": "robot_porte_1"},
+  {"who": "toi", "text": "Chut, ne parle plus un moment.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Attends... tu vois le chat ?", "image": "chat"},
+  {"who": "toi", "text": "Reste là, j'arrive.", "image": "robot_chambre"}
+]

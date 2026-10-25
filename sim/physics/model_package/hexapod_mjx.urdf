@@ -1,0 +1,285 @@
+<?xml version="1.0"?>
+<!-- Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<!--
+  hexapod_mjx.urdf -- standalone hexapod model for MuJoCo (position/orientation
+  free-floating base + ground plane included). 18 revolute joints, named
+  <LEG>_<JOINT> with LEG in {L1,L2,L3,R1,R2,R3} (L/R = left/right, 1/2/3 =
+  front/middle/rear) and JOINT in {coxa,femur,tibia}. Joint limits/effort/
+  velocity, masses and inertias were measured/estimated on the physical
+  robot, not generic catalog values.
+
+  Ground friction/collision settings are NOT expressible in plain URDF --
+  set them in Python after loading if needed (model.geom_friction,
+  model.geom_contype/conaffinity).
+-->
+<robot name="hexapod">
+  <material name="grey"><color rgba="0.45 0.5 0.55 1"/></material>
+  <material name="dark"><color rgba="0.2 0.22 0.26 1"/></material>
+  <material name="green"><color rgba="0.25 0.65 0.45 1"/></material>
+  <material name="red"><color rgba="0.9 0.15 0.15 1"/></material>
+
+  <link name="world"/>
+  <joint name="base_floating" type="floating">
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+    <parent link="world"/><child link="body"/>
+  </joint>
+
+  <link name="body">
+    <inertial><origin xyz="0 0 0"/><mass value="1.4"/><inertia ixx="0.00536168" iyy="0.00489161" izz="0.00996745" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="body.obj"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="body.obj"/></geometry></collision>
+  </link>
+  <joint name="nose" type="fixed">
+    <origin xyz="0.13088 0 0.02350" rpy="0 0 0"/>
+    <parent link="body"/><child link="nose_link"/>
+  </joint>
+  <link name="nose_link">
+    <inertial><origin xyz="0 0 0"/><mass value="0.001"/><inertia ixx="6.66667e-08" iyy="6.66667e-08" izz="6.66667e-08" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.025 0.018 0.012"/></geometry><material name="red"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="0.025 0.018 0.012"/></geometry></collision>
+  </link>
+  <joint name="L1_coxa" type="revolute">
+    <origin xyz="0.10088 0.05700 0" rpy="0 0 0.57596"/>
+    <parent link="body"/><child link="L1_coxa_link"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.9425" upper="0.7679" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L1_coxa_link">
+    <inertial><origin xyz="0.01800 0 0"/><mass value="0.13"/><inertia ixx="1.4625e-05" iyy="2.13525e-05" izz="2.13525e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry></collision>
+  </link>
+  <joint name="L1_femur" type="revolute">
+    <origin xyz="0.03600 0 0" rpy="0 0 0"/>
+    <parent link="L1_coxa_link"/><child link="L1_femur_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.5231" upper="2.3741" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L1_femur_link">
+    <inertial><origin xyz="0.04250 0 0"/><mass value="0.1"/><inertia ixx="1.125e-05" iyy="6.58333e-05" izz="6.58333e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry></collision>
+  </link>
+  <joint name="L1_tibia" type="revolute">
+    <origin xyz="0.08500 0 0" rpy="0 0 0"/>
+    <parent link="L1_femur_link"/><child link="L1_tibia_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-2.5086" upper="-0.6236" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L1_tibia_link">
+    <inertial><origin xyz="0.08100 0 0"/><mass value="0.07"/><inertia ixx="7.35875e-06" iyy="0.000156769" izz="0.000156769" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry><material name="green"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry></collision>
+    <visual><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry></collision>
+  </link>
+  <joint name="L2_coxa" type="revolute">
+    <origin xyz="0.00000 0.10575 0" rpy="0 0 1.57080"/>
+    <parent link="body"/><child link="L2_coxa_link"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.8552" upper="1.1694" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L2_coxa_link">
+    <inertial><origin xyz="0.01800 0 0"/><mass value="0.13"/><inertia ixx="1.4625e-05" iyy="2.13525e-05" izz="2.13525e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry></collision>
+  </link>
+  <joint name="L2_femur" type="revolute">
+    <origin xyz="0.03600 0 0" rpy="0 0 0"/>
+    <parent link="L2_coxa_link"/><child link="L2_femur_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.5231" upper="2.3741" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L2_femur_link">
+    <inertial><origin xyz="0.04250 0 0"/><mass value="0.1"/><inertia ixx="1.125e-05" iyy="6.58333e-05" izz="6.58333e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry></collision>
+  </link>
+  <joint name="L2_tibia" type="revolute">
+    <origin xyz="0.08500 0 0" rpy="0 0 0"/>
+    <parent link="L2_femur_link"/><child link="L2_tibia_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-2.5086" upper="-0.6236" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L2_tibia_link">
+    <inertial><origin xyz="0.08100 0 0"/><mass value="0.07"/><inertia ixx="7.35875e-06" iyy="0.000156769" izz="0.000156769" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry><material name="green"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry></collision>
+    <visual><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry></collision>
+  </link>
+  <joint name="L3_coxa" type="revolute">
+    <origin xyz="-0.10088 0.05700 0" rpy="0 0 2.56563"/>
+    <parent link="body"/><child link="L3_coxa_link"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.7679" upper="0.9425" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L3_coxa_link">
+    <inertial><origin xyz="0.01800 0 0"/><mass value="0.13"/><inertia ixx="1.4625e-05" iyy="2.13525e-05" izz="2.13525e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry></collision>
+  </link>
+  <joint name="L3_femur" type="revolute">
+    <origin xyz="0.03600 0 0" rpy="0 0 0"/>
+    <parent link="L3_coxa_link"/><child link="L3_femur_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.5231" upper="2.3741" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L3_femur_link">
+    <inertial><origin xyz="0.04250 0 0"/><mass value="0.1"/><inertia ixx="1.125e-05" iyy="6.58333e-05" izz="6.58333e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry></collision>
+  </link>
+  <joint name="L3_tibia" type="revolute">
+    <origin xyz="0.08500 0 0" rpy="0 0 0"/>
+    <parent link="L3_femur_link"/><child link="L3_tibia_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-2.5086" upper="-0.6236" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="L3_tibia_link">
+    <inertial><origin xyz="0.08100 0 0"/><mass value="0.07"/><inertia ixx="7.35875e-06" iyy="0.000156769" izz="0.000156769" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry><material name="green"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry></collision>
+    <visual><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry></collision>
+  </link>
+  <joint name="R1_coxa" type="revolute">
+    <origin xyz="0.10088 -0.05700 0" rpy="0 0 -0.57596"/>
+    <parent link="body"/><child link="R1_coxa_link"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.7679" upper="0.9425" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R1_coxa_link">
+    <inertial><origin xyz="0.01800 0 0"/><mass value="0.13"/><inertia ixx="1.4625e-05" iyy="2.13525e-05" izz="2.13525e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry></collision>
+  </link>
+  <joint name="R1_femur" type="revolute">
+    <origin xyz="0.03600 0 0" rpy="0 0 0"/>
+    <parent link="R1_coxa_link"/><child link="R1_femur_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.5231" upper="2.3741" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R1_femur_link">
+    <inertial><origin xyz="0.04250 0 0"/><mass value="0.1"/><inertia ixx="1.125e-05" iyy="6.58333e-05" izz="6.58333e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry></collision>
+  </link>
+  <joint name="R1_tibia" type="revolute">
+    <origin xyz="0.08500 0 0" rpy="0 0 0"/>
+    <parent link="R1_femur_link"/><child link="R1_tibia_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-2.5086" upper="-0.6236" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R1_tibia_link">
+    <inertial><origin xyz="0.08100 0 0"/><mass value="0.07"/><inertia ixx="7.35875e-06" iyy="0.000156769" izz="0.000156769" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry><material name="green"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry></collision>
+    <visual><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry></collision>
+  </link>
+  <joint name="R2_coxa" type="revolute">
+    <origin xyz="0.00000 -0.10575 0" rpy="0 0 -1.57080"/>
+    <parent link="body"/><child link="R2_coxa_link"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-1.1694" upper="0.8552" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R2_coxa_link">
+    <inertial><origin xyz="0.01800 0 0"/><mass value="0.13"/><inertia ixx="1.4625e-05" iyy="2.13525e-05" izz="2.13525e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry></collision>
+  </link>
+  <joint name="R2_femur" type="revolute">
+    <origin xyz="0.03600 0 0" rpy="0 0 0"/>
+    <parent link="R2_coxa_link"/><child link="R2_femur_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.5231" upper="2.3741" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R2_femur_link">
+    <inertial><origin xyz="0.04250 0 0"/><mass value="0.1"/><inertia ixx="1.125e-05" iyy="6.58333e-05" izz="6.58333e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry></collision>
+  </link>
+  <joint name="R2_tibia" type="revolute">
+    <origin xyz="0.08500 0 0" rpy="0 0 0"/>
+    <parent link="R2_femur_link"/><child link="R2_tibia_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-2.5086" upper="-0.6236" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R2_tibia_link">
+    <inertial><origin xyz="0.08100 0 0"/><mass value="0.07"/><inertia ixx="7.35875e-06" iyy="0.000156769" izz="0.000156769" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry><material name="green"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry></collision>
+    <visual><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry></collision>
+  </link>
+  <joint name="R3_coxa" type="revolute">
+    <origin xyz="-0.10088 -0.05700 0" rpy="0 0 -2.56563"/>
+    <parent link="body"/><child link="R3_coxa_link"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-0.9425" upper="0.7679" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R3_coxa_link">
+    <inertial><origin xyz="0.01800 0 0"/><mass value="0.13"/><inertia ixx="1.4625e-05" iyy="2.13525e-05" izz="2.13525e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.01800 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.036000000000000004"/></geometry></collision>
+  </link>
+  <joint name="R3_femur" type="revolute">
+    <origin xyz="0.03600 0 0" rpy="0 0 0"/>
+    <parent link="R3_coxa_link"/><child link="R3_femur_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-0.5231" upper="2.3741" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R3_femur_link">
+    <inertial><origin xyz="0.04250 0 0"/><mass value="0.1"/><inertia ixx="1.125e-05" iyy="6.58333e-05" izz="6.58333e-05" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0.04250 0 0" rpy="0 1.57080 0"/><geometry><cylinder radius="0.015" length="0.085"/></geometry></collision>
+  </link>
+  <joint name="R3_tibia" type="revolute">
+    <origin xyz="0.08500 0 0" rpy="0 0 0"/>
+    <parent link="R3_femur_link"/><child link="R3_tibia_link"/>
+    <axis xyz="0 -1 0"/>
+    <limit lower="-2.5086" upper="-0.6236" effort="1.1" velocity="7.5"/>
+    <dynamics damping="0.05" friction="0.02"/>
+  </joint>
+  <link name="R3_tibia_link">
+    <inertial><origin xyz="0.08100 0 0"/><mass value="0.07"/><inertia ixx="7.35875e-06" iyy="0.000156769" izz="0.000156769" ixy="0" ixz="0" iyz="0"/></inertial>
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry><material name="green"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><mesh filename="tibia.obj"/></geometry></collision>
+    <visual><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry><material name="dark"/></visual>
+    <collision><origin xyz="0.15400 0 0" rpy="0 0 0"/><geometry><sphere radius="0.008"/></geometry></collision>
+  </link>
+
+  <joint name="floor_to_world" type="fixed">
+    <origin xyz="0 0 -0.01" rpy="0 0 0"/>
+    <parent link="world"/><child link="floor_link"/>
+  </joint>
+  <link name="floor_link">
+    <inertial><origin xyz="0 0 0"/><mass value="0.001"/><inertia ixx="6.66667e-08" iyy="6.66667e-08" izz="6.66667e-08" ixy="0" ixz="0" iyz="0"/></inertial>
+    <!-- 60x60m: an undertrained policy can send fairly chaotic torques and
+         send the robot flying off a small platform (observed in practice:
+         "falls into the void and disappears" = went off the edge, not a
+         collision bug). 60m leaves a wide margin for any training budget at
+         this robot's scale. -->
+    <visual><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="60 60 0.02"/></geometry><material name="grey"/></visual>
+    <collision><origin xyz="0 0 0" rpy="0 0 0"/><geometry><box size="60 60 0.02"/></geometry></collision>
+  </link>
+</robot>

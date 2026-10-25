@@ -1,0 +1,8 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Coucou Rocky !", "image": "coucou_1"},
+  {"who": "toi", "text": "Bonjour Rocky.", "image": "robot_porte_1"},
+  {"who": "toi", "text": "Salut !", "image": "coucou_2"},
+  {"who": "toi", "text": "Bravo Rocky !", "image": "pouce_1"},
+  {"who": "toi", "text": "Regarde par là.", "image": "doigt_gauche"}
+]

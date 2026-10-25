@@ -1,0 +1,34 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Top-level dependencies of the PC brain (Python 3.13, Windows, NVIDIA GPU).
+# Versions are those of the author's working environment.
+#
+# Install the CUDA build of torch FIRST, otherwise pip pulls the CPU build:
+#   .venv-tts\Scripts\pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+# then:
+#   .venv-tts\Scripts\pip install -r requirements.txt
+torch==2.6.0+cu124
+torchaudio==2.6.0+cu124
+
+# Voice (XTTS-v2) and speech recognition
+coqui-tts==0.27.5
+faster-whisper==1.2.1
+
+# Audio
+sounddevice==0.5.6
+soundfile==0.14.0
+librosa==1.0.0
+scipy==1.18.1
+
+# Vision, music detection, voice and face recognition
+opencv-python==5.0.0.93
+onnxruntime==1.30.0
+transformers==4.57.1
+numpy==2.5.3
+
+av==19.0.0
+
+# LLM server and robot link
+requests==2.34.2
+websocket-client==1.9.2
+psutil==7.2.2

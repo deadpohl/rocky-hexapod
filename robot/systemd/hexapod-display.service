@@ -1,0 +1,19 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+[Unit]
+Description=Hexapod - GC9A01 display ("Pi is up" indicator, realistic eye at startup)
+# Deliberately NO network dependency (network-online.target): must start and
+# stay visible even if the wifi never connects. That is the point: knowing
+# the Pi has booted when there is no network.
+After=local-fs.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/hexapod/display
+ExecStart=/usr/bin/python3 /home/pi/hexapod/display/display_main.py eye 60
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

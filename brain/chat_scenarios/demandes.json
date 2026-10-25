@@ -1,0 +1,12 @@
+[
+  {"who": "eveil", "image": "robot_fabien"},
+  {"who": "toi", "text": "Rocky, rappelle-moi dans dix minutes de sortir le gâteau du four.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Tu peux me prendre en photo ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Parle plus fort, je ne t'entends pas bien.", "image": "robot_porte_1"},
+  {"who": "toi", "text": "On joue à cache-cache ?", "image": "robot_fabien"},
+  {"who": "toi", "text": "Regarde Alice, elle est là.", "image": "robot_chambre"},
+  {"who": "toi", "text": "Parle moins vite s'il te plaît.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Laisse tomber le rappel du gâteau, je l'ai sorti.", "image": "robot_fabien"},
+  {"who": "toi", "text": "Tu as vu ma photo de vacances au mur ?", "image": "robot_porte_2"},
+  {"who": "toi", "text": "Dis bonjour à Alice !", "image": "robot_chambre"}
+]

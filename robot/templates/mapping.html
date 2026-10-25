@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<!-- Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HEXAPOD · Gamepad Mapping</title>
+<style>
+  :root {
+    --bg:#07090d; --panel:#0d1117; --edge:#1c2530;
+    --orange:#ff6a00; --amber:#ffb000; --green:#2ecc71;
+    --text:#e6edf3; --dim:#7d8b9a; --faint:#3a4a5a;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--text);
+    font-family:'Segoe UI',system-ui,sans-serif; }
+  .page { max-width:760px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:20px; letter-spacing:0.04em; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:13px; margin:0 0 24px; }
+  .back { display:inline-block; margin-bottom:18px; color:var(--orange);
+    text-decoration:none; font-family:'Courier New',monospace; font-size:12px; }
+  h2 { font-family:'Courier New',monospace; font-size:13px; letter-spacing:0.16em;
+    text-transform:uppercase; color:var(--orange); border-bottom:1px solid var(--edge);
+    padding-bottom:6px; margin:32px 0 12px; }
+  h2:first-of-type { margin-top:0; }
+  .note { font-size:12.5px; color:var(--dim); line-height:1.6; margin:0 0 14px; }
+  table { width:100%; border-collapse:collapse; margin-bottom:6px; }
+  td { padding:9px 8px; border-bottom:1px solid var(--edge); font-size:14px; vertical-align:top; }
+  td.btn { font-family:'Courier New',monospace; font-weight:700; color:var(--text);
+    white-space:nowrap; width:1%; }
+  td.code { font-family:'Courier New',monospace; font-size:11px; color:var(--faint); }
+  td.fn { color:var(--text); }
+  .tag { display:inline-block; font-family:'Courier New',monospace; font-size:9.5px;
+    letter-spacing:0.05em; padding:2px 6px; border-radius:4px; margin-left:6px; }
+  .tag.ok { color:var(--green); border:1px solid var(--green); background:rgba(46,204,113,0.08); }
+  .tag.warn { color:var(--amber); border:1px solid var(--amber); background:rgba(255,176,0,0.08); }
+  .stickbox { background:var(--panel); border:1px solid var(--edge); border-radius:8px;
+    padding:10px 12px; margin-bottom:14px; font-size:13px; }
+  .stickbox b { color:var(--orange); }
+  .mode-row { display:flex; gap:8px; margin:4px 0; }
+  .mode-name { font-family:'Courier New',monospace; font-weight:700; color:var(--amber);
+    width:78px; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <a class="back" href="/">← back to driving</a>
+  <h1>Gamepad mapping</h1>
+  <p class="sub">8BitDo Ultimate 2C (Bluetooth, Switch / Pro Controller mode). Lines marked
+    "unconfirmed" have never been checked on the real pad; the code is shown in the console on
+    first press, to fix in <code>gamepad_bridge.py</code> if needed.</p>
+
+  <h2>main_serial.py -- single system</h2>
+  <p class="note">Only one program handles the pad day to day. Walking, body postures (held
+    triggers), gaits on the D-pad, stand / lie down, emotes, eye screen, obstacle crossing and
+    the hand-over to Rocky.</p>
+  <table>
+    <tr><td class="btn">Left stick click</td><td class="code">BTN_THUMBL / 317</td>
+        <td class="fn">Stand up / lie down<span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">D-pad</td><td class="code">ABS_HAT0X / ABS_HAT0Y</td>
+        <td class="fn">Gait: left = tripod, up = tetrapod, right = metachronal
+        <span class="tag warn">unconfirmed</span></td></tr>
+    <tr><td class="btn">A</td><td class="code">BTN_EAST / 305</td>
+        <td class="fn">Emote <code>defensive_aggressive</code><span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">B</td><td class="code">BTN_SOUTH / 304</td>
+        <td class="fn">Emote <code>foot_stomp</code><span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">Y</td><td class="code">308</td>
+        <td class="fn">"Curious" gesture: a front leg is raised while the button is held
+        <span class="tag warn">unconfirmed</span></td></tr>
+    <tr><td class="btn">Right stick click</td><td class="code">BTN_THUMBR / 318</td>
+        <td class="fn">Emote <code>pee</code><span class="tag warn">unconfirmed</span></td></tr>
+    <tr><td class="btn">X</td><td class="code">307 (BTN_NORTH)</td>
+        <td class="fn">Obstacle crossing (HELD): reduced speed, raised body, feet lifted much
+        higher, for rough terrain. Released = immediate return to normal.<br>
+        In autonomous mode: Rocky describes what he sees right now and keeps control
+        <span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">+</td><td class="code">BTN_START</td>
+        <td class="fn">Short press: next eye skin (rocky, eye, hal, scanner, custom)<br>
+        Long press (&ge;0.5 s): resets the body pose to 0<span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">square</td><td class="code">309</td>
+        <td class="fn">GC9A01 eye screen: turn on / off<span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">L1 held + B</td><td class="code"></td>
+        <td class="fn">Hand control to Rocky (autonomy mode)</td></tr>
+    <tr><td class="btn">L1 held + Y</td><td class="code"></td>
+        <td class="fn">Same, Rocky starts a fresh session</td></tr>
+    <tr><td class="btn">A (in autonomy)</td><td class="code"></td>
+        <td class="fn">STOP: the robot stops dead for 3 s. Any other button gives you back manual
+        control</td></tr>
+    <tr><td class="btn">L2</td><td class="code">BTN_TL2</td>
+        <td class="fn">While HELD, the LEFT stick tilts the body (roll / pitch)
+        <span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">L1</td><td class="code">BTN_TL / 310</td>
+        <td class="fn">While HELD, the LEFT stick sets the body height
+        <span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">R2</td><td class="code">BTN_TR2</td>
+        <td class="fn">While HELD, the RIGHT stick moves the body (translation)
+        <span class="tag ok">confirmed</span></td></tr>
+    <tr><td class="btn">R1</td><td class="code">BTN_TR</td>
+        <td class="fn">While HELD, the RIGHT stick turns the body on its feet (yaw)
+        <span class="tag ok">confirmed</span></td></tr>
+  </table>
+  <p class="note">L1+L2 (or R1+R2) held together: the LAST button pressed wins on its stick.</p>
+
+  <div class="stickbox">
+    <b>Sticks</b> -- with no trigger held:
+    <div class="mode-row"><span class="mode-name">LEFT</span> walk forward / back and strafe (speed follows the stick)</div>
+    <div class="mode-row"><span class="mode-name">RIGHT</span> turn</div>
+  </div>
+
+  <p class="note" style="margin-top:24px">A pressed button whose code is not listed above still
+    shows up in the console (no action), useful for discovering or confirming a missing code.
+    If the pad is lost while Rocky drives, the robot stops and lies down.</p>
+</div>
+</body>
+</html>

@@ -39,6 +39,11 @@
 >
 > Have fun, and feel free to show me what you build.
 
+## Support the project
+
+If you'd like to support Rocky's development, buy me a beer 🍺
+on [Ko-fi](https://ko-fi.com/deadpohl).
+
 ## What it is
 
 A 3D-printed six-legged robot inspired by Rocky, the alien engineer from

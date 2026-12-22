@@ -133,7 +133,7 @@ supported; you set their measured heights. The MG996R has the same case, but
 I advise against it: jitter, poor precision and burnt-out servos in my case
 (see [hardware.md](../docs/hardware.md)). For another servo, adapt the `DS3218` dictionary (case bottom to underside
 of the tabs, and so on). Print the `coxa_ds3218` parts: the plain `coxa` ones
-are for another knee servo (`SER0066`), the one of the author's robot. The layout of the hips on the body (`_CORNER`,
+are for another knee servo (`SER0066`). The layout of the hips on the body (`_CORNER`,
 `_END`) changes the whole base and shell: keep that for redesigns.
 
 For an exact DS3218 in the assembly, put its official STEP file in

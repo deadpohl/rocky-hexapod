@@ -33,10 +33,8 @@ what is tested).
 > precision, burnt-out servos, nothing but problems. Trying to save money here
 > means paying twice, so buy the good servos from the start.
 >
-> The author's own robot still has an older model on its knees (DFRobot
-> SER0066, harder to find) with a matching coxa. The DS3218MG is proven on the
-> hips and ankles; on the knees it is the recommended choice, but it has not
-> been tested on the robot yet.
+> The DS3218MG is proven on the hips and ankles. On the knees it should work
+> just as well, but that has not been tested on the robot yet.
 
 ## Part 2: the electronics and the robot
 

@@ -27,8 +27,8 @@ generator, see [body/README.md](../../../body/README.md).
 | Shell clip | `clip.stl` | 2 | **lying on its side** (L profile flat on the bed), no support. Never upright: it would break between the layers |
 | Foot cap | `cap_tpu.stl` | 6 | in **TPU**, opening up |
 
-> **Not `coxa_left.stl` / `coxa_right.stl`:** those are for the author's older
-> knee servo (SER0066) and do not fit a DS3218MG.
+> **Not `coxa_left.stl` / `coxa_right.stl`:** those are for another knee servo
+> (SER0066) and do not fit a DS3218MG.
 
 `rocky_assembly.3mf` holds the whole robot assembled (one part per
 object), for checking only; `rocky_assembly.glb` is the same in colors.

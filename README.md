@@ -226,11 +226,9 @@ The body is really still in development. In plain words:
 - **No mounts for the electronics yet** (Pi, ESP32, PCA9685, battery, buck
   converter): everyone is free to fit their own components and print their
   own mounts. A custom PCB is a possible future step.
-- **The coxa for the DS3218MG knee was never tested on my robot.** My hips
-  and ankles are DS3218MG, but my knees still use an older servo model
-  (SER0066) that is harder to find, with its own coxa. The DS3218MG coxa is the
-  same part with the servo tabs moved, drawn from the servo's dimensions:
-  print one leg first and check it.
+- **The DS3218MG is proven on the hips and ankles, not on the knees yet.** It
+  should work just as well there, but print and assemble one leg first to
+  check the fit.
 - **Only standard-size servos** (40 x 20 mm case) are supported. MG996R servos
   are not recommended (see [Hardware](#hardware-part-1)).
 - **The pressure sensor in the foot caps is not fitted**, and its thickness

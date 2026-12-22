@@ -12,7 +12,7 @@ Run from the repo root:
 
 The angles are the same "wire degrees" as the real robot's S frames (export
 from the web simulator can be pasted here). The engine simulates: the body
-tilts/falls if the pose is unstable, the servos saturate at about 1.1 N.m.
+tilts/falls if the pose is unstable, the servos saturate at about 1.75 N.m.
 """
 
 import argparse
@@ -46,28 +46,34 @@ from fk import _wire_to_rel, neutral_wire_angles
 from gait import compute_all_foot_positions
 
 URDF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hexapod.urdf")
-MAX_TORQUE = 1.75    # N.m (DS3218MG/SER0066, about 18 kg.cm at 6V). Updated
-# after 2 hardware upgrades (femurs to SER0066, coxa/tibia to DS3218MG) that
-# this constant never tracked: the old value (1.1 N.m, MG996R ~11 kg.cm)
-# underestimated the real available torque, which produced ARTIFICIAL SLIP
-# in simulation (the real robot showed zero slip on the tripod gait, the
-# simulation showed plenty). Estimated from generic datasheet figures
-# (about 18-20 kg.cm for both models), NOT measured on this robot: remeasure
-# rather than re-guess if simulated slip still looks abnormal.
-MAX_VEL = 4.0         # rad/s (about 229 deg/s). Corrected from 7.5: the old
-# value (0.14s/60deg, about 429.7 deg/s) has no traceable source and is well
-# above the real DS3218MG datasheet (coxa/tibia, 12 of the 18 servos): at
-# most 0.26s/60deg at 6V (this robot's actual servo rail voltage) = 230.8
-# deg/s = 4.03 rad/s, rounded to 4.0. SER0066 (femur, 6 servos): no 6V
-# datasheet found, only 66rpm/396 deg/s at 8.4V; a linear voltage scale
-# (generic approximation, NOT measured) gives about 283 deg/s at 6V, the
-# same order of magnitude, so the same shared value is kept (like
-# MAX_TORQUE, already shared between models). Neither value is measured on
-# this robot: remeasure if simulated slip still looks abnormal after this
-# fix (same note as MAX_TORQUE above).
+MAX_TORQUE = 1.75    # N.m (DS3218MG, about 18 kg.cm at 6V). From generic
+# datasheet figures, NOT measured on the robot: if the simulated slip looks
+# abnormal, measure rather than guess again (a value that is too low produces
+# ARTIFICIAL slip).
+MAX_VEL = 4.0         # rad/s (about 229 deg/s). DS3218MG datasheet: at most
+# 0.26s/60deg at 6V (the servo rail voltage of this robot) = 4.03 rad/s. Same
+# note: not measured.
 PHYS_HZ = 240
 CTRL_HZ = 50
 M = 1e-3
+
+
+def _load_robot(p, pos, useFixedBase=False):
+    """Loads the robot with:
+    - SELF-COLLISION on (except between a part and its direct neighbor);
+    - frictionAnchor on the feet: without it a foot at the limit of its grip
+      creeps (4.8 mm in 60 s, robot standing still), which inflates the slip.
+    The femur/body pair is EXCLUDED: the real gap with the hip servo is about
+    1 mm, no convex approximation respects it (false contacts at rest)."""
+    flags = p.URDF_USE_SELF_COLLISION | p.URDF_USE_SELF_COLLISION_EXCLUDE_PARENT
+    robot = p.loadURDF(URDF, pos, useFixedBase=useFixedBase, flags=flags)
+    for j in range(p.getNumJoints(robot)):
+        name = p.getJointInfo(robot, j)[12].decode()
+        if name.endswith("_tibia_link"):
+            p.changeDynamics(robot, j, frictionAnchor=1)
+        if name.endswith("_femur_link"):
+            p.setCollisionFilterPair(robot, robot, -1, j, 0)
+    return robot
 
 
 def rest_wire():
@@ -152,7 +158,7 @@ def boot_test(from_pose="neutral", stagger_ms=120.0, granularity="servo",
         p.setAdditionalSearchPath(pybullet_data.getDataPath())
         p.setGravity(0, 0, -9.81)
         p.loadURDF("plane.urdf")
-        robot = p.loadURDF(URDF, [0, 0, bh * M + 0.01])
+        robot = _load_robot(p, [0, 0, bh * M + 0.01])
         joints = {}
         for j in range(p.getNumJoints(robot)):
             info = p.getJointInfo(robot, j)
@@ -304,7 +310,7 @@ def smart_boot_test(from_pose="random", ground_bh=0.0, stand_ms=1500.0,
         p.setAdditionalSearchPath(pybullet_data.getDataPath())
         p.setGravity(0, 0, -9.81)
         p.loadURDF("plane.urdf")
-        robot = p.loadURDF(URDF, [0, 0, bh_stand * M + 0.01])
+        robot = _load_robot(p, [0, 0, bh_stand * M + 0.01])
         joints = {}
         for j in range(p.getNumJoints(robot)):
             info = p.getJointInfo(robot, j)
@@ -529,7 +535,7 @@ def pose_sweep_test(trials=30, seed=None):
         p.setAdditionalSearchPath(pybullet_data.getDataPath())
         p.setGravity(0, 0, -9.81)
         p.loadURDF("plane.urdf")
-        robot = p.loadURDF(URDF, [0, 0, bh * M + 0.01])
+        robot = _load_robot(p, [0, 0, bh * M + 0.01])
         joints = {}
         for j in range(p.getNumJoints(robot)):
             info = p.getJointInfo(robot, j)
@@ -620,7 +626,7 @@ def run_emote(emote_path, gui=True, repeat=1):
     p.setAdditionalSearchPath(pybullet_data.getDataPath())
     p.setGravity(0, 0, -9.81)
     p.loadURDF("plane.urdf")
-    robot = p.loadURDF(URDF, [0, 0, first_bh * M + 0.01])
+    robot = _load_robot(p, [0, 0, first_bh * M + 0.01])
     joints = {}
     for j in range(p.getNumJoints(robot)):
         info = p.getJointInfo(robot, j)
@@ -764,7 +770,7 @@ def run_emote_panel(gui=True):
     p.setAdditionalSearchPath(pybullet_data.getDataPath())
     p.setGravity(0, 0, -9.81)
     p.loadURDF("plane.urdf")
-    robot = p.loadURDF(URDF, [0, 0, default_bh * M + 0.01])
+    robot = _load_robot(p, [0, 0, default_bh * M + 0.01])
     joints = {}
     for j in range(p.getNumJoints(robot)):
         info = p.getJointInfo(robot, j)
@@ -907,7 +913,7 @@ def standup_phase1_test(trials=30, seed=None, settle_s=0.45, gui=False, strategy
         p.setAdditionalSearchPath(pybullet_data.getDataPath())
         p.setGravity(0, 0, -9.81)
         p.loadURDF("plane.urdf")
-        robot = p.loadURDF(URDF, [0, 0, 0.25])
+        robot = _load_robot(p, [0, 0, 0.25])
         joints = {}
         for j in range(p.getNumJoints(robot)):
             info = p.getJointInfo(robot, j)
@@ -1073,7 +1079,7 @@ def single_leg_test(leg="L1", joint="femur", target_deg=None, trials=20, seed=No
         p.connect(p.DIRECT)
         p.setAdditionalSearchPath(pybullet_data.getDataPath())
         p.setGravity(0, 0, 0)   # no gravity: body balance is not tested here
-        robot = p.loadURDF(URDF, [0, 0, bh * M], useFixedBase=True)   # FIXED body: only the
+        robot = _load_robot(p, [0, 0, bh * M], useFixedBase=True)   # FIXED body: only the
         # leg's kinematics/collisions matter here, not whether the body falls
         joints = {}
         for j in range(p.getNumJoints(robot)):
@@ -1185,7 +1191,7 @@ def gait_slip_test(gait="metachronal", seconds=8.0, speed_scale=1.0, omega_n=0.0
     p.setAdditionalSearchPath(pybullet_data.getDataPath())
     p.setGravity(0, 0, -9.81)
     p.loadURDF("plane.urdf")
-    robot = p.loadURDF(URDF, [0, 0, bh * M + 0.005])
+    robot = _load_robot(p, [0, 0, bh * M + 0.005])
     joints, foot_link = {}, {}
     for j in range(p.getNumJoints(robot)):
         info = p.getJointInfo(robot, j)
@@ -1490,7 +1496,7 @@ def main():
     p.setAdditionalSearchPath(pybullet_data.getDataPath())
     p.setGravity(0, 0, -9.81)
     p.loadURDF("plane.urdf")
-    robot = p.loadURDF(URDF, [0, 0, args.bh * M + 0.01])
+    robot = _load_robot(p, [0, 0, args.bh * M + 0.01])
 
     joints = {}       # "L1_coxa" -> index
     for j in range(p.getNumJoints(robot)):
@@ -1924,7 +1930,8 @@ def main():
         h = pos[2] * 1000
         tilt = max(abs(degrees(r)), abs(degrees(pt)))
         dx = pos[0] * 1000
-        ok = 40 < h < 130 and tilt < 12
+        # standing = close to the requested height (+ the radius of the foot ball)
+        ok = abs(h - (args.bh + config.FOOT_RADIUS_MM)) < 30 and tilt < 12
         print(f"TEST: h={h:.1f} mm  max tilt={tilt:.1f}deg  X={dx:+.1f} mm  "
               f"-> {'OK (standing)' if ok else 'FAILED (fell/collapsed)'}")
         sys.exit(0 if ok else 1)

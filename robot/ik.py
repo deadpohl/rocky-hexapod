@@ -15,7 +15,7 @@ Update D (hardware safety):
 
 from math import atan2, sqrt, acos, sin, cos, pi, radians, degrees
 from config import (
-    COXA_LENGTH, FEMUR_LENGTH, TIBIA_LENGTH,
+    COXA_LENGTH, FEMUR_LENGTH, TIBIA_LENGTH, FOOT_RADIUS_MM,
     LEG_MOUNTS,
     joint_limits,
     REST_COXA_DEG, REST_FEMUR_DEG, REST_TIBIA_DEG,
@@ -47,6 +47,7 @@ def _ik_core(leg_index, foot_world, body_height):
                   coxa_angle, coxa_end, femur_angle, shoulder
     """
     fx, fy, fz = foot_world
+    fy = fy + FOOT_RADIUS_MM   # the IK aims at the center of the foot ball
     mount_x, mount_z, base_ang_deg, group, label = LEG_MOUNTS[leg_index]
 
     shoulder = (mount_x, body_height, mount_z)
@@ -113,14 +114,16 @@ def _ik_core(leg_index, foot_world, body_height):
 _NEUTRAL_CACHE = {}
 
 
-def _neutral_offsets(leg_index, body_height):
-    """(femur_abs, tibia_abs) of the rest pose, subtracted from the IK output."""
-    key = (leg_index, round(body_height, 3))
-    if key not in _NEUTRAL_CACHE:
-        rest_foot = get_rest_foot_position(leg_index, body_height)
-        rest = _ik_core(leg_index, rest_foot, body_height)
-        _NEUTRAL_CACHE[key] = (rest["femur_deg"], rest["tibia_deg"])
-    return _NEUTRAL_CACHE[key]
+def _neutral_offsets(leg_index, body_height=None):
+    """(femur_abs, tibia_abs) of the rest pose, subtracted from the IK output.
+    Always the rest at BODY_HEIGHT_DEFAULT, so body_height is a real height
+    (the argument is ignored, kept for the callers)."""
+    if leg_index not in _NEUTRAL_CACHE:
+        from config import BODY_HEIGHT_DEFAULT
+        rest_foot = get_rest_foot_position(leg_index, BODY_HEIGHT_DEFAULT)
+        rest = _ik_core(leg_index, rest_foot, BODY_HEIGHT_DEFAULT)
+        _NEUTRAL_CACHE[leg_index] = (rest["femur_deg"], rest["tibia_deg"])
+    return _NEUTRAL_CACHE[leg_index]
 
 
 def solve_leg(leg_index, foot_world, body_height):
@@ -282,6 +285,7 @@ def solve_body_pose(dx=0.0, dy=0.0, dz=0.0,
     results = []
     for i in range(6):
         fx, fy, fz = feet_world[i]
+        fy = fy + FOOT_RADIUS_MM   # rotate the ball center: the foot rolls, it does not tilt
         # World foot -> moved body frame: p_body = R^T (f - c - t), then the
         # neutral center is re-added to keep solve_leg's input convention
         # (body at (0, body_height, 0), ground at y=0).
@@ -289,7 +293,7 @@ def solve_body_pose(dx=0.0, dy=0.0, dz=0.0,
         px = R[0][0]*vx + R[1][0]*vy + R[2][0]*vz + cx
         py = R[0][1]*vx + R[1][1]*vy + R[2][1]*vz + cy
         pz = R[0][2]*vx + R[1][2]*vy + R[2][2]*vz + cz
-        results.append(solve_leg(i, (px, py, pz), body_height))
+        results.append(solve_leg(i, (px, py - FOOT_RADIUS_MM, pz), body_height))
     return results
 
 
@@ -322,13 +326,13 @@ def unsolve_body_pose(wires, dx=0.0, dy=0.0, dz=0.0,
     cx, cy, cz = pivot_x, body_height, 0.0
     out = []
     for i in range(6):
-        px, py, pz = fk_leg(i, *wires[i], body_height)["foot"]
+        px, py, pz = fk_leg(i, *wires[i], body_height)["ball"]
         vx, vy, vz = px - cx, py - cy, pz - cz
         # Inverse of p = R^T(f-c-t)+c (see solve_body_pose): f = R(p-c)+c+t.
         fx = R[0][0]*vx + R[0][1]*vy + R[0][2]*vz + cx + dx
         fy = R[1][0]*vx + R[1][1]*vy + R[1][2]*vz + cy + dy
         fz = R[2][0]*vx + R[2][1]*vy + R[2][2]*vz + cz + dz
-        out.append((fx, fy, fz))
+        out.append((fx, fy - FOOT_RADIUS_MM, fz))
     return out
 
 

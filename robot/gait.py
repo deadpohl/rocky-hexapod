@@ -18,6 +18,7 @@ from ik import get_rest_foot_position
 from config import (
     LEG_MOUNTS, GAIT_SWING_RATIOS, GAIT_FREQUENCIES, GAIT_LEG_ORDERS,
     GAIT_PHASE_GROUPS, SWING_LIFT_RISE_FRACTION,
+    SWING_LIFTOFF_FRACTION, SWING_TOUCHDOWN_FRACTION,
 )
 
 
@@ -486,11 +487,25 @@ def compute_foot_position_velocity(gait_name, leg_index, t, vx, vz, omega,
     # close to its rest position has no reason to take a step, and DRAGGING
     # it is not an option (it scrapes, it is audible, it strains the
     # servos). So it simply stays where it is.
-    if (hold_legs is not None and leg_index in hold_legs
-            and _st is not None and _st["stance"]):
+    #
+    # A foot ON THE GROUND only lifts off at the START of a swing: if its phase
+    # is already in mid swing (stick pushed again during a stop, first step...),
+    # it waits for its next swing. Lifting off halfway made the foot target jump
+    # in one tick (up to 46 mm up and 125 mm sideways, measured in simulation).
+    held = (hold_legs is not None and leg_index in hold_legs
+            and _st is not None and _st["stance"])
+    if (not held and phase < swing_ratio
+            and _st is not None and _st["stance"] and dt):
+        prev_ph = _st.get("phase")
+        if prev_ph is not None:
+            started = prev_ph >= swing_ratio
+        else:
+            started = phase / swing_ratio <= 2.0 * dt * freq / swing_ratio + 1e-9
+        held = not started
+    if held:
         x, z = arc(_st["pos"][0], _st["pos"][1], dt or 0.0)
         anchors[leg_index] = {"stance": True, "pos": (x, z),
-                              "lift": _st["lift"]}
+                              "lift": _st["lift"], "phase": phase}
         return (x, 0.0, z)
 
     if phase < swing_ratio:
@@ -540,19 +555,54 @@ def compute_foot_position_velocity(gait_name, leg_index, t, vx, vz, omega,
         # swing, same differential equation as arc() (dX/ds=-omega*Z-vx):
         # at lift-off = END speed of the previous stance (s=t_stance),
         # at touch-down = START speed of the next stance (s=0).
-        vx_lift,  vz_lift  = -omega * lz - vx,  omega * lx - vz
-        vx_touch, vz_touch = -omega * z0 - vx,  omega * x0 - vz
         u_lin = phase / swing_ratio            # 0..1, real time (not eased):
                                                 # the shape comes from the
                                                 # imposed speeds, not a
                                                 # reparametrization
         t_swing = swing_ratio / freq
-        h00 = 2*u_lin**3 - 3*u_lin**2 + 1
-        h10 = u_lin**3 - 2*u_lin**2 + u_lin
-        h01 = -2*u_lin**3 + 3*u_lin**2
-        h11 = u_lin**3 - u_lin**2
-        x = h00*lx + h10*t_swing*vx_lift + h01*x0 + h11*t_swing*vx_touch
-        z = h00*lz + h10*t_swing*vz_lift + h01*z0 + h11*t_swing*vz_touch
+        # SWING IN THREE PARTS, no sliding while the foot grazes the ground:
+        #   lift-off   [0, a_f]     : the foot FOLLOWS THE GROUND, it only rises;
+        #   transfer   [a_f, 1-b_f] : cubic Hermite toward the landing point;
+        #   touch-down [1-b_f, 1]   : follows the ground again, only comes down.
+        # One Hermite over the whole swing scraped the floor ~10 mm per step.
+        # mem = with the stance memory: start from the REAL foot position.
+        a_f, b_f = SWING_LIFTOFF_FRACTION, SWING_TOUCHDOWN_FRACTION
+        mem = _st is not None and bool(dt)
+        lift_u = 0.0
+        if mem and _st["lift"] is not None and not _st["stance"]:
+            lift_u = _st.get("lift_u", 0.0)
+        w_tr = None
+        if u_lin <= a_f and a_f > 0:
+            if mem:
+                x, z = arc(_st["pos"][0], _st["pos"][1], dt)
+                _lift_pt, lift_u = (x, z), u_lin
+            else:
+                x, z = arc(lx, lz, u_lin * t_swing)
+        elif u_lin >= 1.0 - b_f and b_f > 0 and (not mem or not _st["stance"]):
+            if mem:
+                x, z = arc(_st["pos"][0], _st["pos"][1], dt)
+            else:
+                x, z = arc(x0, z0, -(1.0 - u_lin) * t_swing)
+        else:
+            if mem:
+                ax_, az_ = lx, lz
+                u_a = lift_u if not _st["stance"] else 0.0
+            else:
+                ax_, az_ = arc(lx, lz, a_f * t_swing)
+                u_a = a_f
+            bx_, bz_ = arc(x0, z0, -b_f * t_swing)
+            vx_lift,  vz_lift  = -omega * az_ - vx,  omega * ax_ - vz
+            vx_touch, vz_touch = -omega * bz_ - vx,  omega * bx_ - vz
+            span = max(1e-6, 1.0 - b_f - u_a)
+            T_mid = span * t_swing
+            w = min(1.0, max(0.0, (u_lin - u_a) / span))
+            w_tr = w
+            h00 = 2*w**3 - 3*w**2 + 1
+            h10 = w**3 - 2*w**2 + w
+            h01 = -2*w**3 + 3*w**2
+            h11 = w**3 - w**2
+            x = h00*ax_ + h10*T_mid*vx_lift + h01*bx_ + h11*T_mid*vx_touch
+            z = h00*az_ + h10*T_mid*vz_lift + h01*bz_ + h11*T_mid*vz_touch
         # ASYMMETRIC vertical component (see _asymmetric_lift,
         # config.py::SWING_LIFT_RISE_FRACTION): height peaks before
         # mid-swing instead of exactly in the middle (rise_frac=0.5 gives
@@ -561,14 +611,14 @@ def compute_foot_position_velocity(gait_name, leg_index, t, vx, vz, omega,
         # the ground earlier.
         lift_env = _asymmetric_lift(u_lin, SWING_LIFT_RISE_FRACTION)
         lift = lift_env * step_height
-        if radial_amplitude:
-            # Radial excursion along the leg's own axis: same envelope as
-            # lift (zero at u=0/u=1), added AFTER the Hermite blend (never
+        if radial_amplitude and w_tr is not None:
+            # Radial excursion along the leg's own axis, during the transfer
+            # only (zero at both ends, so no scraping), added AFTER the Hermite blend (never
             # on x0/z0, which also feed arc() for the stance: touching them
             # would break touch-down/lift-off continuity and the rigidity
             # invariant).
             a = radians(LEG_MOUNTS[leg_index][2])
-            radial = lift_env * radial_amplitude
+            radial = sin(_quintic_ease(w_tr) * pi) * radial_amplitude
             x += cos(a) * radial
             z += sin(a) * radial
     else:
@@ -577,6 +627,10 @@ def compute_foot_position_velocity(gait_name, leg_index, t, vx, vz, omega,
             # previous position. The current command enters ONLY through the
             # increment: it can no longer rewrite the past of the stance.
             x, z = arc(_st["pos"][0], _st["pos"][1], dt or 0.0)
+        elif _st is not None and dt and SWING_TOUCHDOWN_FRACTION > 0:
+            # TOUCH-DOWN after a three-part swing: the end of the swing already
+            # follows the ground, so the foot goes on from where it really is.
+            x, z = arc(_st["pos"][0], _st["pos"][1], dt)
         elif _st is not None:
             # TOUCH-DOWN: start from the IDEAL position of this tick, exactly
             # what the legacy code computed at that instant.
@@ -607,6 +661,8 @@ def compute_foot_position_velocity(gait_name, leg_index, t, vx, vz, omega,
             # lift-off, so its value during stance has no effect
             "lift": _lift_pt if _lift_pt is not None
                     else (_st["lift"] if _st is not None else None),
+            "phase": phase,
+            "lift_u": (lift_u if phase < swing_ratio else 0.0),
         }
 
     return (x, lift, z)

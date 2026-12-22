@@ -169,6 +169,7 @@
       Reverse of wake-up: normal descent, then legs released one at a time.
       No effect if already lying down.
     </div>
+    <button class="btn btn-mode" id="bSkin" style="width:100%;margin-top:8px">NEXT EYE SKIN</button>
     <button class="btn btn-mode" id="bIdleAnim" style="width:100%;margin-top:8px">IDLE ANIMATION: OFF</button>
     <div style="font-size:11px;color:var(--dim);line-height:1.7;margin-top:6px">
       Small sway while the robot is standing still. Off by default, unrelated
@@ -279,6 +280,7 @@ function onTelemetry(d){
 document.getElementById('bStand').addEventListener('click', () => send({cmd:'toggle_stand'}));
 document.getElementById('bTheatrical').addEventListener('click', () => send({cmd:'stand_up_theatrical'}));
 document.getElementById('bTheatricalOff').addEventListener('click', () => send({cmd:'sit_down_theatrical'}));
+document.getElementById('bSkin').addEventListener('click', () => send({cmd:'next_skin'}));
 const bIdleAnim = document.getElementById('bIdleAnim');
 let idleAnimOn = false;
 bIdleAnim.addEventListener('click', () => {

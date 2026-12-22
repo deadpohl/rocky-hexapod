@@ -1,7 +1,7 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Shared parameters of the Rocky body. All dimensions in mm.
-Frame: body center at (CX, CY), base plate from z=0 to z=5, X = sides, Y = length (front = +X: screen)."""
+Frame: body center at (CX, CY), base plate from z=0 to z=5, X = length (front = +X: screen, rear = -X: switch), Y = sides (left = +Y)."""
 import os, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, '..', 'build')      # intermediate files
@@ -14,7 +14,17 @@ def o(name): return os.path.join(OUT, name)
 import json, copy
 VERSIONS_FILE = os.path.join(HERE, 'versions.json')
 VERSIONS = json.load(open(VERSIONS_FILE, encoding='utf-8'))
-def part(name): return o(f'{name}_v{VERSIONS[name]}.stl')
+# File names carry no version number (it is in versions.json) and say the side: femur -> femur_left.stl, femur_right.stl
+SIDED = ('coxa', 'coxa_ds3218', 'femur', 'tibia', 'femur_glove')      # left parts that have a mirrored _right one
+ASSEMBLY = 'rocky_assembly'                                           # .3mf and .glb
+def file_name(name): return f'{name}_left' if name in SIDED else name
+def part(name): return o(file_name(name) + '.stl')
+def export_right(name, scale):
+    """right legs are the left ones mirrored across the leg plane: writes <name>_right.stl"""
+    import trimesh
+    m = trimesh.load(part(name)); m.apply_scale(scale)          # a reflection: trimesh fixes the face winding
+    if m.volume < 0: m.invert()
+    m.export(part(name + '_right')); print(f'{name}_right: watertight {m.is_volume}')
 
 CX, CY = 4.2, 67.4                 # body center
 
@@ -24,7 +34,9 @@ CX, CY = 4.2, 67.4                 # body center
 #  (python cad/ui.py) or a settings.json file in body/, which overrides them.
 # =====================================================================================
 # --- Leg lengths (axis to axis, mm) ---
-FEMUR_LENGTH = 96.2        # knee axis -> ankle axis          (parts: femur; tested range 90 to 126)
+COXA_LENGTH = 43.05        # hip axis -> knee axis            (parts: coxa, coxa_cap). 38.05 until 2026-12-18: the jaws were
+                           # too short, the end of the coxa servo and its cable rubbed on the back of the coxa
+FEMUR_LENGTH = 96.2       # knee axis -> ankle axis          (parts: femur; tested range 90 to 126)
 TIBIA_LENGTH = 165.0       # ankle axis -> foot tip           (parts: tibia, cap_tpu; tested range 145 to 195)
 # --- Print clearances (adapt them to YOUR printer) ---
 SERVO_CLR  = 0.2           # clearance per side in the coxa and femur servo pockets
@@ -52,16 +64,29 @@ SWITCH_D = 20.0            # diameter of the round switch (base, shell)
 CAP = dict(sensor_clr=0.5, wall=2.0, height=26.0, screw_from_top=8.0)   # clearance = pressure sensor thickness
 # --- Assembly pose (degrees) ---
 POSE = dict(femur=45.0, knee=55.0)
+# --- Pen holder (pen plotter add-on, in front of the front face, screwed under the plate) ---
+PEN = dict(d_max=12.0,     # largest pen diameter (the V bore takes any smaller one: Bic, Sharpie...)
+           y=-31.0,        # pen to the left (+) / right (-) of the body axis: beside the camera, out of its view
+           travel=6.0,     # pressure travel: the carriage rises against the rubber band
+           guide=30.0,     # guide height, all under the level of the plate (longer = less wobble, body higher)
+           clr=0.15)       # sliding clearance per side, carriage in the guide
 # =====================================================================================
 
 # --- Servos (manufacturer drawings, checked with calipers) ---
 DS3218 = dict(bottom_to_tab=27.5, bottom_to_horn_top=47.5, spline_offset=10.0, body=(40.0, 20.0))
 SER0066 = dict(bottom_to_tab=32.0, bottom_to_spline_top=47.38, spline_offset=10.0, body=(40.0, 20.0))
 BEARING = dict(d=5.0, D=13.0, w=4.0)   # 695 bearing (5x13x4)
+# clip of the coxa cap (leg_gloves.py) on the coxa's pivot flange (coxa.py): a V groove along each side edge of the flange
+# (coxa frame: flange z 25..30, edges at x = +-13), the cap's tongues snap into it with a bead
+COXA_CLIP = dict(y0=5.0, y1=16.0, z=26.8, depth=0.8)
+# entry slot in the coxa's horn flange (coxa.py): from the hip axis out through the round end, so the coxa slides onto
+# the coxa servo spline (DS3218 25T, about 5.9 mm) without spreading the jaws
+COXA_SLOT = dict(w=7.0, len=15.0)
 
 # ---------- user settings (settings.json): override the defaults above ----------
 TUNABLES = ['FEMUR_LENGTH', 'TIBIA_LENGTH', 'SERVO_CLR', 'SHELL_CLR', 'BEARING_SEAT_CLR', 'PIVOT_TAP_D', 'SERVO_PILOT_D',
-            'CABLE_SLOT', 'SPLIT', 'LATCH', 'SHELL_T', 'SCREEN', 'Z_CAM', 'SWITCH_D', 'CAP', 'POSE', 'DS3218', 'SER0066']
+            'CABLE_SLOT', 'SPLIT', 'LATCH', 'SHELL_T', 'SCREEN', 'Z_CAM', 'SWITCH_D', 'CAP', 'POSE', 'DS3218', 'SER0066',
+            'PEN']
 DEFAULTS = {k: copy.deepcopy(globals()[k]) for k in TUNABLES}
 SETTINGS_FILE = os.environ.get('ROCKY_SETTINGS', os.path.join(HERE, '..', 'settings.json'))
 if os.path.exists(SETTINGS_FILE):
@@ -74,6 +99,9 @@ SPLIT = {**SPLIT, 'x': CX + SPLIT['dx'], 'y': CY + SPLIT['dy']}
 BEARING_SEAT_R = (BEARING['D'] + BEARING_SEAT_CLR) / 2
 POCKET_TOP_Z = DS3218['bottom_to_tab'] + 6.5                       # top of the hip pockets (6.5 cap: bearing 4 + 2.5)
 COXA_Z = DS3218['bottom_to_tab'] - DS3218['bottom_to_horn_top'] + 30.0   # coxa center: lower flange resting on the horn
+COXA_HY = -8.05                    # hip axis in the coxa frame (coxa.py, leg_gloves.py, assembly.py)
+KNEE_Y = COXA_HY + COXA_LENGTH     # knee axis in the coxa frame (y; z = -10)
+COXA_END = KNEE_Y + 10.0           # far end of the coxa flanges (y)
 
 # --- Layout of the 6 hips: coxa servo axis (= bearing) and leg direction ---
 _CORNER = (113.04, 68.91, 33.0)     # dx, dy, angle (deg) of the 4 corner hips

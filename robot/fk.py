@@ -61,12 +61,19 @@ def fk_leg(leg_index, coxa_wire, femur_wire, tibia_wire, body_height):
     knee = (coxa_end[0] + ca * cos(femur_abs) * config.FEMUR_LENGTH,
             coxa_end[1] + sin(femur_abs) * config.FEMUR_LENGTH,
             coxa_end[2] + sa * cos(femur_abs) * config.FEMUR_LENGTH)
-    foot = (knee[0] + ca * cos(tibia_abs) * config.TIBIA_LENGTH,
+    ball = (knee[0] + ca * cos(tibia_abs) * config.TIBIA_LENGTH,
             knee[1] + sin(tibia_abs) * config.TIBIA_LENGTH,
             knee[2] + sa * cos(tibia_abs) * config.TIBIA_LENGTH)
+    # foot = lowest point of the ball (on the ground); hook = tip of the blade (display)
+    foot = (ball[0], ball[1] - config.FOOT_RADIUS_MM, ball[2])
+    blade_abs = tibia_abs - radians(config.TIBIA_LINE_OFFSET_DEG)
+    hook = (knee[0] + ca * cos(blade_abs) * config.TIBIA_BLADE_MM,
+            knee[1] + sin(blade_abs) * config.TIBIA_BLADE_MM,
+            knee[2] + sa * cos(blade_abs) * config.TIBIA_BLADE_MM)
 
     return {
-        "shoulder": shoulder, "coxa_end": coxa_end, "knee": knee, "foot": foot,
+        "shoulder": shoulder, "coxa_end": coxa_end, "knee": knee, "foot": foot, "ball": ball,
+        "hook": hook,
         "coxa_abs_deg":  degrees(coxa_abs),
         "femur_abs_deg": degrees(femur_abs),
         "tibia_abs_deg": degrees(tibia_abs),
@@ -123,10 +130,11 @@ if __name__ == "__main__":
     print(f"IK-to-FK round trip: {n_ok} poses tested, {n_skip} out of limits skipped")
     print(f"Max error: {worst:.6f} mm  ({'OK' if worst < 0.01 else 'FAIL'})")
 
-    print("\nNeutral 'flat femur / vertical tibia' at body_height = TIBIA_LENGTH "
-          f"({config.TIBIA_LENGTH} mm):")
-    wires = neutral_wire_angles(config.TIBIA_LENGTH)
-    legs = fk_all(wires, config.TIBIA_LENGTH)
+    bh_n = config.TIBIA_LENGTH + config.FOOT_RADIUS_MM
+    print("\nNeutral 'flat femur / vertical tibia' at body_height = TIBIA_LENGTH + FOOT_RADIUS_MM "
+          f"({bh_n:.2f} mm):")
+    wires = neutral_wire_angles(bh_n)
+    legs = fk_all(wires, bh_n)
     for i, leg in enumerate(legs):
         label = config.LEG_MOUNTS[i][4]
         w = wires[i*3:i*3+3]

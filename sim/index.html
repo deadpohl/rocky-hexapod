@@ -157,6 +157,14 @@ function line(a, b, color, w) {
   ctx.strokeStyle=color; ctx.lineWidth=w;
   ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(q[0],q[1]); ctx.stroke();
 }
+// Segments of a leg [a, b, joint 0/1/2]. Hook-shaped tibia (knee -> tip of the
+// blade -> foot ball) when the server sends hook/ball, a straight line otherwise.
+function legSegs(L) {
+  const s = [[L.shoulder, L.coxa_end, 0], [L.coxa_end, L.knee, 1]];
+  if (L.hook && L.ball) s.push([L.knee, L.hook, 2], [L.hook, L.ball, 2]);
+  else s.push([L.knee, L.foot, 2]);
+  return s;
+}
 function dot(p, color, r) {
   const q=project(p);
   ctx.fillStyle=color;
@@ -222,14 +230,14 @@ function draw() {
   // Legs
   for (let i=0;i<6;i++) {
     const L = pose.legs[i];
-    const segs = [[L.shoulder,L.coxa_end],[L.coxa_end,L.knee],[L.knee,L.foot]];
+    const segs = legSegs(L);
     const wsel = i===selLeg ? 2 : 0;
     // clamp flags from the gait frames if present, else wire limits
     const gc = seq && seq.frames[frameIdx].legs[i].clamped !== undefined
              ? (seq.frames[frameIdx].legs[i].clamped || !seq.frames[frameIdx].legs[i].valid)
              : false;
-    segs.forEach((s,j) => {
-      const bad = gc || jointOut(i,j);
+    segs.forEach(s => {
+      const bad = gc || jointOut(i,s[2]);
       line(s[0], s[1], bad ? "#ff8844" : (i===selLeg ? "#7fd6ff" : "#3fae7e"), 2.5+wsel);
     });
     dot(L.coxa_end, "#8899aa", 2.2); dot(L.knee, "#8899aa", 2.2);
@@ -378,9 +386,9 @@ $("scrub").oninput = () => { playing=false; $("btnPlay").textContent="▶";
 
 $("btnNeutral").onclick = async () => {
   stopSeq();
-  const r = await fetch(`/neutral?body_height=${META.tibia_length}`);
+  const r = await fetch(`/neutral?body_height=${META.neutral_body_height}`);
   const j = await r.json();
-  setBH(META.tibia_length, false);
+  setBH(META.neutral_body_height, false);
   setAngles(j.angles);
 };
 $("btnRest").onclick = () => { stopSeq(); setAngles(META.rest_wire.slice()); };

@@ -1,7 +1,7 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Final base = base_core + screen support, merged. Inputs: build/base_core.stl, build/screen_support.npz. Output: build/base_raw.stl
-(latches.py then cuts the clip seats and writes stl/base_vNN.stl)"""
+(latches.py then cuts the clip seats and writes stl/base.stl)"""
 import numpy as np, trimesh, manifold3d as mf
 import params as P
 core=trimesh.load(P.b('base_core.stl'))

@@ -1392,6 +1392,7 @@ def main():
     def awake():
         return not gated or body.link.autonomous
 
+
     def watch_autonomy():
         """If control is taken back while Rocky talks, he stops at once. Gamepad
         lost on the robot side (no STOP possible anymore): the robot takes

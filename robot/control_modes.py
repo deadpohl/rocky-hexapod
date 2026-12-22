@@ -48,7 +48,7 @@ from config import (
     POSE_ROLL_MAX_DEG, POSE_PITCH_MAX_DEG, POSE_YAW_MAX_DEG,
     POSE_SLEW_MM_S, POSE_SLEW_DEG_S, BODY_ROLL_TRIM_DEG, BODY_PITCH_TRIM_DEG,
     COMMAND_DEADZONE, GAIT_SWING_RATIOS, GAIT_STEP_HEIGHT_MM, STEP_HEIGHT_DEFAULT,
-    CROSSING_MIN_SWING_DURATION_S, GAIT_RADIAL_AMPLITUDE_MM,
+    CROSSING_MIN_SWING_DURATION_S, GAIT_RADIAL_AMPLITUDE_MM, TURBO_GAITS,
 )
 from command_filter import CommandFilter
 
@@ -235,6 +235,22 @@ def gait_speed_cap(gait):
     ceiling = min(WALK_CADENCE_MAX_HZ, sr / min_swing_duration(gait))
     v_env = gait_step_max_cap(gait) * ceiling / (1.0 - sr)
     return min(WALK_SPEED_MAX_MMS, v_env)
+
+
+def turbo_params(gait, tb):
+    """Turbo (config.TURBO_GAITS), blend tb 0..1: (speed factor, cadence
+    factor, step cap in mm, lift in mm), or None if there is nothing to do."""
+    t = TURBO_GAITS.get(gait)
+    if not t or tb <= 0.0:
+        return None
+    tb = min(1.0, tb)
+    sr = GAIT_SWING_RATIOS.get(gait, 0.5)
+    f_norm = min(WALK_CADENCE_MAX_HZ, sr / min_swing_duration(gait))
+    v_norm = gait_speed_cap(gait)
+    v_turbo = t["step_mm"] * t["freq_hz"] / (1.0 - sr)
+    k_v = 1.0 + tb * (v_turbo / v_norm - 1.0)
+    k_f = 1.0 + tb * (t["freq_hz"] / f_norm - 1.0)
+    return k_v, k_f, gait_step_max_cap(gait) * k_v / k_f, t["lift_mm"]
 
 
 def crossing_freq_cap(gait, cb):
@@ -461,8 +477,8 @@ class ControlModes:
         self._sway_phase = 0.0
         self._sway_blend = 0.0
         self._sway_amp = 1.0
-        # Automatic backward tilt during manual look (L2 held, see
-        # gamepad_bridge.py::EYE_LOOK_BUTTON) -- "plant yourself and look at
+        # Automatic backward tilt during manual look (Rocky's
+        # autonomous mode, see set_look) -- "plant yourself and look at
         # someone face to face". Target 0/POSE_PITCH_MAX_DEG, slewed like the
         # rest of the pose (no abrupt jump); overlay on pose_out (like hula)
         # so it does not overwrite self.pose -- on release, the pose resumes
@@ -565,7 +581,7 @@ class ControlModes:
         return self.hula[which]
 
     def set_look(self, active, rx=0.0, tilt=1.0):
-        """"Manual look" (L2 held, see gamepad_bridge.py::EYE_LOOK_BUTTON):
+        """"Manual look" (used by Rocky, see autonomy.py):
         active=True always tilts the body backward ("plant yourself and look
         at someone face to face") while the right stick (rx) drives the body
         YAW (like the right stick in posture2 mode, feet fixed) instead of

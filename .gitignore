@@ -37,11 +37,11 @@ brain/memory/
 brain/chat_scenarios/images/
 brain/*.wav
 
-# Body CAD (body/): intermediate files, release zips, old part versions,
+# Body CAD (body/): intermediate files, release zips,
 # your own settings, and the DS3218 vendor STEP (not redistributable)
 body/.venv/
 body/build/
 body/releases/
-body/stl/archive/
 body/settings.json
 body/cad/vendor/
+robot/display/screens/live/

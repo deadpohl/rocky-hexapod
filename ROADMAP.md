@@ -16,3 +16,5 @@ this is a hobby project, and it moves when I have time. See also
   - pressure sensors under the feet;
   - an IMU (MPU6050) for balance.
 - **Cleaner cable management** inside the body.
+- **A custom PCB**, maybe: the body has no mounts for the electronics so
+  far, to leave everyone free to choose their components.

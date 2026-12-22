@@ -7,54 +7,67 @@ Every robot constant lives here. To adapt the code to another chassis
 (segment lengths, calibration, behavior), edit only this file.
 
 Lengths are in millimeters, angles in degrees unless stated otherwise.
-The geometry below was measured on the author's robot.
+The geometry is the one of the printed body of this repository (body/, default
+settings): if you change a leg length or the base in the generator, copy the
+new values here.
 """
+
+import math as _math
 
 # ============================================================
 # LEG SEGMENT LENGTHS (millimeters)
-# Measure from one joint rotation axis to the next one.
+# From one joint rotation axis to the next one, from the CAD (body/cad/params.py).
 # ============================================================
-COXA_LENGTH  = 38.0    # coxa: coxa axis to femur axis (CAD values, more precise than a ruler)
-FEMUR_LENGTH = 86.25   # femur: femur axis to tibia axis (CAD)
-TIBIA_LENGTH = 160.5   # tibia: tibia axis to foot tip (CAD)
+COXA_LENGTH  = 43.05   # hip axis to femur axis
+FEMUR_LENGTH = 96.2    # femur axis to ankle axis
+
+# The tibia is a hook: its blade goes down 165 mm, square to the femur in the
+# reference pose, and the foot sits 50 mm further OUT. The foot is modeled as a
+# BALL (R10 rounding + TPU cap): the IK aims at the center of the ball,
+# FOOT_RADIUS_MM above the ground, and the rest of the code keeps
+# "ground = y 0" (see ik.py). The kinematic tibia is the straight line from the
+# ankle to the center of the ball.
+TIBIA_BLADE_MM       = 165.0
+TIBIA_FOOT_OUT_MM    = 50.0
+FOOT_RADIUS_MM       = 12.5    # with the TPU cap
+_BALL_DOWN_MM        = TIBIA_BLADE_MM - 10.0
+TIBIA_LENGTH = _math.hypot(TIBIA_FOOT_OUT_MM, _BALL_DOWN_MM)                          # 162.86
+TIBIA_LINE_OFFSET_DEG = _math.degrees(_math.atan2(TIBIA_FOOT_OUT_MM, _BALL_DOWN_MM))  # 17.88
+# "knee" angle of ik.py (tibia line vs femur extension) when the blade is square
+TIBIA_LINE_AT_SQUARE_DEG = 90.0 - TIBIA_LINE_OFFSET_DEG
 
 # ============================================================
-# BODY GEOMETRY (measured on the real chassis)
+# BODY GEOMETRY (hip axes, from the CAD: params.POCKET_FRAMES)
 # ============================================================
-# Distances between the coxa rotation axes of the legs:
-#   BODY_W_MID   : middle left to middle right leg (L2-R2) = 211.5mm
-#   BODY_W_FRONT : front left to front right leg (L1-R1)   = 114.0mm
-#   BODY_LENGTH  : front to rear leg on the same side      = 201.75mm
-#
-# The leg mount points below are computed from these 3 distances.
-# NOTE: they give 60.53 deg between the front/rear and middle legs,
-# while ~57 deg was measured on the 3D model (3D Builder). 57 is used.
+# Center = center of the CAD body. Shoulder height = femur axes = underside of
+# the base plate (the coxa servos, upside down, are above it).
+_CORNER_X, _CORNER_Z, _CORNER_ANG = 113.04, 68.91, 33.0   # 4 corner hips
+_MID_Z = 123.42                                           # 2 middle hips
 
-BODY_W_MID   = 211.5
-BODY_W_FRONT = 114.0
-BODY_LENGTH  = 201.75
+BODY_W_MID   = 2 * _MID_Z        # L2-R2: 246.84
+BODY_W_FRONT = 2 * _CORNER_Z     # L1-R1: 137.82
+BODY_LENGTH  = 2 * _CORNER_X     # L1-L3: 226.08
 
 # Half dimensions (internal use)
-_HW  = BODY_W_MID   / 2   # 105.75: middle half width
-_HF  = BODY_W_FRONT / 2   #  57.00: front/rear half width
-_HL  = BODY_LENGTH   / 2  # 100.875: half length
+_HW  = _MID_Z
+_HF  = _CORNER_Z
+_HL  = _CORNER_X
 
 # Kept for older code that uses BODY_RADIUS (approximate body radius)
-BODY_RADIUS = _HW    # 105.75mm
+BODY_RADIUS = _HW
 
 
 # ============================================================
 # DEFAULT BEHAVIOR
 # ============================================================
-BODY_HEIGHT_DEFAULT = 124    # Body height at rest (mm)
-                            # ~50% of (FEMUR+TIBIA), half folded legs
-# This is THE fixed height reference used everywhere (gait, IK, startup):
-# changing it changes the default walking height, not just one pose.
-# Raised from 104 to 124 because R1/L1_tibia hit their flexion limit when the
-# radial term (RADIAL_AMPLITUDE_MM) is active: a higher body geometrically
-# opens the tibia flexion margin (R1 margin before clamp: 3.3 -> 13.6 deg).
-# Validated offline (tests/test_invariants.py, clamp audit on 6 legs and
-# 2 gaits, POSE_DY_UP_MM/POSE_DY_DOWN_MM rechecked below).
+BODY_HEIGHT_DEFAULT = 130    # shoulder height at rest (mm): femur axes = underside of the plate
+# This is THE fixed height reference used everywhere (gait, IK, startup); the
+# body only moves up and down through the pose (dy). REST_FEMUR_DEG and
+# REST_TIBIA_DEG are DERIVED from it (see below).
+REST_REACH = 140             # hip axis to foot at rest, along the coxa (mm). Lower = feet closer to the body
+# 160 at first: the feet were too far out, a little unstable on the real robot.
+# In simulation with weak servos (60 %), it collapses at 160 (20 deg of tilt)
+# and stays level at 140 (2 deg).
 STEP_LENGTH_DEFAULT = 40    # Step length (mm)
 STEP_HEIGHT_DEFAULT = 50    # How high the foot lifts during a step (mm). 35 was too low: feet caught the ground (tested on the robot)
 SPEED_DEFAULT       = 1.0   # Default speed (~1 s cycle in tripod gait, smooth regime)
@@ -69,23 +82,19 @@ HEAD_DIRECTION = (1, 0, 0)
 # Format: (x, z, baseAng in degrees, tripod group, label)
 # World frame: X = forward, Y = up, Z = left
 #
-# Positions computed from the measured chassis distances above.
+# Positions computed from the hip axes above.
 # baseAng = direction in which the coxa leaves the body
 #           (angle in the XZ plane, measured from the +X axis)
 
-import math as _math
-
-_ANG_OFFSET = 57.0   # angle between the middle legs and the front/rear legs (measured on the 3D model)
-
 LEG_MOUNTS = [
     # x,      z,     baseAng (degrees),     group, label
-    # middle legs at 90 deg, front/rear legs offset by +-57 deg
-    ( _HL,   _HF,   90 - _ANG_OFFSET,       'A', 'L1'),  # front left   : 33 deg
+    # middle legs at 90 deg, corner legs at 33 deg from the X axis
+    ( _HL,   _HF,   _CORNER_ANG,            'A', 'L1'),  # front left   : 33 deg
     (  0.0,  _HW,   90.0,                   'B', 'L2'),  # middle left  : 90 deg
-    (-_HL,   _HF,   90 + _ANG_OFFSET,       'A', 'L3'),  # rear left    : 147 deg
-    ( _HL,  -_HF, -(90 - _ANG_OFFSET),      'B', 'R1'),  # front right  : -33 deg
+    (-_HL,   _HF,   180 - _CORNER_ANG,      'A', 'L3'),  # rear left    : 147 deg
+    ( _HL,  -_HF,  -_CORNER_ANG,            'B', 'R1'),  # front right  : -33 deg
     (  0.0, -_HW,  -90.0,                   'A', 'R2'),  # middle right : -90 deg
-    (-_HL,  -_HF, -(90 + _ANG_OFFSET),      'B', 'R3'),  # rear right   : -147 deg
+    (-_HL,  -_HF, -(180 - _CORNER_ANG),     'B', 'R3'),  # rear right   : -147 deg
 ]
 
 # Label -> index
@@ -120,6 +129,19 @@ SERVO_MAP = {
     "R1_coxa":  (1, 0),  "R1_femur": (1, 1),  "R1_tibia": (1,  2),
     "R2_coxa":  (1, 4),  "R2_femur": (1, 5),  "R2_tibia": (1,  6),
     "R3_coxa":  (1, 8),  "R3_femur": (1, 9),  "R3_tibia": (1, 10),
+}
+
+# Rotation direction of each servo: +1 or -1, applied at the very last moment
+# in serial_driver.py, so every angle elsewhere follows the same convention on
+# the six legs. Check yours with calibration/v2_bringup.py directions; never
+# flip a value without having seen the servo move.
+SERVO_DIR = {
+    "L1_coxa": -1, "L1_femur": 1, "L1_tibia": 1,
+    "L2_coxa": -1, "L2_femur": 1, "L2_tibia": 1,
+    "L3_coxa": -1, "L3_femur": 1, "L3_tibia": 1,
+    "R1_coxa": -1, "R1_femur": -1, "R1_tibia": -1,
+    "R2_coxa": -1, "R2_femur": -1, "R2_tibia": -1,
+    "R3_coxa": -1, "R3_femur": -1, "R3_tibia": -1,
 }
 
 
@@ -167,39 +189,22 @@ SERVO_CALIBRATION = {
 # 134 deg while only 82 deg had ever been tested. Absolute limits stay valid
 # whatever the rest offsets and trims become.
 #
-# How to measure: calibration/measure_joint_limits.py (coxa, femur, tibia),
-# or diagnostics/diag_find_limit.py to step one joint slowly until it
-# touches. Measure with the final build (anti-slip pads, cable sleeves).
+# How to measure: calibration/v2_bringup.py limits, on the final build (foot
+# caps, cable sleeves).
 #
-# Servo models on this robot: coxa and tibia = DS3218MG, femur = SER0066
-# (360 deg servo, different degree->signal scale, see _FW_SCALE_PER_90DEG).
-# The values are expressed in the corrected degree->signal scale of
-# esp32_hexapod.ino: if the firmware scale changes, convert them with the
-# same rule of three as SERVO_TRIM_DEG (the physical stops do not move).
+# The values below are measured from the REFERENCE POSE of the printed body
+# (coxa in line with its hip, femur horizontal, tibia blade square to the
+# femur) with all trims at 0. The author measured one leg and applied it to
+# all six (the parts are the same, the right ones mirrored). "limits" rewrites
+# them with your own trims.
+#   femur, low side: beyond about -77 deg a folded tibia hits the belly.
 SERVO_LIMITS_DEG = {
-    # L1_tibia high limit: the real stop is the tibia touching the femur (not a
-    # servo limit). Coxa/tibia were measured after switching from MG996R to
-    # DS3218MG, then converted (x90/77) to the DS3218MG scale measured with
-    # diag_measure_scale.py.
-    "L1_coxa": (-112.55, 71.46), "L1_femur": (-114.02, 118.00), "L1_tibia": (-107.53, 37.04),
-    "L2_coxa": (-104.74, 63.83), "L2_femur": (-124.58, 118.00), "L2_tibia": (-125.49, 40.77),
-    "L3_coxa": (-116.37, 62.52), "L3_femur": (-125.75, 118.00), "L3_tibia": (-92.34, 47.92),
-    "R1_coxa": (-125.77, 69.67), "R1_femur": (-112.38, 118.00), "R1_tibia": (-113.54, 42.38),
-    "R2_coxa": (-113.56, 73.96), "R2_femur": (-130.61, 118.00), "R2_tibia": (-116.91, 45.35),
-    "R3_coxa": (-118.52, 81.28), "R3_femur": (-109.35, 118.00), "R3_tibia": (-118.13, 43.13),
-    # Tibia high limits (L1, L2, R1, R2, R3) were re-measured with
-    # diag_find_limit.py, stepping up and stopping on purpose with NO
-    # resistance felt: the real stop may be higher, these are the last angles
-    # confirmed safe. The older values were far too conservative and made the
-    # tibias clamp in flexion under the radial swing term (RADIAL_AMPLITUDE_MM),
-    # R1 and R2 almost permanently (R2 had only 0.03 deg of margin over its
-    # rest angle).
-    # Femur high limits (118.00): L1's femur was raised to vertical (~120 deg
-    # wire) with no resistance; 118 leaves a margin below that confirmed point
-    # and is not the true mechanical stop. Applied to all 6 legs, only L1 was
-    # checked on the robot. The femur scale itself was corrected first
-    # (SER0066 is a 360 deg servo, about twice the MG996R range, see
-    # diag_femur_measure_scale.py and apply_femur_cmax.py).
+    "L1_coxa": (-70.0, 70.0), "L1_femur": (-70.0, 100.0), "L1_tibia": (-116.0, 87.0),
+    "L2_coxa": (-70.0, 70.0), "L2_femur": (-70.0, 100.0), "L2_tibia": (-116.0, 87.0),
+    "L3_coxa": (-70.0, 70.0), "L3_femur": (-70.0, 100.0), "L3_tibia": (-116.0, 87.0),
+    "R1_coxa": (-70.0, 70.0), "R1_femur": (-70.0, 100.0), "R1_tibia": (-116.0, 87.0),
+    "R2_coxa": (-70.0, 70.0), "R2_femur": (-70.0, 100.0), "R2_tibia": (-116.0, 87.0),
+    "R3_coxa": (-70.0, 70.0), "R3_femur": (-70.0, 100.0), "R3_tibia": (-116.0, 87.0),
 }
 
 
@@ -220,21 +225,16 @@ def joint_limits(leg_label, joint):
 # if CMID, PWM_ABS_MIN/MAX or the per-model scales change there.
 # Purpose: detect at import time (not on the first test on the floor) a
 # SERVO_LIMITS_DEG entry that would ask for a signal outside the electrical
-# range PWM_ABS_MIN/MAX. An old firmware "+-90 deg" clamp did this by accident
-# for the MG996R, but wrongly cut the SER0066 femurs (different scale) and was
-# removed: this check replaces it, per servo model, without any hardware.
+# range PWM_ABS_MIN/MAX.
 _FW_CMID = 375
 _FW_PWM_ABS_MIN, _FW_PWM_ABS_MAX = 100, 650
-_FW_SCALE_PER_90DEG = {"coxa": 195.92, "femur": 107, "tibia": 195.92}  # PWM counts per 90 deg, per servo model
-# 195.92 = DS3218MG scale measured with diag_measure_scale.py (229 was the
-# MG996R scale), see esp32_hexapod.ino.
+_FW_SCALE_PER_90DEG = {"coxa": 195.92, "femur": 195.92, "tibia": 195.92}  # PWM counts per 90 deg
+# 195.92 = DS3218MG, measured with diag_measure_scale.py, the same on the 18
+# servos. With another servo model on a joint, measure its scale and change it
+# here AND in the firmware (CMIN/CMAX).
 
-# Deliberately a WARNING, not an assert that would block the import: two
-# entries (L2_tibia/L3_tibia, low limit) have been outside this range before.
-# This did not change their real behavior (the old "+-90 deg" firmware clamp
-# stopped them earlier anyway), but they should be re-measured
-# (measure_joint_limits.py). tests/test_invariants.py fails if any OTHER entry
-# leaves the range.
+# Deliberately a WARNING, not an assert that would block the import.
+# tests/test_invariants.py fails if any entry leaves the range.
 _FW_LIMIT_WARNINGS = []
 for _name, (_lo, _hi) in SERVO_LIMITS_DEG.items():
     _joint = _name.rsplit("_", 1)[1]
@@ -265,25 +265,24 @@ TIBIA_MIN, TIBIA_MAX = SERVO_LIMITS_DEG["L1_tibia"]
 # ============================================================
 # REST POSE: SOFTWARE OFFSET (feet on the ground)
 # ============================================================
-# The servo horns are mounted at the mechanical CENTER of each servo (simple,
-# identical everywhere, symmetric range). These offsets (degrees from the
-# center) then bring each leg to the "feet on the ground" rest pose: femur
-# raised, tibia lowered. They are ADDED to every IK output, so they also shift
-# every command during walking.
-#
-# How to tune after assembly: start from 0, increase until the robot stands
-# with its feet flat on the ground (calibration/set_rest_offset.py).
-# WARNING: an offset eats servo range on one side.
-# WARNING: do NOT set them at the mechanical limit (tried 82 / -85: femur and
-# tibia stayed stuck at their max, no margin left for the gait). Keep a
-# comfortable posture, not a stop. A more raised femur also means more
-# continuous holding torque on all 18 servos.
-REST_COXA_DEG  = 0.0
-REST_FEMUR_DEG = 48.00    # > 0 = femur raised at rest. SHARED by the 6 legs
-                           # (per leg differences live in SERVO_TRIM_DEG).
-REST_TIBIA_DEG = 23.38    # > 0 = tibia lowered at rest. Expressed in the
-# DS3218MG scale measured with diag_measure_scale.py (20.00 in the old scale,
-# x90/77): same physical rest position, the PWM signal at rest is identical.
+# The horns are mounted with every servo at its electrical center, the leg in
+# the reference pose (coxa in line, femur horizontal, tibia blade square). The
+# rest offsets are the angles, from that pose, of the "feet on the ground"
+# pose: they follow from BODY_HEIGHT_DEFAULT and REST_REACH, nothing to tune.
+def _geometric_rest(body_height, reach):
+    """(femur, tibia) in degrees from the reference pose, foot on the ground."""
+    h = reach - COXA_LENGTH
+    v = -(body_height - FOOT_RADIUS_MM)
+    d = _math.hypot(h, v)
+    knee = _math.acos((FEMUR_LENGTH**2 + TIBIA_LENGTH**2 - d**2) / (2 * FEMUR_LENGTH * TIBIA_LENGTH))
+    hip = _math.acos((FEMUR_LENGTH**2 + d**2 - TIBIA_LENGTH**2) / (2 * FEMUR_LENGTH * d))
+    femur = _math.degrees(_math.atan2(v, h) + hip)
+    tibia = (180.0 - _math.degrees(knee)) - TIBIA_LINE_AT_SQUARE_DEG
+    return femur, tibia
+
+
+REST_COXA_DEG = 0.0
+REST_FEMUR_DEG, REST_TIBIA_DEG = _geometric_rest(BODY_HEIGHT_DEFAULT, REST_REACH)
 
 
 # ============================================================
@@ -295,21 +294,14 @@ REST_TIBIA_DEG = 23.38    # > 0 = tibia lowered at rest. Expressed in the
 # output (ik.py, right after REST_*_DEG), then sent as is over the serial
 # link. Kept in DEGREES rather than PCA9685 counts so it stays valid whatever
 # board generates the PWM. 0.0 = not measured.
+# They start at 0: measure your own, every build is different.
 SERVO_TRIM_DEG = {
-    # These values only hold for the firmware's corrected degree->signal
-    # scales (see the CMAX comment in esp32_hexapod.ino). If a scale changes,
-    # convert instead of re-measuring:
-    #     new_angle = old_angle * old_scale / new_scale
-    # The PHYSICAL rest position does not move (signal difference checked at
-    # 0.000 on all 18 servos after each conversion).
-    # Coxa/tibia were re-trimmed after switching to DS3218MG, then converted
-    # (x90/77) to the measured DS3218MG scale. Femurs (SER0066) unchanged.
-    "L1_coxa": 0.00, "L1_femur": -14.88, "L1_tibia": -14.91,
-    "L2_coxa": -1.17, "L2_femur": -16.90, "L2_tibia": -11.34,
-    "L3_coxa": 3.51, "L3_femur": -5.88, "L3_tibia": -1.08,
-    "R1_coxa": 2.34, "R1_femur": -5.02, "R1_tibia": -8.99,
-    "R2_coxa": -3.51, "R2_femur": -24.03, "R2_tibia": -17.54,
-    "R3_coxa": -4.68, "R3_femur": -5.12, "R3_tibia": -7.24,
+    "L1_coxa": 0.0, "L1_femur": 0.0, "L1_tibia": 0.0,
+    "L2_coxa": 0.0, "L2_femur": 0.0, "L2_tibia": 0.0,
+    "L3_coxa": 0.0, "L3_femur": 0.0, "L3_tibia": 0.0,
+    "R1_coxa": 0.0, "R1_femur": 0.0, "R1_tibia": 0.0,
+    "R2_coxa": 0.0, "R2_femur": 0.0, "R2_tibia": 0.0,
+    "R3_coxa": 0.0, "R3_femur": 0.0, "R3_tibia": 0.0,
 }
 
 
@@ -356,6 +348,14 @@ GAIT_STEP_HEIGHT_MM = {
     "tetrapod":    30,
 }
 
+# Swing in three parts (see gait.py::compute_foot_position_velocity): fraction
+# of the swing where the foot FOLLOWS THE GROUND while it rises (lift-off) and
+# while it comes down (touch-down), so it never moves sideways while it is
+# still grazing the floor. 0/0 = one single curve over the whole swing (about
+# 10 mm of scraping per step in tripod).
+SWING_LIFTOFF_FRACTION = 0.15
+SWING_TOUCHDOWN_FRACTION = 0.15
+
 # Asymmetry of the lift profile (0..1): fraction of the SWING spent RISING.
 # 0.5 = symmetric profile, peak exactly at mid swing.
 # Why it exists: with the symmetric profile the foot already moves forward at
@@ -373,8 +373,8 @@ SWING_LIFT_RISE_FRACTION = 0.5   # neutral: bit for bit the symmetric profile.
 # Do not lower it before testing on grippy ground (garden), where a foot that
 # no longer slips could get blocked instead.
 
-# "Rough ground" step height, EXPERIMENTAL: gamepad toggle (D-pad down, see
-# gamepad_bridge.py), not the default behavior. While the toggle is on it
+# "Rough ground" step height, EXPERIMENTAL: gamepad toggle (L1 + D-pad down, see
+# pad_mapping.py), not the default behavior. While the toggle is on it
 # overrides gait_step_height_cap(gait) for every gait; turning it off goes
 # straight back to the per gait cap. Dynamic simulation (gait_slip_test):
 # same real speed and same total slip as 35mm in tripod, so the 35mm tripod
@@ -614,13 +614,10 @@ POSE_DY_DOWN_MM    = 30.0   # max body drop (mm)
 # slip (the target point itself stays exact). 30 = no clamp on the 6 legs.
 # Recheck it whenever a tibia limit or BODY_HEIGHT_DEFAULT changes.
 POSE_DZ_MAX_MM     = 38.0   # sideways translation (mm)
-# Empirical compensation: standing still in posture2, the feet spread apart
-# by ~20mm when the body rises to dy=+90mm (POSE_DY_UP_MM). No software or
-# firmware cause was found (IK clamp, firmware clamp, real PWM range all
-# checked). This reduces the REACH (horizontal foot distance, see REST_REACH)
-# in proportion to dy, ONLY when standing still (see main.py::control_step,
-# branch not cmds["walk"]).
-POSE_DY_UP_REACH_COMPENSATION_MM = 20.0   # reach reduction at dy=+POSE_DY_UP_MM (mm, proportional between 0 and this value)
+# Reach reduction at dy = +POSE_DY_UP_MM (mm, proportional below), standing
+# still only (see main.py::control_step). 0 on this body: in simulation the
+# feet stay in place when it rises. Kept in case your feet spread apart.
+POSE_DY_UP_REACH_COMPENSATION_MM = 0.0
 POSE_ROLL_MAX_DEG  = 15.0
 POSE_PITCH_MAX_DEG = 17.0
 POSE_YAW_MAX_DEG   = 15.0
@@ -638,7 +635,7 @@ POSE_SLEW_DEG_S    = 40.0    # max speed of the pose rotation (deg/s)
 POSE_FILTER_TAU_S  = 0.18    # seconds
 
 # -- Held CROSSING mode ------------------------------------------------------
-# Held on R2 (see gamepad_bridge.py::CROSSING_HOLD_BUTTON): reduced speed,
+# Held on X (see pad_mapping.py): reduced speed,
 # raised body and feet lifted much higher, to cross rough ground (cable, rug,
 # door sill). Held rather than toggled: you cross the obstacle, release and
 # walk on normally, and the robot is never left in this degraded mode.
@@ -678,19 +675,19 @@ CROSSING_BODY_HEIGHT_BOOST_MM = 40.0   # added to dy while held (mm): more groun
 # enough that a brief press still converges, still a ramp, not a jump.
 CROSSING_BLEND_TAU_S = 0.18   # seconds
 
-# Gait change while walking: the phase matching (see main.py::control_step)
-# finds the BEST phase of the new gait but would still jump to it at once.
-# During this window both trajectories (old gait, still moving on; new gait,
-# from the matched phase) are computed in parallel and blended foot by foot.
-# The residual jump this blend must absorb can reach 125mm (exhaustive search
-# like the real code). This is not a flaw of the matching but a real
-# geometric mismatch between gaits: GAIT_RADIAL_AMPLITUDE_MM (65/50/0mm)
-# moves the swinging legs independently of the speed, and no phase of a gait
-# at 0mm can match a leg in mid radial excursion of a gait at 65mm. With
-# tau=0.30s the worst case moved at ~264mm/s on average over the first time
-# constant: violent. At 0.80s it is ~99mm/s, much softer, and a slow
-# transition while walking is fine. Standing still the switch stays immediate
-# (see `real_walk` in main.py::control_step), this value does not apply.
+# Turbo (button held): longer steps AND a faster cadence. Tuned in simulation
+# with the speed and torque of the servo datasheets, then tried on the real
+# robot for a few steps at a time. It draws much more current: short bursts
+# only. Beyond 2.5 Hz or 160 mm the real speed goes DOWN (the servos lag).
+# Only the gaits listed here.
+TURBO_GAITS = {
+    "tripod": {"freq_hz": 2.0, "step_mm": 120.0, "lift_mm": 50.0},
+}
+TURBO_BLEND_TAU_S = 0.4   # progressive entry and exit (s)
+
+# Gait change while walking (see main.py::control_step): the new gait is adopted
+# with the 6 feet on the ground, then the SPEED moves from the old gait's cap to
+# the new one's with this time constant (s).
 GAIT_SWITCH_BLEND_S = 0.80
 
 # ---- Stopping the walk ------------------------------------------------------
@@ -790,4 +787,3 @@ TOF_MIN_FLOOR_MM      = 120     # floor seen closer than this: sensor tilted too
 # ============================================================
 SERVO_PWM_MIN_ABSOLUTE = 100
 SERVO_PWM_MAX_ABSOLUTE = 650
-REST_REACH = 135  # Rest reach of the legs (mm): horizontal distance from the leg mount point to the foot, along the coxa direction. Lower = feet closer to the body

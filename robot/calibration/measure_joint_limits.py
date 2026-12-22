@@ -2,6 +2,9 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """
+OLDER TOOL, written for another body: use `bringup.py limits` instead (here the
+tibia hangs during the femur test and can hit the belly).
+
 measure_joint_limits.py -- Measures the REAL joint limits (coxa forward/back,
 femur up/down, tibia up/down) on the 6 legs, and writes the ABSOLUTE bounds
 (final wire degrees, after REST+TRIM) into config.py::SERVO_LIMITS_DEG.
@@ -44,11 +47,11 @@ import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import os
-import re
 import sys
 import time
 
 from trim_servo import send_all, LEGS
+from config_edit import set_entry, PAIR
 from serial_driver import SerialServoDriver
 from config import (
     SERVO_TRIM_DEG, REST_COXA_DEG, REST_FEMUR_DEG, REST_TIBIA_DEG,
@@ -133,31 +136,8 @@ def measure_leg_joint(drv, trims, joint, leg, relax=None):
 
 
 def save_limit(name, lo, hi):
-    """Updates the `name` entry INSIDE THE SERVO_LIMITS_DEG BLOCK of config.py.
-
-    Bug fixed here: the previous regex searched for '"{name}": (x, y)'
-    across the WHOLE file, and SERVO_MAP (the PCA9685 mapping, which also
-    has 2-value tuples, e.g. "R2_coxa": (0, 0)) appears BEFORE
-    SERVO_LIMITS_DEG, so the measurements were overwriting the PCA9685
-    mapping instead of SERVO_LIMITS_DEG. Fix: the substitution is now
-    restricted to the SERVO_LIMITS_DEG block only."""
-    with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
-        content = f.read()
-
-    block_start = content.index("SERVO_LIMITS_DEG = {")
-    block_end = content.index("\n}", block_start) + len("\n}")
-
-    pattern = re.compile(rf'"{re.escape(name)}":\s*\([-+]?\d+\.?\d*,\s*[-+]?\d+\.?\d*\)')
-    new_block, n = pattern.subn(
-        f'"{name}": ({lo:.2f}, {hi:.2f})', content[block_start:block_end], count=1)
-
-    if n == 0:
-        print(f"Warning: entry not found in SERVO_LIMITS_DEG for \"{name}\" (nothing written).")
-        return
-    new_content = content[:block_start] + new_block + content[block_end:]
-    with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
-        f.write(new_content)
-    print(f"config.py updated: SERVO_LIMITS_DEG[\"{name}\"] = ({lo:.2f}, {hi:.2f})")
+    """Updates the `name` entry of SERVO_LIMITS_DEG in config.py."""
+    set_entry("SERVO_LIMITS_DEG", name, PAIR, f"({lo:.2f}, {hi:.2f})")
 
 
 def run_coxa(drv, trims):

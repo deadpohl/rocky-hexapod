@@ -66,9 +66,9 @@ class HexapodServer:
 
         @self.app.route('/mapping')
         def mapping():
-            # Static gamepad mapping cheat sheet: no WS/telemetry, just a
-            # reference page.
-            return render_template('mapping.html')
+            # Gamepad cheat sheet, generated from pad_mapping.py: always up to date.
+            import pad_mapping
+            return render_template('mapping.html', sections=pad_mapping.rows())
 
         @self.app.route('/climb')
         def climb():
@@ -204,6 +204,9 @@ class HexapodServer:
             self.robot.set_interp_mode(bool(data.get("value", False)))
         elif cmd == "toggle_idle_anim":
             self.robot.modes.toggle_idle_anim()
+        elif cmd == "next_skin":
+            from skin_state import read_skin_name, write_skin_name, next_skin_name
+            write_skin_name(next_skin_name(read_skin_name()))
         elif cmd == "move":
             self.robot.set_move(
                 float(data.get("x", 0)),

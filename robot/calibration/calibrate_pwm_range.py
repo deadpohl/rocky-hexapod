@@ -51,12 +51,13 @@ REST_BY_JOINT = {"coxa": REST_COXA_DEG, "femur": REST_FEMUR_DEG, "tibia": REST_T
 CMIN0 = [250,145,100, 150,150,150, 150,150,150, 150,150,150, 150,150,150, 150,150,150]
 CMID0 = [375,375,375, 375,375,375, 375,375,375, 375,375,375, 375,375,375, 375,375,375]
 CMAX0 = [570,580,495, 600,600,600, 600,600,600, 600,600,600, 600,600,600, 600,600,600]
-# CINV[18] from the firmware: only L1_coxa (index 0) is inverted. angleToCount()
-# does `if CINV: a = -a` BEFORE picking the CMIN/CMAX branch based on sign,
-# so for this servo a POSITIVE wire angle (high bound) internally triggers
-# the CMIN branch, not CMAX. Accounted for in active_field().
-CINV0 = [True,False,False, False,False,False, False,False,False,
-         False,False,False, False,False,False, False,False,False]
+# CINV[18] from the firmware: the right femurs and tibias are inverted (mirrored
+# right legs). angleToCount() does `if CINV: a = -a` BEFORE picking the
+# CMIN/CMAX branch based on sign, so for these servos a POSITIVE wire angle
+# (high bound) internally triggers the CMIN branch, not CMAX. Accounted for in
+# active_field().
+CINV0 = [False,False,False, False,False,False, False,False,False,
+         False,True,True,   False,True,True,   False,True,True]
 
 
 def idx(leg, joint):

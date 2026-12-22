@@ -16,21 +16,37 @@ generator, see [body/README.md](../../../body/README.md).
 
 | Part | File | Qty | How to print |
 |---|---|---|---|
-| Base, **one piece** (271 x 291 mm, large printer) | `base_vNN.stl` | 1 | flat, supports **only in the pockets** |
-| *or* base **in 3 parts** (254 x 254 printer) | `base_a_vNN.stl`, `base_b_vNN.stl`, `base_c_vNN.stl` | 1 of each | flat, supports **only in the pockets**; see "Glue the 3-part base" |
-| Splice plates of the 3-part base | `splice_vNN.stl` (2 strips) | 1 | flat, no support |
-| Shell | `shell_vNN.stl` | 1 | upright, with supports |
-| Coxa (hip) | `coxa_vNN.stl` | 6 | lying down (the chamfered boss avoids overhangs) |
-| Femur | `femur_vNN.stl` | 6 | flat |
-| Tibia | `tibia_vNN.stl` | 6 | flat |
-| Shell clip | `clip_vNN.stl` | 2 | **lying on its side** (L profile flat on the bed), no support. Never upright: it would break between the layers |
-| Foot cap | `cap_tpu_vNN.stl` | 6 | in **TPU**, opening up |
+| Base, **one piece** (271 x 291 mm, large printer) | `base.stl` | 1 | flat, supports **only in the pockets** |
+| *or* base **in 3 parts** (254 x 254 printer) | `base_a.stl`, `base_b.stl`, `base_c.stl` | 1 of each | flat, supports **only in the pockets**; see "Glue the 3-part base" |
+| Splice plates of the 3-part base | `splice.stl` (2 strips) | 1 | flat, no support |
+| Shell | `shell.stl` | 1 | upright, as it sits on the robot, with supports under the roof. (Lying on the visor was tried: the chin and the two facets beside the visor are too flat to the bed and come out rough, even with supports) |
+| Screen bezel | `shell_bezel.stl` | 1 | flat side down, no support (any color) |
+| Coxa (hip) | `print/coxa_ds3218_left_print.stl` (left), `print/coxa_ds3218_right_print.stl` (right) | 3 + 3 | **already turned onto its printing face** (the servo pocket opens toward the bed). The pocket roof is bridged; the tab seats sit 3 mm above the bed and print as bridges (a small lip closes them at the end of the coxa). The files `coxa_ds3218_left.stl` and `coxa_ds3218_right.stl` are the same parts in the assembly frame |
+| Femur | `femur_left.stl` (left), `femur_right.stl` (right) | 3 + 3 | flat |
+| Tibia | `tibia_left.stl` (left), `tibia_right.stl` (right) | 3 + 3 | upright, foot tip down, supports only at the foot tip. 2 walls, 3 on the two arms at the top (tested) |
+| Shell clip | `clip.stl` | 2 | **lying on its side** (L profile flat on the bed), no support. Never upright: it would break between the layers |
+| Foot cap | `cap_tpu.stl` | 6 | in **TPU**, opening up |
 
-`Rocky_assembly_vNN.3mf` holds the whole robot assembled (one part per
-object), for checking only; `Rocky_assembly_vNN.glb` is the same in colors.
+> **Not `coxa_left.stl` / `coxa_right.stl`:** those are for the author's older
+> knee servo (SER0066) and do not fit a DS3218MG.
+
+`rocky_assembly.3mf` holds the whole robot assembled (one part per
+object), for checking only; `rocky_assembly.glb` is the same in colors.
+
+The legs come in a left and a right version: the right parts are the left ones
+mirrored, so the robot is symmetric. The left parts (no suffix) go on L1, L2,
+L3, the `_right` parts on R1, R2, R3. The foot cap is the same on all six.
 
 Print the rigid parts in PLA. The hardware list (servos,
 695 bearings, M5 pivot screws...) is in [hardware.md](../../hardware.md).
+
+## Check the fits first (recommended)
+
+The base is the longest print. Before it, print **one complete leg** (a coxa,
+a femur, a tibia and a TPU cap) and fit your real servos and bearings in it,
+then the [test pieces](../../../body/test_pieces/CONTENTS.md): one hip pocket,
+the screen ring and one clip. Too tight or too loose? Change the matching
+clearance in the generator and print that part again.
 
 ## Steps
 
@@ -47,11 +63,11 @@ Print the rigid parts in PLA. The hardware list (servos,
    3. Glue the 2 splice plates **inside**, on the plate, across each cut
       (the long one over the A / B-C cut, the short one over B / C). They
       give the bending stiffness: do not skip them.
-3. **Place the servos by joint:**
-   - **hips (coxas)** and **ankles (tibias):** 12x DS3218MG;
-   - **knees (femurs):** 6x SER0066 / FT6325M.
-   Mixing them up breaks the calibration: the firmware uses a different
-   angle scale for each model.
+3. **Servos:** 18x DS3218MG, the same model on every joint. Do not substitute
+   MG996R servos to save money: they jitter, lack precision and burn out (see
+   [hardware.md](../../hardware.md)). The DS3218MG is proven on the author's
+   hips and ankles, but not on the knees yet: assemble one leg first and check
+   that everything fits.
 4. **Hip servos go in upside down.** Each one enters its pocket from
    **under** the plate, tabs screwed under the plate (4 screws, M3 or self
    tapping, into 2.5 mm pilot holes), output shaft pointing down. The top of
@@ -60,46 +76,60 @@ Print the rigid parts in PLA. The hardware list (servos,
    oblong slot in the plate, at the foot of the pocket.
 5. **Assemble the six legs.** At every joint, the horn drives one side and
    the other side turns on a **695ZZ bearing** (pressed into its 13.1 mm
-   seat) with an **M5 screw** tapped into the plastic:
-   - hip: coxa on the hip servo horn, M5 x 12 + 1 mm washer through the
-     bearing on top of the pocket;
-   - knee: SER0066 in the coxa, femur on its horn, M5 x 12 on the other arm;
-   - ankle: DS3218 in the femur, tibia on its horn, M5 x 14 on the other
-     arm.
+   seat) with an **M5 x 12 screw** tapped into the plastic (the same on
+   all 18 joints; no washer: the small shim on the part rests on the inner
+   race):
+   - hip: slide the coxa onto the hip servo, the slot of its lower flange
+     over the spline (no need to spread the flanges), then fit the horn
+     from below into the flange (3 screws: the slot takes the fourth hole)
+     and screw through the bearing on top of the pocket;
+   - knee: DS3218 in the coxa, femur on its horn, screw on the other arm;
+   - ankle: DS3218 in the femur, tibia on its horn, screw on the other arm.
+   Do not use longer screws: behind each bearing sits the servo case
+   (14.5 mm under the head). If yours are too long, put washers
+   under the head or cut them.
    The cable slots run along the whole pockets on the horn side: slide the
    cable in, no need to thread it. Leg names used everywhere in the code,
    seen from above, nose (screen) forward: L1 front left, L2 middle left,
    L3 rear left, R1 front right, R2 middle right, R3 rear right.
 6. **Mount the horns loosely**, or leave them off: they are fixed once each
    servo sits at its electrical center ([guide 05](05-calibration.md),
-   `center_*.py` scripts).
+   `bringup.py center`).
 7. **Screen and camera.** The round GC9A01 screen goes into its 38.4 mm
    pocket in the front support, ribbon on the side: that is the orientation
-   the eye skins expect, no setting to change. 2 M2 holes are there to hold
-   it with small clamps.
+   the eye skins expect, no setting to change. The screen plug
+   (`screen_plug`, printed flange down) pushes in behind it, cut side toward
+   the ribbon, and holds it by friction. Too loose: a piece of tape or a dot
+   of glue.
    The camera looks through the window under the screen.
-8. **Switch:** the 20 mm round switch goes into the bulge in the left wall.
-9. **Electronics:** leave room in the body for the Pi, the ESP32, the two
-   PCA9685 boards, the buck converter, the battery and the cables (see
-   [wiring.md](../../wiring.md)). Route the servo cables with some slack at
-   each joint.
+8. **Switch:** the 20 mm round switch goes into the bulge in the rear wall.
+9. **Electronics:** the body has **no mounts for them**, on purpose, so
+   that nobody is stuck with one setup. Fit the Pi, the ESP32, the two
+   PCA9685 boards, the buck converter and the battery inside as you like
+   (see [wiring.md](../../wiring.md)), and print your own ad-hoc mounts.
+   Route the servo cables with some slack at each joint.
 10. **Foot caps:** push a TPU cap on each foot and hold it with an M3 x 10
    screw on the side. The 0.5 mm gap inside is meant for a thin pressure
    sensor wrapped around the foot (not fitted yet, see the
    [roadmap](../../../ROADMAP.md)); without a sensor, the cap still works.
-11. **Shell (tool-free).** Two clips hold it, in the middle of the rear
+11. **Shell (tool-free).** First glue the screen bezel on the visor, its
+   hole flush with the screen window all around (CA glue, a thin line near
+   the outer edge). Two clips hold the shell, in the middle of the rear
    panels:
-   1. push each clip **from below** into its slot in the plate, hook
-      outward, until its foot sits in its seat. It is a tight fit; add a
-      drop of glue if your printer runs a little wide;
+   1. push each clip **from above** into its slot in the plate, just outside
+      the low wall, hook outward, down to the bottom of the slot (it does not
+      go through). It is a tight fit across its thickness; add a drop of
+      glue if it is loose, sand it lightly if it is too tight;
    2. put the shell on: it pushes the hooks in on the way down and clicks
       at the bottom;
    3. to remove it, press the 2 buttons (the hooks, in the shell windows)
       and lift.
 12. **If you changed the leg lengths** in the generator, update
-   `robot/config.py`: `COXA_LENGTH`, `FEMUR_LENGTH`, `TIBIA_LENGTH` (joint
-   axis to joint axis, in mm) and `BODY_W_MID`, `BODY_W_FRONT`,
-   `BODY_LENGTH` (distances between coxa axes).
+   `robot/config.py`: `COXA_LENGTH`, `FEMUR_LENGTH`, `TIBIA_BLADE_MM` (the
+   hook-shaped tibia, `TIBIA_LENGTH` follows) and the distances between the
+   coxa axes (`_MID_Z`, `_CORNER_X`, `_CORNER_Z`), in mm. Then
+   regenerate the simulation model (`sim/physics/import_cad.py`, then
+   `urdf_gen.py`).
 
 ## Check it works
 

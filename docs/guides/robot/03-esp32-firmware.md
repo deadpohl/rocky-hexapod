@@ -19,12 +19,13 @@ on its serial port. The protocol is described in
    - `PCA[]` / `CH[]`: board and channel of each of the 18 servos, in the
      order L1, L2, L3, R1, R2, R3 x coxa, femur, tibia. Change them only if
      your wiring differs from [wiring.md](../../wiring.md#servos-via-pca9685).
-   - `CMIN[]` / `CMID[]` / `CMAX[]`: the angle scale of each servo model
-     (DS3218MG coxa and tibia: 179 / 375 / 571; SER0066 femur:
-     268 / 375 / 482). If you use other servos, measure the scale in
-     [guide 05](05-calibration.md) and update these values.
-   - `CINV[]`: all `false` (the left/right mirror is handled by the gait
-     code).
+   - `CMIN[]` / `CMID[]` / `CMAX[]`: the angle scale of the servos, the same on
+     the 18 channels (DS3218MG: 179 / 375 / 571). If you use other servos,
+     measure the scale in [guide 05](05-calibration.md) and update these
+     values, and `_FW_SCALE_PER_90DEG` in `robot/config.py`.
+   - `CINV[]`: `false` everywhere, leave it. The direction of each servo is
+     set on the Pi (`SERVO_DIR` in `robot/config.py`), so correcting one needs
+     no reflash.
 4. Select your ESP32 board and port (board: **ESP32 Dev Module**), then upload.
 5. Plug the ESP32 into the Pi by USB.
 
@@ -49,5 +50,8 @@ the Pi:
   ```
 
   It centers all servos, sweeps the L1 coxa by +/-25 degrees, then relaxes.
+  Horns not fixed yet, or legs able to hit something? Use
+  `calibration/bringup.py check` instead ([guide 05](05-calibration.md)): one
+  servo at a time, 10 degrees each way.
 
 > **Stuck?** Give this repository's address to your favorite AI assistant and let it guide you: the code and the docs are all in here.

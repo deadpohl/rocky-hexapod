@@ -10,44 +10,57 @@ except Exception: pass
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..')
 STL, BUILD, RELEASES = os.path.join(ROOT, 'stl'), os.path.join(ROOT, 'build'), os.path.join(ROOT, 'releases')
-OLD = os.path.join(STL, 'archive')
 SETTINGS = os.path.join(ROOT, 'settings.json')
 LAST = os.path.join(BUILD, 'last_build.json')
 VERSIONS = os.path.join(HERE, 'versions.json')
+sys.path.insert(0, HERE)
+from params import file_name, ASSEMBLY      # file names: no version number in them (it is in versions.json)
 ENV = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'}   # Windows: non-ASCII characters in the logs
 
 # order in which the scripts run
 STEPS = ['shell_skirt', 'shell_roof', 'screen_support', 'shell', 'base_core', 'base', 'latches', 'base_split',
-         'coxa', 'femur', 'tibia', 'servos', 'assembly']
+         'coxa', 'femur', 'tibia', 'tibia_shell', 'leg_gloves', 'servos', 'pen_holder', 'assembly']
 # what each script feeds downstream
 DOWN = {'shell_skirt': ['shell_roof'], 'shell_roof': ['shell'], 'screen_support': ['shell', 'base'], 'shell': ['latches'],
         'base_core': ['base'], 'base': ['latches'], 'latches': ['base_split']}
 # setting -> scripts it directly affects
 PARAM_STEPS = {
-    'FEMUR_LENGTH': ['femur'], 'TIBIA_LENGTH': ['tibia'], 'CAP': ['tibia'],
+    'FEMUR_LENGTH': ['femur', 'leg_gloves'], 'TIBIA_LENGTH': ['tibia', 'tibia_shell'], 'CAP': ['tibia', 'tibia_shell'],
     'SERVO_CLR': ['coxa', 'femur'], 'SHELL_CLR': ['base_core', 'shell', 'latches'],
     'BEARING_SEAT_CLR': ['base_core', 'coxa', 'femur'], 'PIVOT_TAP_D': ['coxa', 'femur', 'tibia'],
     'SERVO_PILOT_D': ['base_core', 'tibia'], 'CABLE_SLOT': ['base_core'], 'SPLIT': ['base_core', 'base_split'],
     'LATCH': ['latches'], 'SHELL_T': ['shell_skirt', 'screen_support', 'base_core'],
     'SCREEN': ['screen_support'], 'Z_CAM': ['screen_support', 'shell'], 'SWITCH_D': ['base_core', 'shell'],
-    'POSE': ['assembly'], 'DS3218': ['base_core', 'femur', 'shell', 'servos'], 'SER0066': ['coxa', 'servos']}
+    'POSE': ['assembly'], 'DS3218': ['base_core', 'coxa', 'femur', 'leg_gloves', 'shell', 'servos'], 'SER0066': ['coxa', 'servos'],
+    'PEN': ['pen_holder']}
 # parts produced by each script
-STEP_PARTS = {'latches': ['base', 'shell', 'clip'], 'base_split': ['base_a', 'base_b', 'base_c', 'splice'],
-              'coxa': ['coxa'], 'femur': ['femur'], 'tibia': ['tibia', 'cap_tpu']}
+STEP_PARTS = {'screen_support': ['screen_plug'], 'shell': ['shell_bezel'],'latches': ['base', 'shell', 'clip'], 'base_split': ['base_a', 'base_b', 'base_c', 'splice'],
+              'coxa': ['coxa', 'coxa_right', 'coxa_ds3218', 'coxa_ds3218_right'],'femur': ['femur', 'femur_right'], 'tibia': ['tibia', 'tibia_right', 'cap_tpu'],
+              'tibia_shell': ['tibia_shell'], 'leg_gloves': ['femur_glove', 'femur_glove_right', 'coxa_cap'], 'pen_holder': ['pen_mount', 'pen_carriage']}
 PART_NAMES = {
- 'fr': {'base': 'Base (une pièce)', 'shell': 'Coque', 'clip': 'Clip de coque (x2)', 'coxa': 'Coxa (x6)',
-        'femur': 'Fémur (x6)', 'tibia': 'Tibia (x6)', 'cap_tpu': 'Capuchon TPU (x6)',
+ 'fr': {'base': 'Base (une pièce)', 'shell': 'Coque', 'clip': 'Clip de coque (x2)', 'coxa': 'Coxa gauche, genou SER0066 (x3)',
+        'femur': 'Fémur gauche (x3)', 'tibia': 'Tibia gauche (x3)', 'coxa_right': 'Coxa droite, genou SER0066 (x3)',
+        'femur_right': 'Fémur droit (x3)', 'tibia_right': 'Tibia droit (x3)', 'cap_tpu': 'Capuchon TPU (x6)',
         'base_a': 'Base 3 morceaux : A', 'base_b': 'Base 3 morceaux : B', 'base_c': 'Base 3 morceaux : C',
-        'splice': 'Éclisses (base 3 morceaux)'},
- 'en': {'base': 'Base (one piece)', 'shell': 'Shell', 'clip': 'Shell clip (x2)', 'coxa': 'Coxa (x6)',
-        'femur': 'Femur (x6)', 'tibia': 'Tibia (x6)', 'cap_tpu': 'TPU foot cap (x6)',
+        'splice': 'Éclisses (base 3 morceaux)', 'screen_plug': "Bouchon d'écran", 'shell_bezel': "Anneau d'écran (à coller)",
+        'coxa_ds3218': 'Coxa gauche, genou DS3218 (x3, conseillée)', 'coxa_ds3218_right': 'Coxa droite, genou DS3218 (x3, conseillée)',
+        'pen_mount': 'Porte-stylo : support (option traceur)', 'pen_carriage': 'Porte-stylo : chariot (option traceur)',
+        'tibia_shell': 'Coque de tibia à clipser (x6, option déco)', 'femur_glove': 'Gant de fémur gauche à clipser (x3, option déco)',
+        'femur_glove_right': 'Gant de fémur droit à clipser (x3, option déco)', 'coxa_cap': 'Capot de coxa à clipser (x6, option déco)'},
+ 'en': {'base': 'Base (one piece)', 'shell': 'Shell', 'clip': 'Shell clip (x2)', 'coxa': 'Left coxa, SER0066 knee (x3)',
+        'femur': 'Left femur (x3)', 'tibia': 'Left tibia (x3)', 'coxa_right': 'Right coxa, SER0066 knee (x3)',
+        'femur_right': 'Right femur (x3)', 'tibia_right': 'Right tibia (x3)', 'cap_tpu': 'TPU foot cap (x6)',
         'base_a': '3-part base: A', 'base_b': '3-part base: B', 'base_c': '3-part base: C',
-        'splice': 'Splice plates (3-part base)'}}
+        'splice': 'Splice plates (3-part base)', 'screen_plug': 'Screen plug', 'shell_bezel': 'Screen bezel (glued)',
+        'coxa_ds3218': 'Left coxa, DS3218 knee (x3, recommended)', 'coxa_ds3218_right': 'Right coxa, DS3218 knee (x3, recommended)',
+        'pen_mount': 'Pen holder: mount (plotter option)', 'pen_carriage': 'Pen holder: carriage (plotter option)',
+        'tibia_shell': 'Clip-on tibia shell (x6, cosmetic option)', 'femur_glove': 'Clip-on left femur glove (x3, cosmetic option)',
+        'femur_glove_right': 'Clip-on right femur glove (x3, cosmetic option)', 'coxa_cap': 'Clip-on coxa cap (x6, cosmetic option)'}}
 # messages (fr / en)
 MSG = {
  'fem_min': ('Fémur < 90 mm : le servo de cheville toucherait la coxa.', 'Femur < 90 mm: the ankle servo would hit the coxa.'),
  'fem_max': ('Fémur > 126 mm : hors de la plage testée (90 → 126).', 'Femur > 126 mm: outside the tested range (90 → 126).'),
- 'tib': ('Tibia hors de la plage testée (145 → 195 mm) : vérifier les évidements.', 'Tibia outside the tested range (145 → 195 mm): check the cut-outs.'),
+ 'tib': ('Tibia hors de la plage testée (145 → 195 mm) : vérifier la forme de la lame.', 'Tibia outside the tested range (145 → 195 mm): check the shape of the blade.'),
  'clr_neg': ('{k} : un jeu ne peut pas être négatif.', '{k}: a clearance cannot be negative.'),
  'clr_big': ('{k} = {v} mm : jeu très large.', '{k} = {v} mm: very large clearance.'),
  'cap_neg': ('Capuchon : le jeu (épaisseur du capteur) ne peut pas être négatif.', 'Foot cap: the clearance (sensor thickness) cannot be negative.'),
@@ -88,6 +101,25 @@ def check(r, lang='en'):
     if r['CABLE_SLOT'][1] < 4: warn.append(msg('slot', lang))
     return err, warn
 
+FORCE = []                                 # steps to rebuild although no setting changed (command line --rebuild)
+# parts that get a copy turned onto their printing face (outward normal of the face that goes on the bed), in stl/print/:
+# the files in stl/ stay in the assembly frame, which is what the 3MF and the other scripts use
+PRINT_FACE = {'coxa': (1, 0, 0), 'coxa_right': (-1, 0, 0), 'coxa_ds3218': (1, 0, 0), 'coxa_ds3218_right': (-1, 0, 0),
+              'pen_mount': (0, 0, 1), 'pen_carriage': (0, 0, 1),   # (pen parts: flange / ears on the bed)
+              'tibia_shell': 'tibia_shell_print.json',   # (free edges on the bed; the normal depends on the tibia length)
+              'femur_glove': (0, 0, 1), 'femur_glove_right': (0, 0, 1), 'coxa_cap': (0, 0, 1)}   # (gloves: top face on the bed)
+
+def _print_copies(changed):
+    import trimesh
+    d = os.path.join(STL, 'print'); os.makedirs(d, exist_ok=True)
+    for name, n in PRINT_FACE.items():
+        dst = os.path.join(d, f'{file_name(name)}_print.stl')
+        if os.path.exists(dst) and name not in changed: continue
+        if isinstance(n, str): n = json.load(open(os.path.join(BUILD, n), encoding='utf-8'))['normal']   # written by the part's script
+        m = trimesh.load(_part(name))
+        m.apply_transform(trimesh.geometry.align_vectors(n, [0, 0, -1])); m.apply_translation([0, 0, -m.bounds[0][2]])
+        m.export(dst)
+
 def plan(r, last):
     """scripts to run, in order"""
     missing = not os.path.exists(os.path.join(BUILD, 'base_core.stl')) or not os.path.exists(os.path.join(BUILD, 'shell_raw.stl'))
@@ -99,11 +131,16 @@ def plan(r, last):
         while stack:
             s = stack.pop()
             if s not in todo: todo.add(s); stack += DOWN.get(s, [])
+    for s0 in FORCE:                       # scripts edited by hand (--rebuild coxa): same dependents as a setting change
+        stack = [s0]
+        while stack:
+            s = stack.pop()
+            if s not in todo: todo.add(s); stack += DOWN.get(s, [])
     if todo: todo.add('assembly')
     return [s for s in STEPS if s in todo], changed
 
 def _md5(p): return hashlib.md5(open(p, 'rb').read()).hexdigest() if os.path.exists(p) else None
-def _part(name, v): return os.path.join(STL, f'{name}_v{v}.stl')
+def _part(name): return os.path.join(STL, file_name(name) + '.stl')
 
 def generate(r, log=print, lang='en'):
     """r: full settings. Returns a summary (dict)."""
@@ -122,7 +159,7 @@ def generate(r, log=print, lang='en'):
     os.makedirs(os.path.join(BUILD, 'prev'), exist_ok=True)
     before = {}
     for p in parts:
-        f = _part(p, V[p]); before[p] = _md5(f)
+        f = _part(p); before[p] = _md5(f)
         if before[p]: shutil.copy(f, os.path.join(BUILD, 'prev', os.path.basename(f)))
     for s in steps:
         if s == 'assembly': continue
@@ -132,31 +169,26 @@ def generate(r, log=print, lang='en'):
         for line in pr.stdout: log('    ' + line.rstrip())
         if pr.wait(): return dict(ok=False, errors=[msg('fail', lang, s=s)], warnings=warn)
     bumped = {}
-    os.makedirs(OLD, exist_ok=True)
     for p in parts:
-        f = _part(p, V[p])
+        f = _part(p)
         if _md5(f) == before[p]: continue
-        if before[p]:                                             # the old version is archived, the new one takes the next number
-            shutil.move(f, _part(p, V[p] + 1)); shutil.move(os.path.join(BUILD, 'prev', os.path.basename(f)), os.path.join(OLD, os.path.basename(f)))
+        if before[p]:                                             # same file name, next version number (old versions: git)
             bumped[p] = (V[p], V[p] + 1); V[p] += 1
         else: bumped[p] = (None, V[p])
-    if bumped or 'POSE' in changed or not os.path.exists(os.path.join(STL, f"Rocky_assembly_v{V['assembly']}.glb")):
-        if bumped or 'POSE' in changed:
-            for ext in ('3mf', 'glb'):
-                f = os.path.join(STL, f"Rocky_assembly_v{V['assembly']}.{ext}")
-                if os.path.exists(f): shutil.move(f, os.path.join(OLD, os.path.basename(f)))
-            V['assembly'] += 1
+    if bumped or 'POSE' in changed or not os.path.exists(os.path.join(STL, ASSEMBLY + '.glb')):
+        if bumped or 'POSE' in changed: V['assembly'] += 1
         json.dump(V, open(VERSIONS, 'w', encoding='utf-8', newline='\n'), indent=1)
         log('--- assembly.py')
         pr = subprocess.run([sys.executable, 'assembly.py'], cwd=HERE, capture_output=True, text=True, encoding='utf-8', errors='replace', env=ENV)
         log('    ' + pr.stdout.strip().replace('\n', '\n    '))
         if pr.returncode: return dict(ok=False, errors=[msg('fail', lang, s='assembly'), pr.stderr[-800:]], warnings=warn)
     json.dump(V, open(VERSIONS, 'w', encoding='utf-8', newline='\n'), indent=1)
+    _print_copies(bumped)
     json.dump(r, open(LAST, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     rel = release(V, diff, bumped, lang)
     log(f'Release: {os.path.basename(rel)}')
     return dict(ok=True, steps=steps, bumped=bumped, warnings=warn, release=rel,
-                glb=os.path.join(STL, f"Rocky_assembly_v{V['assembly']}.glb"))
+                glb=os.path.join(STL, ASSEMBLY + '.glb'))
 
 def _latest_release():
     if not os.path.isdir(RELEASES): return None
@@ -166,24 +198,25 @@ def _latest_release():
 def release(V, diff, bumped, lang='en'):
     os.makedirs(RELEASES, exist_ok=True)
     n = V['assembly']; zp = os.path.join(RELEASES, f'Rocky_release_v{n}.zip'); N = PART_NAMES[lang]; fr = lang == 'fr'
-    one = ['base', 'shell', 'clip', 'coxa', 'femur', 'tibia', 'cap_tpu']; split = ['base_a', 'base_b', 'base_c', 'splice']
+    one = ['base', 'shell', 'clip', 'coxa', 'femur', 'tibia', 'coxa_right', 'femur_right', 'tibia_right', 'cap_tpu', 'screen_plug', 'shell_bezel', 'coxa_ds3218', 'coxa_ds3218_right']; split = ['base_a', 'base_b', 'base_c', 'splice']
     lines = [f'Rocky - release {n} ({datetime.date.today():%Y-%m-%d})', '', f"{'Pièce' if fr else 'Part':<32}{'Fichier' if fr else 'File':<26}", '']
-    for p in one + split: lines.append(f'{N[p]:<32}' + (f'base_3_parts/' if p in split else '') + f'{p}_v{V[p]}.stl')
-    lines += ['', (f"Assemblage complet : Rocky_assembly_v{n}.3mf (contrôle uniquement)" if fr else f"Full assembly: Rocky_assembly_v{n}.3mf (for checking only)"), '']
+    for p in one + split: lines.append(f'{N[p]:<32}' + (f'base_3_parts/' if p in split else '') + f'{file_name(p)}.stl  (v{V[p]})')
+    lines += ['', (f"Assemblage complet : {ASSEMBLY}.3mf (contrôle uniquement)" if fr else f"Full assembly: {ASSEMBLY}.3mf (for checking only)"), '']
     lines += ['Pièces modifiées depuis la release précédente :' if fr else 'Parts changed since the previous release:']
     lines += [f'  - {N[p]} : v{a} -> v{b}' if a else f'  - {N[p]} : v{b}' for p, (a, b) in bumped.items()] or ['  (aucune)' if fr else '  (none)']
     lines += ['', 'Réglages différents des valeurs par défaut (voir settings.json) :' if fr else 'Settings that differ from the defaults (see settings.json):']
     lines += [f'  - {k} = {v}' for k, v in diff.items()] or ['  (aucun : réglages par défaut)' if fr else '  (none: default settings)']
     with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED) as z:
-        for p in one: z.write(_part(p, V[p]), f'{p}_v{V[p]}.stl')
-        for p in split: z.write(_part(p, V[p]), f'base_3_parts/{p}_v{V[p]}.stl')
-        z.write(os.path.join(STL, f'Rocky_assembly_v{n}.3mf'), f'Rocky_assembly_v{n}.3mf')
+        for p in one: z.write(_part(p), f'{file_name(p)}.stl')
+        for p in split: z.write(_part(p), f'base_3_parts/{file_name(p)}.stl')
+        z.write(os.path.join(STL, f'{ASSEMBLY}.3mf'), f'{ASSEMBLY}.3mf')
         z.writestr('CONTENTS.txt', '\n'.join(lines) + '\n')
         z.writestr('settings.json', json.dumps(diff, indent=1, ensure_ascii=False))
     return zp
 
 if __name__ == '__main__':          # command line build with the current settings (settings.json if any)
     full = '--all' in sys.argv
+    if '--rebuild' in sys.argv: FORCE.extend(sys.argv[sys.argv.index('--rebuild') + 1].split(','))   # e.g. --rebuild coxa,femur
     if full and os.path.exists(LAST): os.remove(LAST)
     res = generate(current())
     print(json.dumps({k: v for k, v in res.items() if k != 'glb'}, indent=1, ensure_ascii=False, default=str))

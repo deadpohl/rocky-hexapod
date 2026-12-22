@@ -65,7 +65,13 @@ GROUPS = [
  ('Servos (avancé : format standard 40 × 20)', 'Servos (advanced: standard 40 × 20 size)', [
   ('DS3218', 'bottom_to_tab', 'Servo hanche / cheville : fond → dessous des pattes (mm)', 'Hip / ankle servo: bottom → underside of tabs (mm)', 20, 35, 0.1, 'DS3218 : 27,5 mesuré', 'DS3218: 27.5 measured'),
   ('DS3218', 'bottom_to_horn_top', 'Servo hanche / cheville : fond → dessus du palonnier (mm)', 'Hip / ankle servo: bottom → top of horn (mm)', 40, 55, 0.1, 'DS3218 : 47,5', 'DS3218: 47.5'),
-  ('SER0066', 'bottom_to_tab', 'Servo genou : fond → dessous des pattes (mm)', 'Knee servo: bottom → underside of tabs (mm)', 25, 38, 0.1, 'SER0066 : 32', 'SER0066: 32')]),
+  ('SER0066', 'bottom_to_tab', 'Servo genou : fond → dessous des pattes (mm)', 'Knee servo: bottom → underside of tabs (mm)', 25, 38, 0.1, 'SER0066 : 32 (pièces coxa simples)', 'SER0066: 32 (plain coxa parts)')]),
+ ('Porte-stylo (option traceur)', 'Pen holder (plotter option)', [
+  ('PEN', 'd_max', 'Ø maximal du stylo (mm)', 'Largest pen Ø (mm)', 6, 16, 0.5, 'tout stylo plus fin tient dans le V', 'any thinner pen sits in the V'),
+  ('PEN', 'y', "Stylo : décalage depuis l'axe (mm, - = à droite)", 'Pen: offset from the axis (mm, - = right)', -34, 34, 0.5, 'hors du champ de la caméra', 'out of the camera view'),
+  ('PEN', 'travel', 'Course de pression (mm)', 'Pressure travel (mm)', 3, 10, 0.5, '', ''),
+  ('PEN', 'guide', 'Hauteur du guide (mm)', 'Guide height (mm)', 22, 40, 1, 'plus haut = moins de jeu, corps plus haut', 'taller = less wobble, body higher'),
+  ('PEN', 'clr', 'Jeu par côté chariot / guide (mm)', 'Clearance per side, carriage / guide (mm)', 0.05, 0.5, 0.05, '', '')]),
  ("Pose de l'assemblage", 'Assembly pose', [
   ('POSE', 'femur', 'Lever du fémur (°)', 'Femur lift (°)', 0, 90, 1, '', ''),
   ('POSE', 'knee', 'Pli du genou (°)', 'Knee bend (°)', 0, 120, 1, '', '')]),
@@ -76,12 +82,14 @@ T = {  # interface texts
  'fr': dict(title='# Rocky : générateur de pièces', intro='Règle les paramètres, clique **Générer** : seules les pièces concernées sont recalculées, '
             'leur numéro de version augmente automatiquement, et un zip de release est prêt à télécharger.',
             go='Générer', reset='Valeurs par défaut', view='Assemblage', dl='Release (zip : pièces + assemblage + CONTENTS.txt + settings.json)',
+            test='Pièces de test', test_dl='Pièces de test (zip : à imprimer pour vérifier les jeux)',
             log='Journal (sorties des scripts, en anglais)', default='défaut', cannot='### ❌ Impossible de générer', running='### ⏳ Génération en cours…',
             failed='### ❌ Échec', done='### ✅ Terminé', rerun='Scripts relancés : ', changed='**Pièces modifiées :**',
             unchanged="Aucune pièce n'a changé de géométrie (seul l'assemblage a pu changer)."),
  'en': dict(title='# Rocky: part generator', intro='Adjust the settings and click **Generate**: only the affected parts are rebuilt, '
             'their version number goes up automatically, and a release zip is ready to download.',
             go='Generate', reset='Default values', view='Assembly', dl='Release (zip: parts + assembly + CONTENTS.txt + settings.json)',
+            test='Test pieces', test_dl='Test pieces (zip: print them to check the fits)',
             log='Log (script output)', default='default', cannot='### ❌ Cannot generate', running='### ⏳ Generating…',
             failed='### ❌ Failed', done='### ✅ Done', rerun='Scripts rerun: ', changed='**Changed parts:**',
             unchanged='No part geometry changed (only the assembly may have).'),
@@ -141,10 +149,11 @@ with gr.Blocks(title='Rocky') as app:
                 go = gr.Button(T[L0]['go'], variant='primary'); reset = gr.Button(T[L0]['reset'])
         with gr.Column(scale=2):
             status = gr.Markdown('')
-            v = json.load(open(G.VERSIONS, encoding='utf-8'))['assembly']
             view = gr.Model3D(label=T[L0]['view'], height=520, camera_position=(90, 70, None), clear_color=(0.12, 0.12, 0.14, 1.0),
-                              value=os.path.join(G.STL, f'Rocky_assembly_v{v}.glb'))
+                              value=os.path.join(G.STL, G.ASSEMBLY + '.glb'))
             dl = gr.File(label=T[L0]['dl'], value=G._latest_release())
+            tests = gr.Button(T[L0]['test'])
+            tdl = gr.File(label=T[L0]['test_dl'])
             log = gr.Textbox(label=T[L0]['log'], lines=12, max_lines=12, autoscroll=True)
 
     def switch(l):
@@ -156,10 +165,21 @@ with gr.Blocks(title='Rocky') as app:
         out += [gr.update(label=g[0] if l == 'fr' else g[1]) for g in GROUPS]
         for f in FLAT:
             label, info = slider_text(f, l); out.append(gr.update(label=label, info=info))
-        out += [gr.update(value=t['go']), gr.update(value=t['reset']), gr.update(label=t['view']), gr.update(label=t['dl']), gr.update(label=t['log'])]
+        out += [gr.update(value=t['go']), gr.update(value=t['reset']), gr.update(label=t['view']), gr.update(label=t['dl']), gr.update(label=t['log']),
+                gr.update(value=t['test']), gr.update(label=t['test_dl'])]
         return out
-    lang.change(switch, lang, [head, cred] + accs + inputs + [go, reset, view, dl, log])
+    def make_tests():
+        import zipfile, test_pieces as TP
+        lines = []
+        try: files = TP.build(log=lines.append)
+        except SystemExit as e: return str(e), gr.update()
+        zp = os.path.join(TP.OUT_DIR, 'Rocky_test_pieces.zip')
+        with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED) as z:
+            for f in files + [os.path.join(TP.OUT_DIR, 'CONTENTS.md')]: z.write(f, os.path.basename(f))
+        return '\n'.join(lines), zp
+    lang.change(switch, lang, [head, cred] + accs + inputs + [go, reset, view, dl, log, tests, tdl])
     go.click(run, [lang] + inputs, [status, log, view, dl])
+    tests.click(make_tests, None, [log, tdl])
     reset.click(lambda: [get(D, k, s) for k, s, *_ in FLAT], None, inputs)
 
 if __name__ == '__main__':

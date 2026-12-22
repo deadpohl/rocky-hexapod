@@ -42,7 +42,7 @@ serial port).
 
 ## Physics simulation (PyBullet)
 
-Gravity, contacts and servo torque (the servos saturate at about 1.1 N.m in
+Gravity, contacts and servo torque (the servos saturate at about 1.75 N.m in
 the model). Useful to see whether a pose or a gait is stable.
 
 1. Install [PyBullet](https://pybullet.org/) (and numpy):
@@ -69,9 +69,14 @@ the model). Useful to see whether a pose or a gait is stable.
    The web simulator can also open the PyBullet window on the current pose
    or emote.
 
-Masses in `urdf_gen.py` are estimates; weigh your robot and update them for
-better results. `sim/physics/model_package/` holds a standalone model for
-[MuJoCo](https://mujoco.readthedocs.io/) (see its README).
+The model uses the real parts of the body (`sim/physics/meshes/`). If you
+change the body, run `sim/physics/import_cad.py` after a full build of the
+generator, then `urdf_gen.py`. Its masses are estimates; weigh your robot and
+update them in `import_cad.py` for better results.
+
+`sim/physics/walk_audit.py` needs no physics engine: it plays gamepad
+scenarios on the real walking code and reports any foot that slides. `sim/physics/model_package/` holds a standalone model of the **previous
+body** for [MuJoCo](https://mujoco.readthedocs.io/) (see its README).
 
 ## Check it works
 

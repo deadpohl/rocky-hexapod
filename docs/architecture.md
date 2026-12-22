@@ -97,7 +97,8 @@ Each control tick:
    tetrapod, metachronal), cadence and step length.
 3. `ik.py` solves each leg, adds the rest offsets and per-servo trims, and
    clamps every joint to its measured limits (`SERVO_LIMITS_DEG`).
-4. `serial_driver.py` sends one frame of 18 angles to the ESP32.
+4. `serial_driver.py` applies the direction of each servo (`SERVO_DIR`) and
+   sends one frame of 18 angles to the ESP32.
 
 Other services on the Pi run separately: `display/display_main.py` (eye
 screen, system Python), `camera_stream.py` (system Python, picamera2),

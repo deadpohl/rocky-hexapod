@@ -51,9 +51,10 @@ shows up afterwards.
 import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import re
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from serial_driver import SerialServoDriver
+from config_edit import set_entry, NUMBER
 from ik import solve_leg, get_rest_foot_position
 from config import LEG_MOUNTS, SERVO_TRIM_DEG, BODY_HEIGHT_DEFAULT
 
@@ -68,16 +69,7 @@ BH = BODY_HEIGHT_DEFAULT
 def save_trim(name, value):
     """Same mechanism as trim_servo.py::save_trim: updates ONE entry of
     SERVO_TRIM_DEG in config.py."""
-    with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
-        content = f.read()
-    pattern = re.compile(rf'"{re.escape(name)}":\s*[-+]?\d+\.?\d*')
-    new_content, n = pattern.subn(f'"{name}": {value:.2f}', content, count=1)
-    if n == 0:
-        print(f"Warning: entry not found in config.py for {name} (nothing written).")
-        return
-    with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
-        f.write(new_content)
-    print(f"config.py updated: SERVO_TRIM_DEG[\"{name}\"] = {value:.2f}")
+    set_entry("SERVO_TRIM_DEG", name, NUMBER, f"{value:.2f}")
 
 
 def calibrate_leg(drv, leg):

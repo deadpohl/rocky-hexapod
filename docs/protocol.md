@@ -24,7 +24,8 @@ is the reference: `firmware/esp32_hexapod/esp32_hexapod.ino`,
 ### Angle order
 
 18 angles, in degrees, relative to the servo's electrical center ("wire
-degrees", after rest offsets and trims computed on the Pi):
+degrees", after the rest pose, trims and servo directions (`SERVO_DIR`)
+computed on the Pi):
 
 | Index | 0-2 | 3-5 | 6-8 | 9-11 | 12-14 | 15-17 |
 |---|---|---|---|---|---|---|
@@ -78,7 +79,7 @@ The Flask server listens on port **8000** (`WEBSOCKET_PORT` in
 |---|---|
 | `/` | Driving page (two virtual joysticks, modes, camera, shutdown) |
 | `/classic` | Older tabbed UI (sliders, telemetry) |
-| `/mapping` | Gamepad mapping cheat sheet (may lag behind `gamepad_bridge.py`) |
+| `/mapping` | Gamepad mapping, generated from `robot/pad_mapping.py` |
 | `/climb` | Pose builder |
 | `/skin` | Custom eye skin (color or image) |
 | `/status` | Robot state as JSON (`standing`, `armed`, `mode`, `sticks`, ...) |
@@ -107,6 +108,7 @@ walking, gait, angles, feet, standing, mode, armed, pose...).
 | `emergency_stop` | | Disarm and relax every servo |
 | `arm` | | Re-arm after an emergency stop |
 | `toggle_idle_anim` | | Idle animation on or off |
+| `next_skin` | | Next eye skin |
 | `shutdown_pi` | | `sudo /sbin/shutdown -h now` |
 
 **Older UI and diagnostics:** `start`, `stop`, `move` (`x`, `z`,

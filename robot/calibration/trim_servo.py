@@ -22,21 +22,17 @@ Usage:
 
 import os
 import sys
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import os
-import re
-import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 from serial_driver import SerialServoDriver, SENTINEL_DEG
+from config_edit import set_entry, NUMBER
 from config import (
     SERVO_MAP, SERVO_TRIM_DEG,
     REST_COXA_DEG, REST_FEMUR_DEG, REST_TIBIA_DEG,
 )
-
-SCRIPT_DIR  = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT   = os.path.dirname(SCRIPT_DIR)
-CONFIG_PATH = os.path.join(REPO_ROOT, 'config.py')
 
 REST_BY_JOINT = {"coxa": REST_COXA_DEG, "femur": REST_FEMUR_DEG, "tibia": REST_TIBIA_DEG}
 LEGS = ["L1", "L2", "L3", "R1", "R2", "R3"]
@@ -72,49 +68,44 @@ def leg_targets(leg, trims, isolate=None):
     return tuple(out)
 
 
-def send_all(drv, trims, isolate=None, relax=None):
-    """relax: full name ("L1_tibia") of a channel to send as SENTINEL_DEG
+def send_all(drv, trims, isolate=None, relax=None, reference=False):
+    """reference: the 18 servos at their trim ALONE (reference pose: femurs
+    horizontal, tibias square) instead of REST+trim. Used by this script: the
+    femur just trimmed stays horizontal while you adjust the tibia.
+    relax: full name ("L1_tibia") of a channel to send as SENTINEL_DEG
     (no torque) instead of its REST+trim value: used to move a neighboring
     joint out of the way BY HAND while another is being measured (see
     measure_joint_limits.py::relax_neighbor_for_sweep), without having to
     drive it electrically to clear the path."""
     for leg in LEGS:
-        drv.set_leg_angles(leg, *leg_targets(leg, trims, isolate))
+        drv.set_leg_angles(leg, *([trims[f"{leg}_{j}"] for j in ("coxa", "femur", "tibia")]
+                                  if reference else leg_targets(leg, trims, isolate)))
     if relax:
         drv.angles[drv.idx[relax]] = SENTINEL_DEG
     drv.commit()
 
 
 def save_trim(name, value):
-    """Updates the value of `name` in the SERVO_TRIM_DEG dict in config.py."""
-    with open(CONFIG_PATH, 'r', encoding='utf-8') as f:
-        content = f.read()
-
-    pattern = re.compile(rf'"{re.escape(name)}":\s*[-+]?\d+\.?\d*')
-    new_content, n = pattern.subn(f'"{name}": {value:.2f}', content, count=1)
-
-    if n == 0:
-        print(f"Warning: entry not found in config.py for {name} (nothing written).")
-        return
-
-    with open(CONFIG_PATH, 'w', encoding='utf-8') as f:
-        f.write(new_content)
-    print(f"config.py updated: SERVO_TRIM_DEG[\"{name}\"] = {value:.2f}")
+    """Updates the value of `name` in the SERVO_TRIM_DEG dict of config.py."""
+    set_entry("SERVO_TRIM_DEG", name, NUMBER, f"{value:.2f}")
 
 
 def trim_one(drv, trims, name):
     current = trims[name]
 
     print(f"\n--- Trim {name} ---")
-    print("  Goal: adjust until the horn is visually CENTERED (neutral position).")
-    print("  This servo is isolated from REST_*_DEG during the adjustment: trim=0 = real electrical center.")
+    print("  Goal: adjust until "
+          + {"coxa": "the coxa is in line with its hip.",
+             "femur": "the femur is HORIZONTAL.",
+             "tibia": "the blade of the tibia is SQUARE (90 deg) to the femur."}[name.split("_")[1]])
+    print("  The 18 servos stay at their center + trim: trim=0 = real electrical center.")
     print("  '+'/'++' (+1°/+5°)  '-'/'--' (-1°/-5°): watch the real movement, use whichever works.")
     print("  '<number>' (absolute trim in degrees)  'ok' (confirm)  'q' (cancel)")
     print("  No software ceiling: stop yourself at the first sign of forcing/grinding.")
 
     def push(t):
         trims[name] = t
-        send_all(drv, trims, isolate=name)
+        send_all(drv, trims, reference=True)
 
     push(current)
     while True:
@@ -122,13 +113,12 @@ def trim_one(drv, trims, name):
         if cmd in ('ok', 'o', ''):
             save_trim(name, trims[name])
             if abs(trims[name] - current) > 0.01:
-                print(f"Warning: trim changed for {name}, rerun measure_joint_limits.py for this "
-                      "servo (and femur/tibia if the coxa trim is not involved), otherwise the "
-                      "saved SERVO_LIMITS_DEG bounds no longer match this new trim.")
+                print(f"Warning: trim changed for {name}: run 'bringup.py limits' again, SERVO_LIMITS_DEG "
+                      "includes the trim.")
             return
         if cmd in ('q', 'n'):
             trims[name] = current
-            send_all(drv, trims)
+            send_all(drv, trims, reference=True)
             print("  Cancelled, trim unchanged.")
             return
         if cmd == '+':   push(trims[name] + 1); continue
@@ -147,14 +137,14 @@ def main():
     print("=" * 55)
     print("  HEXAPOD -- MECHANICAL TRIM PER SERVO (degrees)")
     print("=" * 55)
-    print("\nWarning: at startup, all 18 servos will move to their position")
-    print("   REST + trim CURRENTLY saved in config.py.")
+    print("\nWarning: at startup, the 18 servos go to the reference pose (center + saved trim):")
+    print("   femurs horizontal, tibias square.")
     print("   Check that every mounted leg can move without hitting anything.")
     input("\nPress Enter to continue...")
 
     trims = dict(SERVO_TRIM_DEG)
     drv = SerialServoDriver()
-    send_all(drv, trims)
+    send_all(drv, trims, reference=True)
     time.sleep(0.3)
 
     names = sorted(SERVO_MAP.keys())

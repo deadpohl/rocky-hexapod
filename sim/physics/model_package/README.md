@@ -2,6 +2,9 @@
 <!-- SPDX-License-Identifier: CC-BY-NC-4.0 -->
 # Hexapod model (MuJoCo)
 
+> **This is the previous body of the robot** (shorter, straight legs). It was not
+> regenerated for the current one: use `sim/physics/hexapod.urdf` for that.
+
 Full geometric/physical model of the robot, self-contained (no external
 dependency besides the 2 `.obj` files in this folder). Generated from the
 real robot's actual measurements/limits (`config.py`/`urdf_gen.py` in the
@@ -43,7 +46,7 @@ python -m mujoco.viewer --mjcf=hexapod_mjx.urdf
   learning to "skate" without ever lifting its feet: not a universal
   choice, adapt it to your use case.
 - **Joint limits** (`<limit lower=".." upper=".." effort=".."
-  velocity="..">`): measured on the real robot (DS3218MG/SER0066 servos),
+  velocity="..">`): measured on the real robot,
   not generic catalog values. `effort` (1.1 N·m) and `velocity` (7.5 rad/s)
   are rough approximations of the servos, not exact specs.
 - **Masses/inertias**: measured/estimated per part on the real robot

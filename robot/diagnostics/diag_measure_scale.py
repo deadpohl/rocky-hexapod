@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """
 diag_measure_scale.py -- Measures the REAL degree->signal scale of ANY
-joint (coxa, femur or tibia) of ONE leg. This is how the factor of 2 of the
-SER0066 femurs was found.
+joint (coxa, femur or tibia) of ONE leg. Only useful with a servo model other
+than the DS3218MG (already measured: 196 counts per 90 deg).
 
 Why: the firmware converts an angle into a signal with
     pulse = CMID + (angle/90) * (CMAX - CMID)
@@ -58,9 +58,9 @@ JOINTS = ["coxa", "femur", "tibia"]
 # L1,L2,L3,R1,R2,R3 x coxa,femur,tibia). Copied here FOR THE CALCULATION ONLY:
 # this script never changes the firmware. They MUST match the flashed
 # firmware, otherwise "counts_sent" and the corrected CMAX/CMIN are wrong.
-CMIN = [146, 268, 146,  146, 268, 146,  146, 268, 146,  146, 268, 146,  146, 268, 146,  146, 268, 146]
+CMIN = [179] * 18
 CMID = [375] * 18
-CMAX = [604, 482, 604,  604, 482, 604,  604, 482, 604,  604, 482, 604,  604, 482, 604,  604, 482, 604]
+CMAX = [571] * 18
 
 US_PER_COUNT = 20000.0 / 4096.0     # 50 Hz, 4096 steps -> 4.883 us per count
 
@@ -146,9 +146,7 @@ def main():
         print(f"  -> measured scale = {span_new:.0f} counts per 90° "
               f"({span_new / 90.0:.3f} counts/degree)")
         print(f"  -> ratio vs the current scale in this direction = {ratio:.3f}")
-        print(f"\n  TO APPLY TO ALL JOINTS WITH THE SAME SERVO MODEL")
-        print(f"  (coxas AND tibias are DS3218MG -> all 12; the femurs are")
-        print(f"   SER0066/FT6325M, measured separately -> leave them alone):")
+        print("\n  TO APPLY TO ALL JOINTS WITH THE SAME SERVO MODEL:")
         print(f"    CMAX = {cmax_new:.0f}   (instead of {cmax_old} for {name})")
         print(f"    CMIN = {cmin_new:.0f}   (instead of {cmin_old} for {name})")
         print(f"\n  Signal at 90°: {(cmid + span_new) * US_PER_COUNT:.0f}µs "

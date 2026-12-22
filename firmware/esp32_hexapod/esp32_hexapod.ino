@@ -52,9 +52,9 @@ const uint8_t  PCA[18] = {0,0,0, 0,0,0, 0,0,0,  1,1,1, 1,1,1, 1,1,1};
 const uint8_t  CH [18] = {0,1,2, 4,5,6, 8,9,10, 0,1,2, 4,5,6, 8,9,10};
 // CMIN/CMID/CMAX are in RAM so the serial command "K i cmin cmid cmax" can
 // adjust them live (RAM only, reflash needed to keep the values).
-// See the long comment on CMAX below: uniform per servo model
-// (DS3218MG coxa/tibia = 375-196; SER0066 femur = 375-107).
-int16_t  CMIN[18]= {179,268,179,  179,268,179,  179,268,179,  179,268,179,  179,268,179,  179,268,179};
+// See the long comment on CMAX below: uniform per servo model (DS3218MG on
+// the 18 joints = 375 +/- 196).
+int16_t  CMIN[18]= {179,179,179,  179,179,179,  179,179,179,  179,179,179,  179,179,179,  179,179,179};
 int16_t  CMID[18]= {375,375,375, 375,375,375, 375,375,375, 375,375,375, 375,375,375, 375,375,375};
 // CMIN/CMAX are UNIFORM PER SERVO MODEL, not per unit.
 //
@@ -73,11 +73,10 @@ int16_t  CMID[18]= {375,375,375, 375,375,375, 375,375,375, 375,375,375, 375,375,
 // For IDENTICAL servos the scale is a property of the MODEL -> one
 // measurement is enough for all of them; spline mounting differences are
 // absorbed by SERVO_TRIM_DEG (config.py), that is its job.
-//   DS3218MG (12 coxas+tibias): 195.9 counts/90 deg, measured on L1_tibia.
-//                               Changing the servo model without re-measuring
-//                               the scale made all 6 legs slip the same way
-//                               when the body height changed.
-//   SER0066  (6 femurs)       : 107 counts/90 deg, measured on L1_femur.
+//   DS3218MG: 195.9 counts/90 deg, measured on L1_tibia.
+// Another servo model on a joint = another scale: measure it, then change CMIN
+// and CMAX here AND _FW_SCALE_PER_90DEG in config.py. (Changing the model
+// without it made all 6 legs slip when the body height changed.)
 // (method: diagnostics/diag_measure_scale.py, commanding small steps from
 //  the center up to a real quarter turn checked by eye.)
 //
@@ -86,14 +85,12 @@ int16_t  CMID[18]= {375,375,375, 375,375,375, 375,375,375, 375,375,375, 375,375,
 // so the physical rest position and the real stops stay the same. The two
 // files must stay consistent: reflashing without converting config.py (or
 // the other way round) would move the whole robot.
-int16_t  CMAX[18]= {571,482,571,  571,482,571,  571,482,571,  571,482,571,  571,482,571,  571,482,571};
+int16_t  CMAX[18]= {571,571,571,  571,571,571,  571,571,571,  571,571,571,  571,571,571,  571,571,571};
 const bool     CINV[18]= {false,false,false, false,false,false, false,false,false,
                           false,false,false, false,false,false, false,false,false};
-// All 18 CINV are false: gait.py already mirrors left/right through base_ang,
-// no firmware inversion is needed anywhere. With an inverted coxa, the legs
-// moved forward during stance instead of backward.
-// WARNING: flipping a CINV moves the real "center" of the servo: retrim and
-// re-measure the limits of the affected legs after such a flash.
+// All false: the direction of each servo is SERVO_DIR in config.py, applied on
+// the Pi (serial_driver.py), and checked with calibration/bringup.py. Flipping
+// an entry here too would cancel it.
 
 const int16_t PWM_ABS_MIN = 100, PWM_ABS_MAX = 650;
 // Electrical bounds of the signal (counts at 50 Hz). A wider window (20/850)
@@ -148,8 +145,8 @@ uint32_t interpStartUs   = 0;    // time the last "D" command was received
 uint32_t interpDurationUs = 20000; // duration of the current window (us)
 
 int angleToCount(int i, float a) {
-  // No +/-90 deg clamp here: the SER0066 femurs (360 deg servos) legitimately
-  // go beyond 90 deg (SERVO_LIMITS_DEG in config.py allows up to 111.8 deg),
+  // No +/-90 deg clamp here: some joints legitimately go beyond 90 deg
+  // (SERVO_LIMITS_DEG in config.py: femur up to 100, tibia down to -116),
   // and a clamp here would cut them silently while the Python side believes
   // the command is not saturated. The REAL hardware guard is PWM_ABS_MIN/MAX
   // below (the real electrical bounds of the signal).
@@ -168,8 +165,8 @@ inline void writeServo(int i, int count) {
   Adafruit_PWMServoDriver &pca = (PCA[i] == 0) ? pca0 : pca1;
   if (s == 0) {
     // setPWM(ch, 0, 0) does NOT always really cut the signal: ON=OFF=0
-    // still sends a duty cycle (0%) that some servos (seen on the DS3218MG
-    // coxas/tibias, not the SER0066 femurs) take as "still connected, hold
+    // still sends a duty cycle (0%) that some servos (seen on the DS3218MG)
+    // take as "still connected, hold
     // the position" instead of "signal lost, relax" (behavior also reported
     // for recent TowerPro servos on the Adafruit PCA9685 forum).
     // setPin(num, 0) sets the dedicated "full off" bit of the PCA9685

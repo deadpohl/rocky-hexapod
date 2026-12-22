@@ -3,45 +3,32 @@
 """
 startup.py -- STAND UP sequence (ground -> raised) and the other posture moves.
 
-"Ground" pose: coxa neutral (straight), femur raised TO THE MAX, tibia lowered
-TO THE MAX (the upper SERVO_LIMITS_DEG bounds in config.py for femur/tibia).
-Body close to the ground.
-
-⚠️ Do NOT compute this pose with ik.solve_leg(get_rest_foot_position(...), bh)
-while varying bh: the two functions cancel out mathematically whatever the
-height (the relative angle is always 0 by construction of the neutral offset
-system in ik.py), so it would ALWAYS return the same wire degrees as the
-normal rest pose (checked: bh=0 and bh=80 give identical wire angles). The
-"close to the ground" folding seen in the PyBullet simulator comes from a 3D
-display reinterpretation (wire_to_joints), not from a real wire angle
-difference. Hence SERVO_LIMITS_DEG is used directly here.
+Every pose comes from the IK (ik_pose): a body height and a distance from the
+hip to the foot. Ground pose: the body lies on the floor, the feet as close as
+the legs allow (GROUND_REACH_MM).
 
 The firmware (esp32_hexapod.ino) has NO sequencing logic: it just executes
 what it receives (uniform smoothing at 200Hz). Leg-by-leg staging, timing and
 pauses all live here, on the Pi.
 
-⚠️ The ground pose at the EXACT upper femur limit (SERVO_LIMITS_DEG, no
-margin) makes the L2/L3 servos strain and whine: limits projected from L1's
-measurement alone (see calibration/measure_joint_limits.py) do not hold
-mechanically for those legs. Hence the GROUND_MARGIN_DEG safety margin (back
-off from the measured limit).
-
 Sequence:
-  1) each leg reaches the ground pose, one after the other;
-  2) once all 6 legs are in place, the body rises SIMULTANEOUSLY to the rest
-     pose (REST_COXA/FEMUR/TIBIA_DEG).
+  1) the legs reach the ground pose, the body still lying on the floor;
+  2) the body rises, the feet fixed on the ground;
+  3) one small step per tripod brings the feet from GROUND_REACH_MM to
+     REST_REACH, which is out of reach while the body lies on the floor.
 
 Works with SerialServoDriver (ESP32): set_leg_angles(...) + commit().
 """
 import time
+from math import hypot
 
 from config import (
-    LEG_MOUNTS, LEG_INDEX, SERVO_TRIM_DEG, SERVO_LIMITS_DEG,
-    REST_COXA_DEG, REST_FEMUR_DEG, REST_TIBIA_DEG, BODY_HEIGHT_DEFAULT,
+    LEG_MOUNTS, LEG_INDEX, SERVO_TRIM_DEG,
+    REST_COXA_DEG, REST_FEMUR_DEG, REST_TIBIA_DEG, BODY_HEIGHT_DEFAULT, REST_REACH,
 )
 from robot_state import write_state
 from fk import fk_leg
-from ik import solve_leg
+from ik import solve_leg, get_rest_foot_position
 
 LEGS = [m[4] for m in LEG_MOUNTS]
 # Tripod grouping (the A/B "group" field of LEG_MOUNTS, used by the whole
@@ -51,30 +38,13 @@ TRIPOD_A = [m[4] for m in LEG_MOUNTS if m[3] == "A"]
 TRIPOD_B = [m[4] for m in LEG_MOUNTS if m[3] == "B"]
 
 BOOT_HZ = 50
-# Stand-up phase 1 gave a hard jolt on the real robot. Several fixes (ramp from
-# raw 0°, wider femur+tibia margin, slower ALPHA, tibia-only margin) did not
-# help, some made it worse. Root cause: the "upper SERVO_LIMITS_DEG bound -
-# margin" formula stopped making sense after the SER0066 recalibration (upper
-# femur limits up by ~30-45°): IT GAVE A FAR TOO EXTREME TARGET.
-# Replaced by GROUND_FEMUR_OFFSET_DEG/GROUND_TIBIA_OFFSET_DEG below: the real
-# ground pose measured BY EYE on L1 (robot in the air, femur then tibia) was
-# femur=+79°, tibia=+12° (no trim) vs REST_FEMUR_DEG=48°/REST_TIBIA_DEG=20°,
-# hence the offsets below, applied to all 6 legs (same extrapolation as
-# measure_joint_limits.py for femur/tibia). Used by stand_up() ONLY:
-# stand_up_theatrical()/sit_down()/sit_down_theatrical() keep the old formula
-# (GROUND_MARGIN_DEG), not affected by this bug.
-GROUND_FEMUR_OFFSET_DEG = 31.0   # REST_FEMUR_DEG + this = ground pose femur (stand_up() only)
-GROUND_TIBIA_OFFSET_DEG = -8.0   # REST_TIBIA_DEG + this = ground pose tibia (stand_up() only)
-GROUND_MARGIN_DEG = 8.0  # back-off from the measured upper limit (femur/tibia)
-# for the ground pose: the L2/L3 servos strained/whined at the exact limit.
-# Still used by stand_up_theatrical() (see note above).
-TALL_MARGIN_DEG = 8.0  # same margin as GROUND_MARGIN_DEG, but toward the lower limit
-# REDUCED margin, ONLY for the final pose of sit_down()/sit_down_theatrical()
-# (stand_up() keeps GROUND_MARGIN_DEG). With 8° the chassis was still in the
-# air when the legs relaxed at the end of the descent -> it dropped. If the
-# servos strain/whine, raise this value; if the chassis still does not touch
-# the ground, lower it.
-SIT_MARGIN_DEG = 3.0
+GROUND_BODY_HEIGHT_MM = 20.0   # lowest point under the hip axes: the coxa servos, upside down
+GROUND_REACH_MM = max(160.0, float(REST_REACH))   # as close as possible with the body on the
+#                                ground (femur at 95 deg; it touches the coxa at 99)
+SIT_BODY_HEIGHT_MM = 17.0      # 3 mm BELOW the ground pose: the body touches the floor before
+#                                the end of the move, so it does not drop when the servos relax
+REPOSITION_MIN_MM = 1.0        # closer than this, the foot is already in place: do not lift it
+TALL_BODY_HEIGHT_MM = 200.0    # "tall" pose (demo)
 
 
 def rest_pose(legs=None):
@@ -89,55 +59,38 @@ def rest_pose(legs=None):
     }
 
 
+def ik_pose(body_height, reach, legs=None):
+    """Wire degrees of each leg: hip axes at body_height above the ground, foot
+    on the ground in line with the hip, `reach` mm away."""
+    out = {}
+    for label in (legs if legs is not None else LEGS):
+        i = LEG_INDEX[label]
+        r = solve_leg(i, get_rest_foot_position(i, body_height, reach), body_height)
+        out[label] = (r["coxa_deg"], r["femur_deg"], r["tibia_deg"])
+    return out
+
+
 def ground_pose_measured(legs=None):
-    """"Ground" pose for stand_up() ONLY: coxa neutral (like ground_pose()),
-    femur/tibia = REST_FEMUR/TIBIA_DEG + the offset measured by eye on L1
-    (GROUND_FEMUR_OFFSET_DEG/GROUND_TIBIA_OFFSET_DEG, see above), applied
-    identically to all 6 legs (+ their own trim)."""
-    return {
-        label: (
-            REST_COXA_DEG + SERVO_TRIM_DEG[f"{label}_coxa"],
-            REST_FEMUR_DEG + GROUND_FEMUR_OFFSET_DEG + SERVO_TRIM_DEG[f"{label}_femur"],
-            REST_TIBIA_DEG + GROUND_TIBIA_OFFSET_DEG + SERVO_TRIM_DEG[f"{label}_tibia"],
-        )
-        for label in (legs if legs is not None else LEGS)
-    }
+    """"Ground" pose: body on the floor, feet at GROUND_REACH_MM. (The name dates
+    from an older body, where it was measured by eye.)"""
+    return ik_pose(GROUND_BODY_HEIGHT_MM, GROUND_REACH_MM, legs)
 
 
-def ground_pose(margin_deg=GROUND_MARGIN_DEG, legs=None, tibia_extra_deg=0.0):
-    """Wire degrees (coxa, femur, tibia) of the "ground" pose, per leg: coxa
-    neutral, femur/tibia near their upper limit (raised/lowered), backed off
-    by margin_deg from the measured limit so they do not strain (see the
-    module docstring). Used by stand_up_theatrical() and
-    sit_down_theatrical(), NOT by stand_up() or sit_down(), which use
-    ground_pose_measured() (see above).
-
-    tibia_extra_deg: extra back-off on the tibia ONLY, beyond margin_deg
-    (default 0.0 = no change)."""
-    return {
-        label: (
-            REST_COXA_DEG + SERVO_TRIM_DEG[f"{label}_coxa"],
-            SERVO_LIMITS_DEG[f"{label}_femur"][1] - margin_deg,
-            SERVO_LIMITS_DEG[f"{label}_tibia"][1] - margin_deg - tibia_extra_deg,
-        )
-        for label in (legs if legs is not None else LEGS)
-    }
+def ground_pose(margin_deg=None, legs=None, tibia_extra_deg=0.0):
+    """Same as ground_pose_measured(). The margins are ignored, kept for older
+    scripts."""
+    return ground_pose_measured(legs)
 
 
-def tall_pose(margin_deg=TALL_MARGIN_DEG, legs=None):
-    """Wire degrees (coxa, femur, tibia) of the "tall" pose (demo): coxa
-    neutral, femur/tibia near their LOWER limit (femur lowered, tibia raised,
-    leg folded under the body), moved margin_deg away from the measured
-    limit so they do not strain. Mirror of ground_pose() toward the other
-    extreme: body higher than the normal rest pose."""
-    return {
-        label: (
-            REST_COXA_DEG + SERVO_TRIM_DEG[f"{label}_coxa"],
-            SERVO_LIMITS_DEG[f"{label}_femur"][0] + margin_deg,
-            SERVO_LIMITS_DEG[f"{label}_tibia"][0] + margin_deg,
-        )
-        for label in (legs if legs is not None else LEGS)
-    }
+def sit_pose(legs=None):
+    """Last pose of sit_down() and sit_down_theatrical(), see SIT_BODY_HEIGHT_MM."""
+    return ik_pose(SIT_BODY_HEIGHT_MM, GROUND_REACH_MM, legs)
+
+
+def tall_pose(margin_deg=None, legs=None):
+    """"Tall" pose (demo): feet at REST_REACH, body at TALL_BODY_HEIGHT_MM.
+    margin_deg is ignored."""
+    return ik_pose(TALL_BODY_HEIGHT_MM, REST_REACH, legs)
 
 
 def _send(driver, wires):
@@ -223,7 +176,8 @@ def _reposition_reach(driver, active, wires_now, wires_target, hz, seg_s=0.5, li
     foot_to = _foot_positions(wires_target, active)
     current = dict(wires_now)
     for group in (TRIPOD_A, TRIPOD_B):
-        moving = [l for l in active if l in group]
+        moving = [l for l in active if l in group and hypot(foot_to[l][0] - foot_from[l][0],
+                                                            foot_to[l][2] - foot_from[l][2]) > REPOSITION_MIN_MM]
         if not moving:
             continue
         _reposition_tripod(driver, moving, current, foot_from, foot_to, hz, seg_s, lift_mm)
@@ -381,7 +335,7 @@ def sit_down(driver, legs=None, lower_s=1.5, hz=BOOT_HZ, from_wires=None):
     tripod with the foot LIFTED (so no sliding)."""
     active = legs if legs is not None else LEGS
     rest = from_wires if from_wires is not None else rest_pose(legs=active)
-    ground = ground_pose_measured(legs=active)
+    ground = sit_pose(legs=active)
 
     # Phase 0: rest_pose() (135 mm reach) and ground_pose_measured() (~190 mm)
     # do not have the same footprint (as in stand_up(), see there): first
@@ -424,7 +378,7 @@ def sit_down_theatrical(driver, legs=None, fold_pause_s=0.6, lower_s=1.5,
     order = leg_order if leg_order is not None else list(active)
     # from_wires: actual start pose, see sit_down() (same reason).
     rest = from_wires if from_wires is not None else rest_pose(legs=active)
-    ground = ground_pose(margin_deg=SIT_MARGIN_DEG, legs=active)   # see SIT_MARGIN_DEG
+    ground = sit_pose(legs=active)
 
     write_state(False)
 

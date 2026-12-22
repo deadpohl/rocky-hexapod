@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Base (body): plate (z 0..5) + 6 hip pockets. The hip servos (DS3218) are flipped: they go in from
 below, tabs screwed under the plate, output shaft pointing down; the top of the pocket is closed and holds the 695 bearing.
-Closed ring of walls (z 5..33), 20 mm switch bulge on the left, vent slots, cable passages.
+Closed ring of walls (z 5..33), 20 mm switch bulge in the rear wall, vent slots, cable passages.
 The shell sits on the plate (z=5). Output: build/base_core.stl (base.py adds the screen support)."""
 from build123d import *
 import numpy as np, trimesh
@@ -75,9 +75,9 @@ for f in FR:
     body -= loc_box(f,-30.55,10.45,-10.2,10.2,-1,Z_CAP0)           # servo case seat (goes through the plate)
     body -= cylz(bx,by,PRM.BEARING_SEAT_R,Z_TOP-PRM.BEARING['w'],Z_TOP+1)                     # 5x13x4 bearing from the top
     body -= cylz(bx,by,3.4,Z_CAP0-1,Z_TOP+1)                       # 6.8 mm passage
-    body -= loc_box(f,9.5,24.0,-3.0,3.0,-1,Z_CAP0)                 # full-height cable slot (horn side) to slide the cable in
-    body -= loc_box(f,9.5,24.0,-4.0,4.0,15.0,Z_CAP0)               # wider at the top for the DS3218 grommet (7 mm)
-    for (u,v) in ((-34.45,5),(-34.45,-5),(14.5,5),(14.5,-5)):      # tab screws: 2.5 mm, 10 deep, upward
+    body -= loc_box(f,9.5,24.0,-4.0,4.0,-1,Z_CAP0)                 # full-height cable slot (horn side) to slide the cable in, 8 mm all along
+                                                                   # (DS3218 grommet: 7 mm; a narrower bottom part caught the cable)
+    for (u,v) in ((-34.0,5),(-34.0,-5),(14.0,5),(14.0,-5)):        # tab screws: 2.5 mm, 10 deep, upward (DS3218 STEP: 14.0 / 34.0 from the axis, 48 apart)
         x,y = L2W(f,u,v); body -= cylz(x,y,PRM.SERVO_PILOT_D/2,Z_TAB-0.1,Z_TAB+10)
 # ---------- cable passage: the cable leaves the bottom of the servo (horn side), under the plate;
 #            an oblong hole in the plate, at the foot of each pocket on the inner side, brings it into the body ----------

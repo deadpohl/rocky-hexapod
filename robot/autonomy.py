@@ -54,7 +54,7 @@ ROCKY_EMOTES = ("wave", "foot_stomp", "defensive_aggressive", "aggressive_stance
 _TRANSLATE_EPS = 0.05
 
 TAP_LEG = "R1"
-TAP_FEMUR_DEG = 63.0    # dance tap: femur raised to 63 deg
+TAP_FEMUR_DEG = 44.0    # dance tap: femur raised to 44 deg
 TAP_MIN_MOVE_MS = 150   # measured (foot_stomp): below this the servo cannot keep up
 
 _create_lock = threading.Lock()
@@ -198,6 +198,7 @@ class Autonomy:
         print(f"[AUTONOMY] ON{' (fresh: Rocky starts from scratch)' if fresh else ''} -- Rocky drives (sticks = "
               f"move him, A = stop, any other button = take back control).")
         return True
+
 
     def exit(self, reason):
         with self._lock:

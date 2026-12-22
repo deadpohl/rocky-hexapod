@@ -3,8 +3,8 @@
 """
 skin_state.py -- Wanted GC9A01 screen skin, persistent across processes
 (same approach as display_state.py/robot_activity.py: a JSON file, no
-shared memory). Written by the gamepad bridge (MODE, short press, see
-gamepad_bridge.py), read by display/display_main.py on every frame to swap
+shared memory). Written by the web server (NEXT EYE SKIN button of the
+driving page), read by display/display_main.py on every frame to swap
 the active skin LIVE without restarting the display process.
 
 Default (file absent): "eye" (same default as display_main.py::main()).

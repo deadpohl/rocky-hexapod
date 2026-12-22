@@ -16,6 +16,7 @@ handles real time via 2x PCA9685. ASCII protocol at 500000 baud:
 """
 
 import glob
+import math
 import time
 
 try:
@@ -44,6 +45,18 @@ JOINTS = ("coxa", "femur", "tibia")
 
 SENTINEL_DEG = 999.0  # MUST match SENTINEL_DEG in esp32_hexapod.ino
 
+# Direction of each servo (config.SERVO_DIR), applied only here, at the exit.
+try:
+    from config import SERVO_DIR as _SERVO_DIR
+except ImportError:
+    _SERVO_DIR = {}
+DIR = [float(_SERVO_DIR.get(f"{leg}_{j}", 1)) for leg in ORDER for j in JOINTS]
+
+
+def to_servo(angles):
+    """Code convention -> servo: only the sign changes, never the sentinel."""
+    return [a if a == SENTINEL_DEG else a * d for a, d in zip(angles, DIR)]
+
 
 def _auto_port():
     for pat in ("/dev/ttyUSB*", "/dev/ttyACM*"):
@@ -66,6 +79,8 @@ class SerialServoDriver:
         self._port = port
         self._baud = baud
         self._last_reconnect_try = 0.0
+        self.skipped_frames = 0      # frames refused (non-finite angle), see commit()
+        self._last_skip_print = -1e9
         if not self.mock:
             port = port or _auto_port()
             self.ser = serial.Serial(port, baud, timeout=0)
@@ -166,7 +181,16 @@ class SerialServoDriver:
         assumed steady rate."""
         if self.mock:
             return
-        angles_str = " ".join(f"{a:.1f}" for a in self.angles)
+        if (duration_ms is not None and not math.isfinite(duration_ms)) or \
+                not all(math.isfinite(a) for a in self.angles):
+            # never send "nan"/"inf" to the firmware: drop the frame
+            self.skipped_frames += 1
+            now = time.monotonic()
+            if now - self._last_skip_print >= 1.0:
+                self._last_skip_print = now
+                print(f"[SERIAL] Frame skipped: non-finite angle ({self.skipped_frames} in total)")
+            return
+        angles_str = " ".join(f"{a:.1f}" for a in to_servo(self.angles))
         if duration_ms is None:
             line = f"S {angles_str}\n"
         else:
@@ -178,6 +202,7 @@ class SerialServoDriver:
             self._write(b"C\n")
 
     def relax(self):
+        self.angles = [SENTINEL_DEG] * 18   # a later commit() must not wake the servos up
         if not self.mock:
             self._write(b"R\n")
 

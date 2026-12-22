@@ -6,7 +6,7 @@ Joints:
   - plate: dovetails (interlock in the plane, dropped in from above);
   - walls: vertical tongue inside the wall thickness (alignment + gluing surface);
   - splice plates: 3 mm strips glued on the plate, across each cut (bending stiffness).
-Input: stl/base_vNN.stl (one-piece base).  Outputs: stl/base_a/b/c_vNN.stl, stl/splice_vNN.stl (2 parts in the file)."""
+Input: stl/base.stl (one-piece base).  Outputs: stl/base_a/b/c.stl, stl/splice.stl (2 parts in the file)."""
 import numpy as np, trimesh, manifold3d as mf
 from shapely.geometry import Polygon as SP, LineString, box as sbox, MultiPolygon
 from shapely.ops import unary_union

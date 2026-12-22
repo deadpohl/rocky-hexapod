@@ -9,7 +9,7 @@ Available skins: see skins.SKINS (default "eye").
 
 Runs with the SYSTEM python3 (spidev/lgpio/numpy via apt).
 
-Skin can be swapped LIVE (MODE button, short press, see gamepad_bridge.py)
+Skin can be swapped LIVE (NEXT EYE SKIN button of the driving page)
 via skin_state.py (same JSON file approach as display_state.py) -- this
 process (independent from servo control) rereads the wanted state on every
 frame and replaces the skin object without restarting.

@@ -18,22 +18,31 @@ what is tested).
 
 | Part | Qty | Role | Notes |
 |---|---|---|---|
-| Printed body | 1 set | Base (one piece, or 3 parts + 2 splice plates), shell, 2 clips, 6 legs (coxa, femur, tibia) | Rocky's own body, see [body/](../body/README.md) and [robot guide 01](guides/robot/01-print-and-assemble.md). PLA |
+| Printed body | 1 set | Base (one piece, or 3 parts + 2 splice plates), shell, 2 clips, 6 legs (coxa, femur, tibia: 3 left, 3 right mirrored) | Rocky's own body, see [body/](../body/README.md) and [robot guide 01](guides/robot/01-print-and-assemble.md). PLA |
 | TPU foot caps | 6 | Feet | Printed in TPU, from the same `body/stl/` folder |
-| DFRobot SER0066, also sold as FT6325M (same servo, two references) | 6 | Knees (in the coxas, driving the femurs) | Scale measured at 107 counts per 90 deg (`CMAX` in the firmware) |
-| DS3218MG servo | 12 | Hips (6, in the base) and ankles (6, in the femurs) | Scale measured at 195.9 counts per 90 deg |
+| DS3218MG servo | 18 | Hips (6, in the base), knees (6, in the coxas) and ankles (6, in the femurs) | One model everywhere: easy to find, one angle scale (195.9 counts per 90 deg, measured). Take the coxas made for it, see [robot guide 01](guides/robot/01-print-and-assemble.md) |
 | 695ZZ bearing (5 x 13 x 4) | 18 | One per joint, on the side opposite the horn | |
-| M5 x 12 screw + 1 mm washer | 6 | Hip pivots | Tapped into the plastic (4.2 mm pilot hole) |
-| M5 x 12 screw | 6 | Knee pivots | |
-| M5 x 14 screw | 6 | Ankle pivots | |
+| M5 x 12 screw | 18 | Hip, knee and ankle pivots | Tapped into the plastic (4.2 mm pilot hole). No washer: a printed shim on the part bears on the bearing's inner race. Not longer: the servo case is 14.5 mm under the head. Too long? Add washers under the head, or cut them |
 | M3 or self-tapping screws | 4 per servo | Servo tabs | 2.5 mm pilot holes |
 | M3 x 10 screw | 6 | Foot caps (side screw) | |
 | Thick CA glue or epoxy | | 3-part base only | |
 | Servo extension cable, 15 cm | 6 | One per tibia | |
 
+> **About the servos: do not cheap out.** Avoid MG996R servos (and similar
+> budget ones). The author started with them: jitter, poor positioning
+> precision, burnt-out servos, nothing but problems. Trying to save money here
+> means paying twice, so buy the good servos from the start.
+>
+> The author's own robot still has an older model on its knees (DFRobot
+> SER0066, harder to find) with a matching coxa. The DS3218MG is proven on the
+> hips and ankles; on the knees it is the recommended choice, but it has not
+> been tested on the robot yet.
+
 ## Part 2: the electronics and the robot
 
-The printed body and the 18 servos from part 1, plus:
+The printed body and the 18 servos from part 1 (good ones: no MG996R or other
+budget servos, they jitter, lack precision and burn out, see the note above),
+plus:
 
 | Part | Qty | Role | Notes |
 |---|---|---|---|

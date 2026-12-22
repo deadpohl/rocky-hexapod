@@ -12,7 +12,14 @@ the standard version (default settings, one-piece base) is tested. Other
 settings and the 3-part base are not, see the
 [main README](../README.md#work-in-progress-part-1).
 
-- Ready-to-print parts: [`stl/`](stl/) (latest versions only).
+**There are no mounts for the electronics** (Raspberry Pi, ESP32, PCA9685
+boards, battery, buck converter, cables), on purpose: no particular setup is
+imposed. Fit the components you like and print your own ad-hoc mounts. A custom
+PCB is a possible future step.
+
+- Ready-to-print parts: [`stl/`](stl/) (latest versions only). The legs come in a
+  left version (`_left`) and a mirrored right version (`_right`). The coxas
+  also come turned onto their printing face in [`stl/print/`](stl/print/).
 - How to print and assemble them:
   [robot guide 01](../docs/guides/robot/01-print-and-assemble.md).
 - This page: how the generator works, and what you can change.
@@ -36,8 +43,8 @@ tested range. **Generate**:
 
 - rebuilds only the parts a changed setting touches (changing the tibia takes
   a few seconds, the base a few minutes);
-- bumps the version of every part whose geometry changed (old versions go to
-  `stl/archive/`);
+- bumps the version of every part whose geometry changed (in
+  `cad/versions.json`; the file names stay the same);
 - shows the assembly in 3D (drag to turn it) and prepares
   `releases/Rocky_release_vNN.zip`: the parts, the assembly, `CONTENTS.txt`
   (what changed) and `settings.json`.
@@ -56,9 +63,28 @@ build, a value outside the tested range is flagged.
 cd body/cad
 python build_all.py            # every part, the assembly and the release zip (about 2 to 4 minutes)
 python build_all.py --render   # same, plus a PNG preview
+python generate.py --rebuild coxa   # rebuild a part after editing its script (new version number, assembly and release follow)
 python assembly.py 45 55       # assembly in another pose (femur lift, knee bend, in degrees)
 python assembly.py --3parts    # assembly with the 3-part base and its splice plates
 ```
+
+## Test pieces: check the fits in minutes
+
+Before printing the base (the longest print), print small pieces cut from the
+real parts, with the same geometry and your current settings:
+
+- `test_hip_pocket.stl`: one hip pocket (servo seat, tab screws, bearing seat,
+  cable slots), 33 cm3;
+- `test_screen_ring.stl`: the ring that holds the round screen, 4 cm3;
+- `test_clip_seat.stl`, `test_clip_shell_window.stl`, `test_clip.stl`: one
+  shell latch (seat in the base, window in the shell, the clip).
+
+The standard ones are in [`test_pieces/`](test_pieces/), with a
+[CONTENTS.md](test_pieces/CONTENTS.md) saying what to check on each. With other
+settings, click **Test pieces** in the interface, or run
+`python cad/test_pieces.py` (the parts must be built first). A fit too tight or
+too loose? Change its clearance (table below), rebuild, print the test piece
+again.
 
 ## Settings
 
@@ -84,12 +110,30 @@ want in `body/settings.json` and run `python cad/build_all.py`. Versions
 | `Z_CAM` | 26 | height of the camera window center | base, shell |
 | `SWITCH_D` | 20 | diameter of the round switch | base, shell |
 | `CAP` | 0.5 / 2 / 26 / 8 | TPU foot cap: clearance (= sensor thickness), wall, height, screw position | tibia, foot cap |
+| `PEN` | 12 / -31 / 6 / 30 / 0.15 | pen holder: largest pen diameter, pen offset from the body axis (- = right), pressure travel, guide height, sliding clearance | pen mount, pen carriage |
 | `POSE` | 45 / 55 deg | pose of the assembly (femur lift, knee bend) | none |
 
-**Servos:** only standard size servos (40 x 20 mm case, like the DS3218 or
-the MG996R) are supported; you set their measured heights. For another
-servo, adapt the `DS3218` / `SER0066` dictionaries (case bottom to underside
-of the tabs, and so on). The layout of the hips on the body (`_CORNER`,
+**Pen holder (plotter option).** Rocky draws crouched close to the sheet, feet
+on the ground, by moving his body. The pen stands just in front of the front
+face, on his right of the screen, held low: it only sticks out about 3 cm under
+the holder (no lever, no wobble), and its upper part goes up along the face, out
+of the camera's view. `pen_mount` screws under the front of the plate: its lip
+rests against the front edge of the plate, use the flange as the template to
+drill 4 x 3.4 mm holes (M3 screws, nuts inside the body; the spots were chosen
+clear of the cable slot and the walls). `pen_carriage` slides in the guide, in
+front of the plate: put it in from the top, its ear in the front slot, then the
+two M3 screws through the slot (M3 nuts slid in from the side) press the pen into
+a V, any pen up to `PEN.d_max`. A small rubber band from the groove of the ear
+down to the hook under the guide gives the pressure. Both parts print flat face
+down (`stl/print/`), PLA is fine. The pen is lifted by raising the body: no
+servo.
+
+**Servos:** only standard size servos (40 x 20 mm case, like the DS3218) are
+supported; you set their measured heights. The MG996R has the same case, but
+I advise against it: jitter, poor precision and burnt-out servos in my case
+(see [hardware.md](../docs/hardware.md)). For another servo, adapt the `DS3218` dictionary (case bottom to underside
+of the tabs, and so on). Print the `coxa_ds3218` parts: the plain `coxa` ones
+are for another knee servo (`SER0066`), the one of the author's robot. The layout of the hips on the body (`_CORNER`,
 `_END`) changes the whole base and shell: keep that for redesigns.
 
 For an exact DS3218 in the assembly, put its official STEP file in
@@ -98,9 +142,10 @@ simplified model is used.
 
 ## How versions work
 
-- Any part whose STL really changes gets a new number (`tibia_v5` becomes
-  `tibia_v6`); a file is never overwritten under the same name. The
-  generator compares MD5 hashes, and the exports are deterministic.
+- Any part whose STL really changes gets a new number in `cad/versions.json`
+  (the generator compares MD5 hashes). The file names carry no number
+  (`tibia_left.stl` is always the latest one) and the old versions stay in the
+  git history. `CONTENTS.txt` in each release zip lists the version of every part.
 - The assembly has its own number, which is also the release number.
 - The exports are deterministic on one machine, but the same code can give
   slightly different meshes on another OS or library version (same geometry,

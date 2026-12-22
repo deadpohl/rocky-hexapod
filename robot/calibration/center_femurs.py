@@ -4,7 +4,7 @@
 """
 center_femurs.py -- Sends the RAW electrical center (0.0°, no REST_FEMUR_DEG
 or SERVO_TRIM_DEG) to the 6 femurs, to mount the horn/tibia on the new
-SER0066 servos at a known reference. Coxas and tibias of ALL legs stay
+knee servos at a known reference. Coxas and tibias of ALL legs stay
 RELAXED (SENTINEL_DEG, no torque): only the 6 femur channels get an active
 command.
 
@@ -23,7 +23,7 @@ LEGS = ["L1", "L2", "L3", "R1", "R2", "R3"]
 
 def main():
     print("=" * 55)
-    print("  HEXAPOD -- RAW CENTERING OF THE 6 FEMURS (SER0066)")
+    print("  HEXAPOD -- RAW CENTERING OF THE 6 FEMURS")
     print("=" * 55)
     print("\nCoxas and tibias will stay relaxed (no torque).")
     print("Only the 6 femurs will move to their raw electrical center (0.0°,")

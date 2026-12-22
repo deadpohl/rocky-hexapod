@@ -32,7 +32,7 @@ def render(meshes,eye,target,W=700,Hh=600,scale=None,out='r.png'):
     Image.fromarray((img*255).astype(np.uint8)).save(out)
 if __name__=='__main__':
     import params as P
-    sc=trimesh.load(P.o(f"Rocky_assembly_v{P.VERSIONS['assembly']}.glb")); parts=[]
+    sc=trimesh.load(P.o(P.ASSEMBLY+'.glb')); parts=[]
     for n,g in sc.geometry.items():
         c=g.visual.face_colors[0][:3]/255.0
         g=g.copy(); g.apply_transform(trimesh.transformations.rotation_matrix(np.pi/2,[1,0,0]))   # glTF (Y up) -> Z up

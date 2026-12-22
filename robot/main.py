@@ -16,23 +16,23 @@ from math import exp, hypot, cos, sin, radians
 
 from config import (
     BODY_HEIGHT_DEFAULT, STEP_LENGTH_DEFAULT, STEP_HEIGHT_DEFAULT, SPEED_DEFAULT,
-    DEFAULT_GAIT, GAIT_FREQUENCIES, CONTROL_LOOP_HZ,
+    DEFAULT_GAIT, GAIT_FREQUENCIES, GAIT_SWING_RATIOS, CONTROL_LOOP_HZ,
     SAFETY_SPEED_LIMIT, SAFETY_ENABLE, LEG_MOUNTS, LEG_INDEX,
     CROSSING_STEP_HEIGHT_MM, CROSSING_SPEED_SCALE,
     CROSSING_BODY_HEIGHT_BOOST_MM, POSE_DY_UP_MM, POSE_PITCH_MAX_DEG,
     CROSSING_BLEND_TAU_S, GAIT_SWITCH_BLEND_S,
     FOOT_GROUNDED_EPS_MM, STOP_STEP_THRESHOLD_MM, WALK_FINISH_STEP_MAX_S,
     REST_REACH, POSE_DY_UP_REACH_COMPENSATION_MM,
-    TEST_HIGH_STEP_HEIGHT_MM,
+    TEST_HIGH_STEP_HEIGHT_MM, TURBO_BLEND_TAU_S,
 )
 from ik import solve_leg, get_rest_foot_position, solve_body_pose, unsolve_body_pose
-from gait import compute_all_foot_positions_velocity
+from gait import compute_all_foot_positions_velocity, get_leg_phase
 from servo_driver import ServoDriver
 from server import HexapodServer
 from control_modes import (ControlModes, _dz, gait_step_height_cap,
-                            gait_step_max_cap, gait_rot_max_cap, cadence_hz,
-                            gait_speed_cap, gait_omega_cap, crossing_freq_cap, _clamp,
-                            gait_radial_amplitude)
+                            gait_step_max_cap, gait_rot_max_cap,
+                            gait_speed_cap, gait_omega_cap, crossing_freq_cap,
+                            gait_radial_amplitude, turbo_params)
 from startup import (
     boot_sequence, boot_sequence_theatrical,
     sit_down as startup_sit_down,
@@ -81,29 +81,6 @@ def _freeze_static_legs(emote, reference):
         kf["angles"] = [a + o for a, o in zip(kf["angles"], offset)]
     return out
 
-
-def _rescale_velocity_for_gait(cmds, cur_gait, target_gait, speed):
-    """Rebuild (vx, vz, omega) as they would have been if `target_gait`
-    (not `cur_gait`) had been active this tick. Needed to move the OLD gait's
-    trajectory forward during the switch blend (see control_step, "phase
-    matching" / GAIT_SWITCH_BLEND_S) without calling ControlModes.update()
-    again (stateful, a second call would corrupt the filter).
-    cmds["vx"/"vz"/"omega"] are already scaled by gait_speed_cap(cur_gait)/
-    gait_omega_cap(cur_gait): recover the normalized command (filtered stick),
-    then scale it for the target gait. Without this, the old gait "continued"
-    with the NEW gait's speed/omega, causing a residual jump even with the
-    same phase and gait (~35mm measured)."""
-    if cur_gait == target_gait:
-        return cmds["vx"], cmds["vz"], cmds["omega"]
-    s = _clamp(speed, 0.0, 1.5)
-    cur_v_cap = gait_speed_cap(cur_gait) * s
-    cur_om_cap = gait_omega_cap(cur_gait) * s
-    fx = cmds["vx"] / cur_v_cap if cur_v_cap > 1e-9 else 0.0
-    fz = cmds["vz"] / cur_v_cap if cur_v_cap > 1e-9 else 0.0
-    fr = cmds["omega"] / cur_om_cap if cur_om_cap > 1e-9 else 0.0
-    tgt_v_cap = gait_speed_cap(target_gait) * s
-    tgt_om_cap = gait_omega_cap(target_gait) * s
-    return fx * tgt_v_cap, fz * tgt_v_cap, fr * tgt_om_cap
 
 # Recorded trajectories ("Big Red Button"): 18-angle format.
 TRAJECTORIES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "trajectories")
@@ -184,28 +161,28 @@ class Hexapod:
         self.recorder = TrajectoryRecorder(hz=20)
 
         # "Crossing" mode, HELD on X: active only while the button is held
-        # (see gamepad_bridge.py::CROSSING_HOLD_BUTTON). Reduced speed, raised
+        # (see pad_mapping.py, "crossing"). Reduced speed, raised
         # body and feet lifted much higher, to pass a one-off obstacle (cable,
         # door sill, rug), then walk on normally when released. Does NOT touch
         # the persistent settings (gait/speed): nothing to restore, so nothing
         # to forget in a degraded mode.
         self.crossing_hold = False
 
-        # Phase matching on gait change (see control_step()).
-        # _last_target_feet = real positions sent on the previous tick (BODY
-        # frame, gait independent); compared with the candidate positions of
-        # the NEW gait to find the closest phase instead of jumping.
+        # Turbo while a button is held (R3), see config.TURBO_GAITS: longer steps
+        # and a faster cadence, blended in progressively (_turbo_blend 0..1).
+        self.turbo_hold = False
+        self._turbo_blend = 0.0
+
+        # _last_target_feet = positions sent on the previous tick (BODY frame).
         self._last_gait = self.gait
         self._last_target_feet = None
 
-        # Trajectory blend on gait change: instead of jumping at once to the
-        # matched phase (above), the old gait (_prev_gait) keeps moving for a
-        # short window (GAIT_SWITCH_BLEND_S) while the new one starts from the
-        # matched phase; both trajectories are blended foot by foot.
-        # _gait_blend=1.0 by default = nothing to blend (resolved state).
-        self._prev_gait = None
-        self._prev_gait_time = 0.0
-        self._gait_blend = 1.0
+        # Gait change without sliding (see control_step): the gait that REALLY
+        # drives the legs (self.gait = the one requested, adopted only when the
+        # 6 feet are on the ground) and the speed ramp (old cap / new cap -> 1).
+        self._walk_gait = None
+        self._switch_v = None
+        self._resync_now = False   # gait just adopted: realign the phase
 
         # Walk extension to FINISH THE CURRENT STEP (see
         # config.py::FOOT_GROUNDED_EPS_MM). The deadman cuts the walk at an
@@ -386,7 +363,7 @@ class Hexapod:
         Plays emotes/<name>.json on the real driver, holding _driver_busy
         (like stand_up()/sit_down()): control_step() skips its ticks for the
         whole emote. Blocking (call it from a thread, see
-        gamepad_bridge.py::EMOTE_BUTTONS).
+        pad_mapping.py).
 
         Emotes captured with Emote Studio store ABSOLUTE angles. If the trim
         or calibration changed since, the legs meant to stay on the ground
@@ -627,7 +604,7 @@ class Hexapod:
 
     def set_crossing_hold(self, on):
         """Crossing mode, HELD on X (see
-        gamepad_bridge.py::CROSSING_HOLD_BUTTON). While held: reduced speed,
+        pad_mapping.py, "crossing"). While held: reduced speed,
         raised body, feet lifted much higher, to cross rough ground. Changes
         NO persistent setting: everything is applied on the fly in
         control_step(), so releasing gives back exactly the previous
@@ -636,6 +613,13 @@ class Hexapod:
         if on != self.crossing_hold:
             self.crossing_hold = on
             print(f"[CMD] Crossing (X held) -> {'ON' if on else 'off'}")
+
+    def set_turbo_hold(self, on):
+        """Turbo while the button is held (R3), see config.TURBO_GAITS."""
+        on = bool(on)
+        if on != self.turbo_hold:
+            self.turbo_hold = on
+            print(f"[CMD] Turbo (R3 held) -> {'ON' if on else 'off'}")
 
     def set_high_step_test(self, on):
         """"Rough ground" toggle (D-pad down). Unlike set_crossing_hold() this
@@ -669,16 +653,14 @@ class Hexapod:
             self.rotation = 0.0
         self._crossing_blend = 0.0   # otherwise the height/speed boost would
                                       # linger a little after re-arming
-        self._prev_gait = None       # same: no ghost gait blend
-        self._gait_blend = 1.0       # on re-arming
+        self._turbo_blend = 0.0      # same
+        self._switch_v = None        # same: no leftover speed ramp
         print("[CMD] !!! EMERGENCY STOP !!!")
         self.driver.relax()
 
     def set_gait(self, gait):
-        """Applied immediately. The phase matching (avoiding a position jump
-        when the phase structure changes mid step) is done in control_step()
-        by searching the best phase match, not by delaying the switch (see
-        control_step, "phase matching")."""
+        """Request a gait. control_step adopts it as soon as the 6 feet are on
+        the ground (standing still: at once)."""
         if gait in GAIT_FREQUENCIES:
             with self.lock:
                 self.gait = gait
@@ -711,8 +693,9 @@ class Hexapod:
             self.speed = max(0.1, min(3.0, speed))
 
     def set_height(self, height):
-        with self.lock:
-            self.body_height = max(20, min(120, height))
+        """Ignored: the body height only changes through the postures (dy), so
+        that BODY_HEIGHT_DEFAULT stays the one reference."""
+        print(f"[CMD] set_height({height}) ignored: use the postures (dy)")
 
     def set_step_length(self, value):
         with self.lock:
@@ -750,11 +733,38 @@ class Hexapod:
         if not self.standing:
             return
         with self.lock:
-            gait = self.gait
+            gait_req = self.gait
             speed = self.speed
             body_h = self.body_height
             step_h = self.step_height
             crossing = self.crossing_hold
+            turbo = self.turbo_hold
+
+        # ---- GAIT CHANGE WITHOUT SLIDING. Blending the foot positions of two
+        # gaits dragged planted feet (100 to 320 mm per change, in simulation)
+        # and could lift 4 legs at once. So the requested gait is only ADOPTED
+        # at an instant when the 6 feet are on the ground; until then no leg
+        # lifts off and the ones in the air finish their step (at most one swing
+        # to wait). The feet then stay where they are, the phase is realigned
+        # (see "RESUMING" below) and only the SPEED moves smoothly from the old
+        # cap to the new one, never the positions.
+        if self._walk_gait is None or not self.walking:
+            if self._walk_gait is not None and self._walk_gait != gait_req:
+                print(f"[CMD] Gait → {gait_req} (standing still, immediate)")
+            self._walk_gait = gait_req
+        pending_gait = False
+        if gait_req != self._walk_gait:
+            anch = self._gait_anchors
+            if len(anch) == 6 and all(st["stance"] for st in anch.values()):
+                old = self._walk_gait
+                self._switch_v = (gait_speed_cap(old) / max(1e-6, gait_speed_cap(gait_req)),
+                                  gait_omega_cap(old) / max(1e-6, gait_omega_cap(gait_req)))
+                self._walk_gait = gait_req
+                self._resync_now = True
+                print(f"[CMD] Gait {old} → {gait_req} : adopted, 6 feet on the ground")
+            else:
+                pending_gait = True
+        gait = self._walk_gait
 
         # Held crossing mode: PROGRESSIVE BLEND, not a hard switch (see
         # set_crossing_hold). Switching at once made the feet jump by up to
@@ -781,6 +791,16 @@ class Hexapod:
         high_step_metachronal = self.high_step_test and gait == "metachronal"
         if high_step_metachronal:
             speed *= CROSSING_SPEED_SCALE
+        # Turbo: ramp like the crossing mode, off during it. The lift is the
+        # highest of the current one and the turbo one.
+        turbo_target = 1.0 if (turbo and not crossing and not high_step_metachronal) else 0.0
+        turbo_alpha = (1.0 - exp(-dt / TURBO_BLEND_TAU_S)
+                       if TURBO_BLEND_TAU_S > 0 and dt > 0 else 1.0)
+        self._turbo_blend += turbo_alpha * (turbo_target - self._turbo_blend)
+        if self._turbo_blend < 1e-3 and not turbo_target:
+            self._turbo_blend = 0.0
+        tp = turbo_params(gait, self._turbo_blend)
+        step_max_now = tp[2] if tp else gait_step_max_cap(gait)
         # The crossing body raise does NOT go through body_h: the foot target
         # AND the "neutral" reference used for the offset (see
         # ik.py::_neutral_offsets) are BOTH computed with
@@ -798,6 +818,19 @@ class Hexapod:
             cmds = self.modes.update(dt, gait, speed_scale=speed)
             if not cmds["armed"]:
                 return   # estop: total silence until re-armed (arm)
+            if tp:   # turbo
+                cmds["vx"] *= tp[0]
+                cmds["vz"] *= tp[0]
+                cmds["freq"] *= tp[1]
+            # Gait change: start from the speed of the old gait, join the new one
+            if self._switch_v is not None:
+                a_sw = (1.0 - exp(-dt / GAIT_SWITCH_BLEND_S)
+                        if GAIT_SWITCH_BLEND_S > 0 and dt > 0 else 1.0)
+                kv, ko = (1.0 + (r - 1.0) * (1.0 - a_sw) for r in self._switch_v)
+                self._switch_v = None if abs(kv - 1) < 1e-3 and abs(ko - 1) < 1e-3 else (kv, ko)
+                cmds["vx"] *= kv
+                cmds["vz"] *= kv
+                cmds["omega"] *= ko
 
             # Crossing: dedicated frequency cap, guarantees enough real swing
             # time for CROSSING_STEP_HEIGHT_MM on ANY gait (tripod has no floor
@@ -831,6 +864,8 @@ class Hexapod:
             # (cb, see above), not switched.
             if cb > 0:
                 step_h_capped = step_h_capped + cb * (CROSSING_STEP_HEIGHT_MM - step_h_capped)
+            if tp and tp[3] > step_h_capped:
+                step_h_capped += self._turbo_blend * (tp[3] - step_h_capped)
 
             # ---- STICK RELEASE. Detected on the RAW stick, not on the
             # filtered speed, which takes ~0.5s to drop: too late, the deadman
@@ -857,6 +892,9 @@ class Hexapod:
                     i for i, (f, r) in enumerate(zip(self._last_target_feet, rest_ref))
                     if f[1] <= FOOT_GROUNDED_EPS_MM
                     and hypot(f[0] - r[0], f[2] - r[2]) <= STOP_STEP_THRESHOLD_MM}
+            if pending_gait:   # waiting for 6 feet on the ground: nobody lifts off
+                hold_legs = (hold_legs or set()) | {
+                    i for i, st in self._gait_anchors.items() if st["stance"]}
 
             # The CADENCE is FROZEN at its value at release: only the stride
             # shrinks (step_length = v·(1-swing_ratio)/freq, and v decays).
@@ -882,102 +920,25 @@ class Hexapod:
             # extended until each of them is grounded AND held (`hold_legs`),
             # i.e. at most one step per leg concerned. Legs already held do
             # not move meanwhile: no stepping on the spot.
-            real_walk = cmds["walk"]   # BEFORE the extension, see phase matching below
+            real_walk = cmds["walk"]   # BEFORE the extension
             walk_now = real_walk
             if not walk_now and hold_legs is not None:
-                if len(hold_legs) < 6 and self._finish_step_s < WALK_FINISH_STEP_MAX_S:
+                # At least one cycle plus one swing at the frozen cadence: a leg
+                # may have to wait for the start of its next swing (see gait.py).
+                # With a fixed 2.5 s, a slow ripple stopped with a leg in the air.
+                sr_now = GAIT_SWING_RATIOS.get(gait, 0.5)
+                finish_max = max(WALK_FINISH_STEP_MAX_S,
+                                 (1.0 + sr_now) / max(cmds["freq"], 1e-3) + 0.3)
+                if len(hold_legs) < 6 and self._finish_step_s < finish_max:
                     walk_now = True
                     self._finish_step_s += dt
             if cmds["walk"]:
                 self._finish_step_s = 0.0
             cmds["walk"] = walk_now
-
-            gait_changed = (gait != self._last_gait)
-            if gait_changed and cmds["walk"] and self._last_target_feet is not None:
-                # PHASE MATCHING. Switching gait while keeping `gait_time` as
-                # is reinterprets the same instant t under a totally different
-                # phase structure (swing_ratio, leg order): up to 109mm
-                # position jump measured. Resetting to gait_time=0 helps
-                # (109mm -> 75mm) but the two gaits do not share the same
-                # physical "time zero". Full fix: search the whole cycle of the
-                # NEW gait for the phase whose foot positions are closest to
-                # the ones just sent (BODY frame, so directly comparable). Fine
-                # search (200 samples), cheap and one-off (once per switch,
-                # not per tick).
-                N_SEARCH = 200
-                best_t, best_cost = 0.0, float("inf")
-                for i in range(N_SEARCH):
-                    cand_t = i / N_SEARCH
-                    cand_feet = compute_all_foot_positions_velocity(
-                        gait, cand_t, cmds["vx"], cmds["vz"], cmds["omega"],
-                        step_h_capped, body_height=body_h, freq=cmds["freq"],
-                        step_max=gait_step_max_cap(gait), rot_max_deg=gait_rot_max_cap(gait),
-                        radial_amplitude=gait_radial_amplitude(gait))
-                    # MAX per leg (not the sum): minimize the WORST single leg
-                    # jump rather than win on average by sacrificing one leg;
-                    # the worst case is what you see and feel.
-                    cost = max(
-                        abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2])
-                        for a, b in zip(self._last_target_feet, cand_feet))
-                    if cost < best_cost:
-                        best_cost, best_t = cost, cand_t
-                # Long blend ONLY if the robot REALLY walks (real_walk,
-                # captured BEFORE the "finish stopping" extension above): a
-                # gait change while walking must be smooth, standing still it
-                # must be immediate. Without this distinction, changing gait
-                # during the extension (up to 2.5s after the stick release, see
-                # WALK_FINISH_STEP_MAX_S) triggered the walking blend while the
-                # user thought the robot was stopped.
-                # The residual jump can reach 125mm between some gaits. Not a
-                # flaw of THIS mechanism (it already finds the best phase) but a
-                # real geometric mismatch: GAIT_RADIAL_AMPLITUDE_MM (see
-                # config.py) moves the swinging legs INDEPENDENTLY of the
-                # speed, so leaving a gait with a large radial excursion mid
-                # step for a gait without any cannot match ANY phase.
-                if real_walk:
-                    # Blend: instead of jumping at once to the matched phase,
-                    # the old gait keeps moving (_prev_gait/_prev_gait_time)
-                    # while the new one starts from best_t; both trajectories
-                    # are blended below during GAIT_SWITCH_BLEND_S. If a blend
-                    # was already running (fast double switch), it is replaced:
-                    # rare, and it only degrades to a jump on the BEST phase
-                    # for that second switch.
-                    self._prev_gait = self._last_gait
-                    self._prev_gait_time = self.gait_time
-                    self._gait_blend = 0.0
-                    self.gait_time = best_t
-                    print(f"[CMD] Gait → {gait} : phase matched (worst residual jump "
-                          f"{best_cost:.1f}mm), blend {GAIT_SWITCH_BLEND_S:.2f}s")
-                else:
-                    # Not really walking (idle, or only the "finish stopping"
-                    # extension): IMMEDIATE switch, no blend. The best phase
-                    # search is still done (cheap, and a reset to 0 would bring
-                    # back the original bug, see above) but applied at once.
-                    # Also cancels a PREVIOUS blend still running (fast double
-                    # switch while not walking) so a 3rd gait is not mixed in.
-                    self._prev_gait = None
-                    self.gait_time = best_t
-                    print(f"[CMD] Gait → {gait} : phase matched (immediate, "
-                          f"not walking, jump avoided {best_cost:.1f}mm)")
-                # The stance memory describes contacts taken under the OLD
-                # phase structure: after a phase match it is meaningless (a leg
-                # can go from stance to swing in the process). Start from an
-                # empty memory, which locks again on each leg's next landing.
-                self._gait_anchors.clear()
-            elif cmds["walk"]:
+            if cmds["walk"]:
                 # Phase advanced at the REAL cadence chosen by the mixing law;
                 # must match the freq passed to the gait (step_length = v/freq).
                 self.gait_time = (self.gait_time + dt * cmds["freq"]) % 1.0
-                if self._prev_gait is not None and self._gait_blend < 1.0:
-                    # vx/vz/omega AND freq recomputed for the OLD gait (not
-                    # cmds["vx"/"omega"/"freq"], which reflect the NEW gait:
-                    # cadence AND speed cap depend on the gait, see
-                    # _rescale_velocity_for_gait). Otherwise the old trajectory
-                    # "continues" at the new gait's speed/cadence, out of sync
-                    # with what it would really have been.
-                    old_vx, old_vz, old_omega = _rescale_velocity_for_gait(cmds, gait, self._prev_gait, speed)
-                    old_freq = cadence_hz(old_vx, old_vz, old_omega, self._prev_gait)
-                    self._prev_gait_time = (self._prev_gait_time + dt * old_freq) % 1.0
             self._last_gait = gait
 
             if cmds["walk"]:
@@ -986,6 +947,49 @@ class Hexapod:
                 # snapshot. The stance memory stays valid: the feet did not
                 # move while stopped.
                 self._hold_feet = None
+                # RESUMING WITH THE FEET ON THE GROUND (start, restart, gait just
+                # adopted). First, remember where the planted feet really are.
+                if not self._gait_anchors and self._last_target_feet is not None:
+                    for i, f in enumerate(self._last_target_feet):
+                        if f[1] <= FOOT_GROUNDED_EPS_MM:
+                            self._gait_anchors[i] = {"stance": True, "pos": (f[0], f[2]),
+                                                     "lift": None, "phase": None}
+                if (len(self._gait_anchors) == 6
+                        and all(st["stance"] for st in self._gait_anchors.values())):
+                    # Then start at a phase where no leg is in mid swing (they
+                    # would all have to wait) and, among those, the one that lets
+                    # the planted feet drift the least before their next lift-off.
+                    sr = GAIT_SWING_RATIOS.get(gait, 0.5)
+                    du = dt * cmds["freq"] / sr
+                    def _mid_swing(tt):
+                        us = [get_leg_phase(gait, i, tt) / sr for i in range(6)
+                              if get_leg_phase(gait, i, tt) < sr]
+                        return max([u for u in us if u > 2.0 * du] or [0.0])
+                    rest_ref = [get_rest_foot_position(i, body_h, REST_REACH) for i in range(6)]
+                    f_now = max(cmds["freq"], 1e-3)
+                    vx_, vz_, om_ = cmds["vx"], cmds["vz"], cmds["omega"]
+                    def _worst_at_lift(tt):
+                        worst = 0.0
+                        for i in range(6):
+                            ph = get_leg_phase(gait, i, tt)
+                            wait = 0.0 if ph < sr else (1.0 - ph) / f_now
+                            x, z = self._gait_anchors[i]["pos"]
+                            n = max(1, int(wait / 0.05))
+                            h = wait / n
+                            for _ in range(n):
+                                x, z = x - (om_ * z + vx_) * h, z + (om_ * x - vz_) * h
+                            worst = max(worst, hypot(x - rest_ref[i][0], z - rest_ref[i][2]))
+                        return worst
+                    if _mid_swing(self.gait_time) > 0.0 or self._resync_now:
+                        self._resync_now = False
+                        cands = [((self.gait_time + k / 200.0) % 1.0) for k in range(200)]
+                        m_min = min(round(_mid_swing(tt), 3) for tt in cands)
+                        cands = [tt for tt in cands if round(_mid_swing(tt), 3) == m_min]
+                        best = min(cands, key=lambda tt: (round(_worst_at_lift(tt), 0),
+                                                          (tt - self.gait_time) % 1.0))
+                        self.gait_time = best
+                        for st in self._gait_anchors.values():
+                            st["phase"] = None
                 # Per gait step AMPLITUDE cap (see config.py::GAIT_STEP_MAX_MM):
                 # long steps mean a large coxa sweep under load on L2/R2 (which
                 # push ~90% with the coxa alone) and slip. gait_speed_cap()
@@ -996,47 +1000,10 @@ class Hexapod:
                 target_feet = compute_all_foot_positions_velocity(
                     gait, self.gait_time, cmds["vx"], cmds["vz"], cmds["omega"],
                     step_h_capped, body_height=body_h,
-                    freq=cmds["freq"], step_max=gait_step_max_cap(gait),
+                    freq=cmds["freq"], step_max=step_max_now,
                     rot_max_deg=gait_rot_max_cap(gait),
                     radial_amplitude=gait_radial_amplitude(gait),
                     anchors=self._gait_anchors, dt=dt, hold_legs=hold_legs)
-                if self._prev_gait is not None and self._gait_blend < 1.0:
-                    # Transition trajectory: instead of jumping from one phase
-                    # to the other (phase matching alone), BOTH trajectories
-                    # are computed (old gait still moving on, new one from the
-                    # matched phase) and blended foot by foot with an
-                    # exponential ramp, same idea as _crossing_blend/_hula_blend.
-                    blend_alpha = (1.0 - exp(-dt / GAIT_SWITCH_BLEND_S)
-                                  if GAIT_SWITCH_BLEND_S > 0 and dt > 0 else 1.0)
-                    self._gait_blend += blend_alpha * (1.0 - self._gait_blend)
-                    gb = self._gait_blend
-                    # Same reason as above: the old trajectory must keep ITS
-                    # own speed/cadence, not the new gait's (see
-                    # _rescale_velocity_for_gait).
-                    old_vx, old_vz, old_omega = _rescale_velocity_for_gait(cmds, gait, self._prev_gait, speed)
-                    old_freq = cadence_hz(old_vx, old_vz, old_omega, self._prev_gait)
-                    # step_h_capped above uses the NEW gait's lift cap
-                    # (gait_step_height_cap(gait)). The old trajectory must keep
-                    # ITS OWN cap, otherwise the lift of a leg in the air jumps
-                    # at the same instant as the gait (measured: up to 36mm on a
-                    # leg in mid swing).
-                    step_h_prev = min(step_h, gait_step_height_cap(self._prev_gait))
-                    if cb > 0:
-                        step_h_prev = step_h_prev + cb * (CROSSING_STEP_HEIGHT_MM - step_h_prev)
-                    prev_feet = compute_all_foot_positions_velocity(
-                        self._prev_gait, self._prev_gait_time, old_vx, old_vz, old_omega,
-                        step_h_prev, body_height=body_h,
-                        freq=old_freq, step_max=gait_step_max_cap(self._prev_gait),
-                        rot_max_deg=gait_rot_max_cap(self._prev_gait),
-                        radial_amplitude=gait_radial_amplitude(self._prev_gait))
-                    target_feet = [
-                        (pf[0] + (nf[0] - pf[0]) * gb,
-                         pf[1] + (nf[1] - pf[1]) * gb,
-                         pf[2] + (nf[2] - pf[2]) * gb)
-                        for pf, nf in zip(prev_feet, target_feet)
-                    ]
-                    if gb > 0.995:   # ~5 tau, converges asymptotically (never exactly 1.0)
-                        self._prev_gait = None   # blend resolved, stop the double computation
             else:
                 # Empirical compensation, standing still: in posture2 the feet
                 # spread apart as the body rises (dy). No cause found (IK
@@ -1074,8 +1041,7 @@ class Hexapod:
                                    for i in range(6)]
                     self._gait_anchors.clear()
             self.walking = bool(cmds["walk"])
-            # Cached for the phase matching of the next gait change (see
-            # above). BODY frame, comparable even if body_height changed in
+            # Positions of this tick for the next one. BODY frame, comparable even if body_height changed in
             # between (crossing, posture2...).
             self._last_target_feet = target_feet
 

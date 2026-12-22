@@ -22,7 +22,10 @@ connected. Full pin tables and diagrams: [wiring.md](../../wiring.md).
    Connect both boards to the ESP32: SDA to GPIO21, SCL to GPIO22, VCC to
    3.3 V, GND to GND. Bring the 6 V servo rail to the `V+` terminal blocks: split the buck
    output in two, one feed to each board.
-4. **Servos.** Plug them in following the channel map:
+4. **Servos.** Use good ones (DS3218MG, as in the
+   [hardware list](../../hardware.md)). MG996R and other budget servos jitter,
+   are imprecise and burn out: they will not hold the calibration or the gait
+   and you would pay twice. Plug them in following the channel map:
    left legs on 0x40, right legs on 0x41, channels 0-2 (leg 1), 4-6
    (leg 2), 8-10 (leg 3), in the order coxa, femur, tibia. Mind the
    connector orientation (ground wire to the GND row).

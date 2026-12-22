@@ -60,6 +60,10 @@ def build_meta():
         "rest_wire": rest_wire,
         "body_height_default": config.BODY_HEIGHT_DEFAULT,
         "tibia_length": config.TIBIA_LENGTH,
+        # Body height at which the neutral pose (femur flat, ankle -> foot ball
+        # line vertical) puts the feet on the ground
+        "neutral_body_height": config.TIBIA_LENGTH + config.FOOT_RADIUS_MM,
+        "foot_radius": config.FOOT_RADIUS_MM,
         "rest_deg": {"coxa": config.REST_COXA_DEG,
                      "femur": config.REST_FEMUR_DEG,
                      "tibia": config.REST_TIBIA_DEG},
@@ -77,7 +81,7 @@ def fk_frames(frames, body_height):
         legs = fk_all(angles, body_height)
         out.append({"angles": [round(a, 2) for a in angles],
                     "legs": [{k: leg[k] for k in
-                              ("shoulder", "coxa_end", "knee", "foot",
+                              ("shoulder", "coxa_end", "knee", "hook", "ball", "foot",
                                "coxa_abs_deg", "femur_abs_deg", "tibia_abs_deg")}
                              for leg in legs]})
     return out
@@ -381,7 +385,7 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/meta":
             self._json(build_meta())
         elif url.path == "/neutral":
-            bh = qf("body_height", config.TIBIA_LENGTH)
+            bh = qf("body_height", config.TIBIA_LENGTH + config.FOOT_RADIUS_MM)
             self._json({"angles": [round(a, 2) for a in neutral_wire_angles(bh)],
                         "body_height": bh})
         elif url.path == "/gait":

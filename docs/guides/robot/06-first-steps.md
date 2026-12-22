@@ -14,46 +14,48 @@ space around it.
 
 ## Gamepad (8BitDo Ultimate 2C, Switch mode)
 
-The mapping lives in `robot/gamepad_bridge.py`. Buttons are named as on
-the pad. Some codes were never confirmed on the real pad (marked below):
-the console prints the code of every button pressed, to fix the mapping.
+The whole mapping is one table, `robot/pad_mapping.py`. A button alone drives
+the robot, **L1 + a button** starts something, **-** stops whatever is going
+on. Another gamepad? The console prints the code of every unknown button.
 
 | Control | Action |
 |---|---|
 | Left stick click | Stand up / lie down |
 | Left stick | Walk: forward/back and strafe (speed follows the stick) |
 | Right stick | Turn |
-| D-pad left / up / right | Gait: tripod / tetrapod / metachronal (codes not confirmed) |
-| L2 held | Left stick tilts the body (roll, pitch) |
+| Right stick click, held | Turbo (tripod gait), for a few steps only |
+| D-pad left / up / right | Gait: tripod / tetrapod / metachronal |
 | L1 held | Left stick sets the body height |
-| R2 held | Right stick moves the body (translation) |
+| L2 held | Left stick tilts the body (roll, pitch) |
 | R1 held | Right stick turns the body on its feet (yaw) |
+| R2 held | Right stick moves the body (translation) |
 | X held | Obstacle crossing: slower, body higher, feet lifted much higher |
-| X, while Rocky drives (autonomous mode) | Rocky describes what he sees right now; he keeps control |
+| Y held | "Curious" gesture: a front leg raised while held |
 | A | Emote `defensive_aggressive` |
 | B | Emote `foot_stomp` |
-| Y held | "Curious" gesture: a front leg raised while held (not tested on the real robot) |
-| Right stick click | Emote `pee` (code not confirmed) |
-| + short | Next eye skin (rocky, eye, hal, scanner, custom) |
-| + long (0.5 s) | Reset the body pose |
+| + | Reset the body pose |
 | Square button | Eye screen on / off |
-| L1 held + B | Hand control to Rocky (autonomy, needs the optional brain: [brain guide 02](../brain/02-talking-with-rocky.md)) |
-| L1 held + Y | Same, Rocky starts a fresh session |
+| - | Stop whatever is going on, take control back from Rocky |
+| L1 + D-pad down | High steps for rough ground, on / off |
+| L1 + B | Hand control to Rocky (autonomy, needs the optional brain: [brain guide 02](../brain/02-talking-with-rocky.md)) |
+| L1 + Y | Same, Rocky starts a fresh session |
 
-In manual mode X is the crossing hold above. Only in autonomous mode (after
-L1 + B, which needs the optional brain) does it become "describe what you
-see".
+While Rocky is in control: **A** stops him but he keeps control, **X** makes
+him describe what he sees, the sticks move him, any other button takes control
+back.
+
+The step height and the turbo are tuned for a flat floor. Keep the turbo
+short: it heats the servos.
 
 Gamepad lost while Rocky drives: the robot stops and lies down.
 
-The page `http://<pi>:8000/mapping` is a cheat sheet of the same mapping;
-if they ever differ, trust `gamepad_bridge.py`.
+The page `http://<pi>:8000/mapping` shows the mapping that is really running.
 
 ## Web pages (port 8000)
 
 | Page | What |
 |---|---|
-| `/` | Driving page for a phone in landscape: two virtual joysticks, camera in the background, stand, emergency stop (ESTOP) and re-arm (ARM), mode, pose reset, gaits, speed and height sliders, video recording, theatrical wake-up and shutdown, Pi shutdown |
+| `/` | Driving page for a phone in landscape: two virtual joysticks, camera in the background, stand, emergency stop (ESTOP) and re-arm (ARM), mode, pose reset, gaits, speed and height sliders, next eye skin, video recording, theatrical wake-up and shutdown, Pi shutdown |
 | `/classic` | Older UI with sliders and telemetry |
 | `/climb` | Pose builder (below) |
 | `/skin` | Custom eye: a solid color or your own image (resized to 240x240) |
@@ -71,7 +73,8 @@ Emotes are JSON keyframe files in `robot/emotes/`: `wave`,
 `curious_touch`. They only play when the robot is standing still in its
 neutral pose.
 
-- From the gamepad: A, B, right stick click (table above).
+- From the gamepad: A, B (table above). To put another one on a button, add a
+  line such as `"L1+A": "emote:wave"` in `robot/pad_mapping.py`.
 - From the command line (main program stopped):
 
   ```bash

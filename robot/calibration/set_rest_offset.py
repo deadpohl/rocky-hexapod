@@ -2,6 +2,9 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """
+OBSOLETE: the rest pose is computed in config.py from BODY_HEIGHT_DEFAULT and
+REST_REACH. Change these two values instead; this script no longer runs.
+
 set_rest_offset.py -- Manual adjustment of REST_FEMUR_DEG / REST_TIBIA_DEG
 (GLOBAL constants, shared by all 6 legs): the real "rest pose" with feet on
 the ground.
@@ -140,4 +143,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit("Obsolete: change BODY_HEIGHT_DEFAULT or REST_REACH in config.py, "
+                     "REST_FEMUR_DEG and REST_TIBIA_DEG follow.")

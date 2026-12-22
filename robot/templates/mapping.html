@@ -47,70 +47,19 @@
 <div class="page">
   <a class="back" href="/">← back to driving</a>
   <h1>Gamepad mapping</h1>
-  <p class="sub">8BitDo Ultimate 2C (Bluetooth, Switch / Pro Controller mode). Lines marked
-    "unconfirmed" have never been checked on the real pad; the code is shown in the console on
-    first press, to fix in <code>gamepad_bridge.py</code> if needed.</p>
-
-  <h2>main_serial.py -- single system</h2>
-  <p class="note">Only one program handles the pad day to day. Walking, body postures (held
-    triggers), gaits on the D-pad, stand / lie down, emotes, eye screen, obstacle crossing and
-    the hand-over to Rocky.</p>
+  <p class="sub">8BitDo Ultimate 2C, Bluetooth, Switch ("Pro Controller") mode. A button alone drives
+    the robot, L1 + a button starts Rocky or a special mode, "-" stops whatever is going on.</p>
+{% for title, rows in sections.items() %}
+  <h2>{{ title }}</h2>
   <table>
-    <tr><td class="btn">Left stick click</td><td class="code">BTN_THUMBL / 317</td>
-        <td class="fn">Stand up / lie down<span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">D-pad</td><td class="code">ABS_HAT0X / ABS_HAT0Y</td>
-        <td class="fn">Gait: left = tripod, up = tetrapod, right = metachronal
-        <span class="tag warn">unconfirmed</span></td></tr>
-    <tr><td class="btn">A</td><td class="code">BTN_EAST / 305</td>
-        <td class="fn">Emote <code>defensive_aggressive</code><span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">B</td><td class="code">BTN_SOUTH / 304</td>
-        <td class="fn">Emote <code>foot_stomp</code><span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">Y</td><td class="code">308</td>
-        <td class="fn">"Curious" gesture: a front leg is raised while the button is held
-        <span class="tag warn">unconfirmed</span></td></tr>
-    <tr><td class="btn">Right stick click</td><td class="code">BTN_THUMBR / 318</td>
-        <td class="fn">Emote <code>pee</code><span class="tag warn">unconfirmed</span></td></tr>
-    <tr><td class="btn">X</td><td class="code">307 (BTN_NORTH)</td>
-        <td class="fn">Obstacle crossing (HELD): reduced speed, raised body, feet lifted much
-        higher, for rough terrain. Released = immediate return to normal.<br>
-        In autonomous mode: Rocky describes what he sees right now and keeps control
-        <span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">+</td><td class="code">BTN_START</td>
-        <td class="fn">Short press: next eye skin (rocky, eye, hal, scanner, custom)<br>
-        Long press (&ge;0.5 s): resets the body pose to 0<span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">square</td><td class="code">309</td>
-        <td class="fn">GC9A01 eye screen: turn on / off<span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">L1 held + B</td><td class="code"></td>
-        <td class="fn">Hand control to Rocky (autonomy mode)</td></tr>
-    <tr><td class="btn">L1 held + Y</td><td class="code"></td>
-        <td class="fn">Same, Rocky starts a fresh session</td></tr>
-    <tr><td class="btn">A (in autonomy)</td><td class="code"></td>
-        <td class="fn">STOP: the robot stops dead for 3 s. Any other button gives you back manual
-        control</td></tr>
-    <tr><td class="btn">L2</td><td class="code">BTN_TL2</td>
-        <td class="fn">While HELD, the LEFT stick tilts the body (roll / pitch)
-        <span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">L1</td><td class="code">BTN_TL / 310</td>
-        <td class="fn">While HELD, the LEFT stick sets the body height
-        <span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">R2</td><td class="code">BTN_TR2</td>
-        <td class="fn">While HELD, the RIGHT stick moves the body (translation)
-        <span class="tag ok">confirmed</span></td></tr>
-    <tr><td class="btn">R1</td><td class="code">BTN_TR</td>
-        <td class="fn">While HELD, the RIGHT stick turns the body on its feet (yaw)
-        <span class="tag ok">confirmed</span></td></tr>
+  {% for combo, text, temporary in rows %}
+    <tr><td class="btn">{{ combo }}</td><td class="fn">{{ text }}{% if temporary %}<span class="tag warn">temporary</span>{% endif %}</td></tr>
+  {% endfor %}
   </table>
-  <p class="note">L1+L2 (or R1+R2) held together: the LAST button pressed wins on its stick.</p>
-
-  <div class="stickbox">
-    <b>Sticks</b> -- with no trigger held:
-    <div class="mode-row"><span class="mode-name">LEFT</span> walk forward / back and strafe (speed follows the stick)</div>
-    <div class="mode-row"><span class="mode-name">RIGHT</span> turn</div>
-  </div>
-
-  <p class="note" style="margin-top:24px">A pressed button whose code is not listed above still
-    shows up in the console (no action), useful for discovering or confirming a missing code.
-    If the pad is lost while Rocky drives, the robot stops and lies down.</p>
+{% endfor %}
+  <p class="note" style="margin-top:24px">This page is generated from <code>robot/pad_mapping.py</code>, the table the
+    gamepad really runs: change it there and restart. L1+L2 (or R1+R2) held together: the last one pressed
+    wins on its stick. If the pad is lost while Rocky drives, the robot stops and lies down.</p>
 </div>
 </body>
 </html>

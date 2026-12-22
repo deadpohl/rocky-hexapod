@@ -4,40 +4,55 @@
 
 > **Before you dive in, a few honest words**
 >
-> **This is not a tutorial.** Don't expect a step-by-step guide to building
-> your own robot. What you'll find here is a working base to build on, and
-> a few pointers in the right direction. Some parts you will have to figure
-> out on your own.
+> Hi! A lot of you asked me how to build your own Rocky, so here it is.
+> Please read this first, it may save you some money and a few evenings.
 >
-> **This is not a beginner project, so it's not beginner friendly.** You
-> need to be comfortable with 3D printing, electronics and wiring, Linux,
-> Python and a bit of microcontroller firmware before you start.
+> **This is not a beginner project.** Really. If this would be your first
+> robot, start with something smaller and come back later, Rocky will still
+> be here. You need to be comfortable with 3D printing, electronics and
+> wiring (with a LiPo battery that can burn), Linux, Python and a bit of
+> microcontroller firmware. And you need to enjoy looking for what is wrong,
+> because something will be.
 >
-> It's also very much a work in progress, and it probably always will be.
+> **This is not a tutorial, and not a kit.** It's a working base to build on,
+> with guides that point you in the right direction. Some parts you will
+> have to figure out on your own.
 >
-> With that out of the way: hi! A lot of you asked me how to build your own
-> Rocky, so here it is. Just keep in mind that this is a fan project: it has
-> no link to any intellectual property or its owners.
+> **It's a work in progress, and it probably always will be.** Things change,
+> things break, and quite a few of them are sometimes held together with tape
+> and glue. I mean that literally: the cables and the electronics are stuffed
+> into the body wherever they fit.
 >
-> And yes, I know: the real Rocky is made of stone, has five limbs, no eyes,
-> and doesn't see at all. This little guy isn't Rocky, he's *inspired* by
-> Rocky. 🙂
+> **Don't expect a companion robot that follows you around the house.** We
+> are very far from that! Rocky walks when somebody drives him, or for a
+> short while on his own with somebody right next to him. The videos show the
+> good takes. In real life there is a battery to charge, a servo to
+> recalibrate and a program to restart.
 >
-> Please don't expect a robot that wanders around your house on its own,
-> we're far from that! It's an educational project, and by educational I
-> mostly mean that I'm learning a lot while building it.
+> **Above all, this is a personal study project.** Not for school, not for a
+> company: I build it to learn, in my spare time, and I learn a lot by
+> getting things wrong. I share it because it may help or inspire you, not
+> because it's finished.
 >
-> The 3D body is the newest part and is **really still in development**. I
-> have printed, assembled and tested the "standard" version only: the
-> default settings and the one-piece base. I have **not** tested other
-> settings, nor the 3-part base made for smaller printers. If you go there,
-> you are on your own, and I'd love to hear how it went.
+> So, how solid is it today?
 >
-> The remote-controlled robot part is pretty solid. The AI part is a lot
-> more... let's say handmade. Even the cable management is a mess for now:
-> everything is stuffed into the body wherever it fits. I'm working on it!
+> - **The remote-controlled robot** is the solid part. The new body walked
+>   for the first time in December 2026, so it has very few hours on it.
+> - **The 3D body** is still in development. I only printed, assembled and
+>   tested the standard version, not the other settings, nor the 3-part base
+>   for smaller printers.
+> - **The AI brain** is a lot more... let's say handmade.
 >
-> Have fun, and feel free to show me what you build.
+> The "Work in progress" lists below say what is rough and what I never
+> tested. If you go there, you are on your own, and I'd love to hear how it
+> went.
+>
+> Last thing: this is a fan project, with no link to any intellectual
+> property or its owners. And yes, I know: the real Rocky is made of stone,
+> has five limbs, no eyes, and doesn't see at all. This little guy isn't
+> Rocky, he's *inspired* by Rocky. 🙂
+>
+> Still here? Then have fun, and show me what you build!
 
 ## Support the project
 
@@ -116,6 +131,14 @@ What the body is:
 - A holder for the round GC9A01 screen (the eye) and a window for the camera.
 - TPU foot caps, shaped to wrap a thin pressure sensor around each foot.
 
+**What it deliberately does not include: mounts for the electronics.** There
+is no support, rail or bracket for the Raspberry Pi, the ESP32, the PCA9685
+boards, the battery, the buck converter or the cables (only the servos, the
+screen, the camera window and the switch have their place). I did not want to
+freeze one particular setup: put in the components you like, and print your
+own ad-hoc mounts for them. Later on, I am considering a custom PCB; no
+promises.
+
 ## Install and run the generator
 
 You need a recent Python 3 (I use 3.14). I run it on Windows 11; it was
@@ -148,7 +171,11 @@ python cad/ui.py                    # opens http://127.0.0.1:7860 in your browse
 4. Print the new files from `body/stl/` (or from the zip). Orientation and
    supports for each part are in
    [robot guide 01](docs/guides/robot/01-print-and-assemble.md).
-5. **Default values** resets the sliders. Your settings are saved in
+5. **Test pieces** makes small pieces cut from the real parts (a hip pocket,
+   the screen ring, a clip and its seat) to check the fits in minutes before
+   printing the base. The standard ones are already in
+   [`body/test_pieces/`](body/test_pieces/CONTENTS.md).
+6. **Default values** resets the sliders. Your settings are saved in
    `body/settings.json` (only what differs from the defaults), so you can
    share a configuration as one file.
 
@@ -165,8 +192,12 @@ details, every setting and how the version numbers work are in
 
 - A 3D printer: PLA for the body, TPU for the six foot caps. The standard
   base needs a bed of about 271 x 291 mm.
-- 18 servos: 12x DS3218MG (hips and ankles) and 6x DFRobot SER0066 / FT6325M
-  (knees). The pockets are made for these.
+- 18x DS3218MG servos, the same model on every joint (hips, knees, ankles).
+  They are easy to find and the pockets are made for them.
+- **Do not use MG996R servos, and do not try to save money on the servos.**
+  I started with them and it was nothing but trouble: jitter, poor
+  precision, burnt-out servos. Cheap servos here mean buying twice: you will
+  end up replacing them with good ones, so buy good ones the first time.
 - 18 695ZZ bearings (5 x 13 x 4), M5 screws for the pivots, M3 screws for
   the servo tabs and the foot caps.
 
@@ -192,8 +223,16 @@ The body is really still in development. In plain words:
 - **Print clearances are set for my printer** (servo pockets, clips, glue
   gaps). If a part is too tight or too loose, change its clearance in the
   generator and reprint it.
-- **Only standard-size servos** (40 x 20 mm case) are supported, and only the
-  DS3218MG and SER0066 were used.
+- **No mounts for the electronics yet** (Pi, ESP32, PCA9685, battery, buck
+  converter): everyone is free to fit their own components and print their
+  own mounts. A custom PCB is a possible future step.
+- **The coxa for the DS3218MG knee was never tested on my robot.** My hips
+  and ankles are DS3218MG, but my knees still use an older servo model
+  (SER0066) that is harder to find, with its own coxa. The DS3218MG coxa is the
+  same part with the servo tabs moved, drawn from the servo's dimensions:
+  print one leg first and check it.
+- **Only standard-size servos** (40 x 20 mm case) are supported. MG996R servos
+  are not recommended (see [Hardware](#hardware-part-1)).
 - **The pressure sensor in the foot caps is not fitted**, and its thickness
   was never checked.
 
@@ -209,7 +248,8 @@ What the robot does:
 
 - Walks with three gaits (tripod, tetrapod, metachronal) from a Bluetooth
   gamepad or from a web page on your phone, with body postures (roll, pitch,
-  yaw, height, translation) and an obstacle crossing mode.
+  yaw, height, translation), an obstacle crossing mode and a turbo for short
+  sprints. A foot on the ground stays where it is: it does not slide.
 - A round GC9A01 screen is its eye: several skins (Rocky's eyes, a realistic
   eye, a HAL 9000 style eye, a scanner, your own image or color).
 - Live MJPEG camera stream, viewable in a browser.
@@ -221,6 +261,8 @@ What the robot does:
 ## Hardware (part 2)
 
 - The printed body and the 18 servos from [part 1](#part-1-the-3d-body).
+  **No MG996R, and no cheap servos**: jitter, poor precision, burnt-out
+  servos in my case. Saving money here means buying twice.
 - Raspberry Pi 3B+, generic ESP32 DevKit (ESP32-WROOM-32), 2x PCA9685
   16-channel PWM boards.
 - 3S LiPo battery (2200 mAh, XT60), XL4016 buck converter set to 6 V for
@@ -253,7 +295,7 @@ you will most likely have to change, and where.
 
 | What | Author's setup | Where to change it |
 |---|---|---|
-| Gamepad | 8BitDo Ultimate 2C, Switch mode ("Pro Controller") | Button mapping: `robot/gamepad_bridge.py`. Bluetooth address: `GAMEPAD_MAC` in `robot/settings.conf` |
+| Gamepad | 8BitDo Ultimate 2C, Switch mode ("Pro Controller") | Button mapping: `robot/pad_mapping.py` (one table). Bluetooth address: `GAMEPAD_MAC` in `robot/settings.conf` |
 | Camera | Waveshare IMX219-120 (wide angle) on the CSI port | `robot/camera_stream.py`, `/boot/firmware/config.txt` (`camera_auto_detect=0`, `dtoverlay=imx219`) |
 | Round screen | GC9A01 240x240, SPI0 | Pins in `robot/display/gc9a01.py`, skins in `robot/display/skins.py` |
 | Body dimensions | Rocky body, default settings (part 1) | Dimensions, servo calibration, limits and gaits: `robot/config.py` (and the matching values in `firmware/esp32_hexapod/esp32_hexapod.ino`). The printed parts themselves: the generator of part 1 |
@@ -270,9 +312,13 @@ rough, in plain words (and the improvements I plan are in
   It works, but it is not ideal.
 - **No fuse on the battery** in my build. You should add one (see
   [docs/wiring.md](docs/wiring.md)).
-- **Some gamepad codes were never confirmed** on the real pad (D-pad gaits,
-  right stick click, the "curious" hold on Y). See the comments in
-  `robot/gamepad_bridge.py`.
+- **The robot code was moved to the new body very recently** (December 2026).
+  Standing up, walking, the postures, the emotes and the turbo work on my
+  robot, but the code published here is a cleaned-up version, with neutral
+  calibration values and the DS3218MG scale on every joint: that exact
+  version ran in the tests and in the simulators, not on the robot. Do the
+  first power-up on a stand ([robot guide 05](docs/guides/robot/05-calibration.md)).
+- **The turbo is for a few steps only.** Held for long, it heats the servos.
 - **A distance sensor is supported by the code but not fitted.**
   `robot/tof.py` and the obstacle stop in the autonomy mode are
   experimental and were never tested on the robot.

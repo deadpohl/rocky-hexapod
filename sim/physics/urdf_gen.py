@@ -149,6 +149,97 @@ def joint_xml(name, parent, child, xyz, rpy, axis, lo_deg, hi_deg):
 
 
 def generate():
+    """The real parts of the CAD if meshes/ exists (import_cad.py), otherwise a
+    model with simple shapes."""
+    info_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "meshes", "cad_info.json")
+    if os.path.exists(info_path):
+        return generate_cad(info_path)
+    return generate_simple()
+
+
+def generate_cad(info_path):
+    """URDF with the real parts (meshes/*.obj, frames of import_cad.py).
+
+    Visuals = full meshes. Collisions: body, coxa and femur = their mesh; tibia =
+    ONLY the foot ball (radius FOOT_RADIUS_MM): the convex hull of a tibia
+    touches the ground by a corner and spoils the slip measurements. So a tibia
+    BLADE hitting something else is not seen.
+    Masses and centers of mass: cad_info.json (estimates, to replace by weighing)."""
+    import json
+    with open(info_path, encoding="utf-8") as f:
+        info = json.load(f)
+    mass, com = info["masses_kg"], info["com_mm"]
+    cox = config.COXA_LENGTH * M
+    fem = config.FEMUR_LENGTH * M
+    tib = config.TIBIA_LENGTH * M
+    foot_r = config.FOOT_RADIUS_MM * M
+
+    def xyz(v):
+        return " ".join(f"{c * M:.5f}" for c in v)
+
+    def mesh(name):
+        return f'<mesh filename="meshes/{name}.obj"/>'
+
+    def link(name, m, inertia, com_xyz, visual, collision, color):
+        ixx, iyy, izz = inertia
+        s = f'  <link name="{name}">\n'
+        s += (f'    <inertial><origin xyz="{com_xyz}"/><mass value="{m:.4f}"/>'
+              f'<inertia ixx="{ixx:.6g}" iyy="{iyy:.6g}" izz="{izz:.6g}" ixy="0" ixz="0" iyz="0"/></inertial>\n')
+        s += f'    <visual><origin xyz="0 0 0"/><geometry>{visual}</geometry><material name="{color}"/></visual>\n'
+        for geom, origin in collision:
+            s += f'    <collision><origin xyz="{origin}"/><geometry>{geom}</geometry></collision>\n'
+        return s + "  </link>\n"
+
+    u = ['<?xml version="1.0"?>\n<robot name="rocky">\n']
+    for name, rgba in (("dark", "0.16 0.17 0.19 1"), ("teal", "0.35 0.78 0.67 1"),
+                       ("grey", "0.45 0.5 0.55 1"), ("red", "0.9 0.15 0.15 1")):
+        u.append(f'  <material name="{name}"><color rgba="{rgba}"/></material>\n')
+    bx, by = config.BODY_LENGTH * M + 0.06, config.BODY_W_MID * M
+    # collision of the body: convex decomposition (V-HACD, import_cad.py). One hull
+    # alone would swallow the hips and touch the six femurs at rest.
+    def col(name):
+        return f"{name}_col" if os.path.exists(os.path.join(os.path.dirname(info_path), f"{name}_col.obj")) else name
+    body_col = col("body_cad")
+    u.append(link("body", mass["body"], box_inertia(mass["body"], bx, by, 0.08), xyz(com["body"]),
+                  mesh("body_cad"), [(mesh(body_col), "0 0 0")], "dark"))
+    # "Front" marker, no collision
+    front_x = max(m[0] for m in config.LEG_MOUNTS) * M + 0.040
+    u.append(f'  <joint name="nose" type="fixed"><origin xyz="{front_x:.5f} 0 0.06"/>'
+             f'<parent link="body"/><child link="nose_link"/></joint>\n')
+    u.append('  <link name="nose_link"><inertial><mass value="0.001"/>'
+             '<inertia ixx="1e-8" iyy="1e-8" izz="1e-8" ixy="0" ixz="0" iyz="0"/></inertial>'
+             '<visual><geometry><box size="0.02 0.015 0.01"/></geometry><material name="red"/></visual></link>\n')
+
+    NEUTRAL_MARGIN_DEG = 130.0   # wide URDF limits: the real clamp is in ik.solve_leg
+    for i, (mx, mz, base_ang, _grp, label) in enumerate(config.LEG_MOUNTS):
+        side = "L" if label.startswith("L") else "R"
+        mirror = (lambda v: v) if side == "L" else (lambda v: [v[0], -v[1], v[2]])
+        c_lo, c_hi = config.joint_limits(label, "coxa")
+        u.append(joint_xml(f"{label}_coxa", "body", f"{label}_coxa_link",
+                           f"{mx*M:.5f} {mz*M:.5f} 0", f"0 0 {radians(base_ang):.5f}",
+                           "0 0 1", c_lo - 10, c_hi + 10))
+        u.append(link(f"{label}_coxa_link", mass["coxa"], rod_inertia(mass["coxa"], cox, LEG_R),
+                      xyz(mirror(com["coxa"])), mesh(f"coxa_{side}"), [(mesh(col(f"coxa_{side}")), "0 0 0")], "dark"))
+        u.append(joint_xml(f"{label}_femur", f"{label}_coxa_link", f"{label}_femur_link",
+                           f"{cox:.5f} 0 0", "0 0 0", "0 -1 0", -180 + 1, 180 - 1))
+        u.append(link(f"{label}_femur_link", mass["femur"], rod_inertia(mass["femur"], fem, LEG_R),
+                      xyz(mirror(com["femur"])), mesh(f"femur_{side}"), [(mesh(col(f"femur_{side}")), "0 0 0")], "dark"))
+        # tibia: same axis; q_tibia = -(angle of the ankle -> ball line), see run_pybullet.wire_to_joints
+        u.append(joint_xml(f"{label}_tibia", f"{label}_femur_link", f"{label}_tibia_link",
+                           f"{fem:.5f} 0 0", "0 0 0", "0 -1 0", -180 + 1, NEUTRAL_MARGIN_DEG))
+        u.append(link(f"{label}_tibia_link", mass["tibia"], rod_inertia(mass["tibia"], tib, 0.012),
+                      xyz(mirror(com["tibia"])), mesh(f"tibia_{side}"),
+                      [(f'<sphere radius="{foot_r:.5f}"/>', f"{tib:.5f} 0 0")], "teal"))
+
+    u.append("</robot>\n")
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hexapod.urdf")
+    with open(out, "w", encoding="utf-8") as f:
+        f.write("".join(u))
+    total = mass["body"] + 6 * (mass["coxa"] + mass["femur"] + mass["tibia"])
+    print(f"OK -> {out}  (CAD parts, estimated total mass {total:.2f} kg)")
+
+
+def generate_simple():
     cox = config.COXA_LENGTH * M
     fem = config.FEMUR_LENGTH * M
     tib = config.TIBIA_LENGTH * M

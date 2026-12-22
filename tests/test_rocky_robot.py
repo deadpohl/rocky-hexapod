@@ -83,9 +83,6 @@ def test_describe_button_keeps_control_and_signals_the_pc():
     a.describe()
     a.describe()
     assert a.active and a.describe_seq == 2 and a.halt_seq == 0, "X: no STOP, no exit"
-    _hal_behavior()   # fake spidev/lgpio, as for every first import of gamepad_bridge
-    import gamepad_bridge
-    assert gamepad_bridge.DESCRIBE_BUTTON == gamepad_bridge.CROSSING_HOLD_BUTTON
 
 
 def test_gamepad_sticks_move_rocky_without_exiting_mode():
@@ -885,5 +882,3 @@ def test_l1_y_hands_control_back_fresh():
     assert aut.enter() and aut.fresh_seq == 0, "L1 + B : pas a neuf"
     aut.active = False
     assert aut.enter(fresh=True) and aut.fresh_seq == 1
-    import gamepad_bridge
-    assert gamepad_bridge.AUTONOMY_FRESH_BUTTON == gamepad_bridge.EMOTE_Y_BUTTON

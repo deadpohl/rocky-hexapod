@@ -7,9 +7,13 @@
 Goal: every joint of your robot matches the model in `robot/config.py`, so
 the six legs move the same way and the robot stands level.
 
-The values in `robot/config.py` (`SERVO_TRIM_DEG`, `REST_FEMUR_DEG`,
-`REST_TIBIA_DEG`, `SERVO_LIMITS_DEG`) are **the author's robot**. Yours will
-differ: redo every step.
+`robot/config.py` ships with neutral values: every trim at 0, the same joint
+limits on the six legs, and the directions of a robot assembled like the
+author's. The horns never land exactly on the center, so **do every step** on
+your robot.
+
+All angles start from one **reference pose**, the one you mount the horns in:
+coxa in line with its hip, femur horizontal, tibia blade square to the femur.
 
 ## Before you start
 
@@ -29,61 +33,76 @@ differ: redo every step.
 
 ## Steps, in order
 
-1. **Check the wiring.** `diagnostics/channel_id.py` wiggles each of the
-   18 indexes in turn and asks which joint moved. Fix the wiring or
-   `PCA[]`/`CH[]` in the firmware until all 18 match.
-2. **Check the angle scale (only with other servo models).** The firmware
-   converts degrees to pulses with one scale per servo model (`CMAX - CMID`
-   counts per 90 degrees). With servos other than DS3218MG and SER0066,
-   measure it on one servo of each model:
+1. **Check every servo, horns not fixed.** One servo at a time makes +10 then
+   -10 degrees; Enter for the next one, `n` if it does not answer or if
+   another one moves (fix the wiring, or `PCA[]`/`CH[]` in the firmware):
+
+   ```bash
+   venv/bin/python calibration/bringup.py check
+   ```
+
+2. **Angle scale (only with other servos than the DS3218MG).** Measure it on
+   one servo, then update `CMIN`/`CMAX` in the firmware, reflash
+   ([guide 03](03-esp32-firmware.md)), and copy the same scale into
+   `_FW_SCALE_PER_90DEG` in `robot/config.py` (the two files must agree):
 
    ```bash
    venv/bin/python diagnostics/diag_measure_scale.py L1 tibia
-   venv/bin/python diagnostics/diag_measure_scale.py L1 femur
    ```
 
-   then update `CMIN`/`CMAX` in the firmware and reflash
-   ([guide 03](03-esp32-firmware.md)), and copy the same scale into
-   `_FW_SCALE_PER_90DEG` in `robot/config.py` (the two files must agree).
-3. **Mount the horns at the electrical center.** Each script centers one
-   joint on all six legs and leaves the others relaxed:
+3. **Mount the horns at the electrical center.** The servos hold their center
+   while you fit the horns, as close to the reference pose as the splines
+   allow, and screw them:
 
    ```bash
-   venv/bin/python calibration/center_coxas.py
-   venv/bin/python calibration/center_femurs.py
-   venv/bin/python calibration/center_tibias.py
+   venv/bin/python calibration/bringup.py center --joint coxa    # then femur, then tibia
    ```
 
-   Fit the horns and legs as close to the reference position as the splines
-   allow, and screw them.
-4. **Per-servo trim.** `calibration/trim_servo.py` adjusts, leg by leg, the
-   small offset left by the horn splines (`SERVO_TRIM_DEG`). No reflash
-   needed.
-5. **Rest pose.** `calibration/set_rest_offset.py` sets `REST_FEMUR_DEG`
-   and `REST_TIBIA_DEG` (shared by the six legs) so the body sits at
-   `BODY_HEIGHT_DEFAULT` with the feet flat. Watch the whole robot; aim for
-   a comfortable pose with margin on both sides, not a mechanical stop.
-6. **Joint limits.** `calibration/measure_joint_limits.py` pushes each joint
-   slowly toward its stop and writes the absolute limits
-   (`SERVO_LIMITS_DEG`). For one joint, step by step:
+4. **Directions.** Each joint moves by +10 degrees and the script says what
+   you should see (coxa: left legs toward the rear, right legs toward the
+   front; femur: the knee goes up; tibia: the foot comes closer to the body).
+   Wrong ones are fixed in `SERVO_DIR` if you agree:
 
    ```bash
-   venv/bin/python diagnostics/diag_find_limit.py <leg> <joint> <direction> [step_deg]
+   venv/bin/python calibration/bringup.py directions
    ```
 
-   Measure with the final build (feet pads, cable sleeves).
-7. **Leg height against the ground.** Robot **suspended**, feet just above
-   a flat surface: `calibration/calibrate_ground_level.py` corrects the
-   leg-to-leg height offsets that the body weight hides once standing.
-8. **Body level.** Robot **standing on the ground**, a bubble level on the
-   chassis: `calibration/calibrate_body_level.py` sets
+5. **Per-servo trim.** `calibration/trim_servo.py` removes the small offset
+   left by the horn splines (`SERVO_TRIM_DEG`), joint by joint, the leg being
+   held in the reference pose. A square and a level help a lot.
+6. **Joint limits.** Each joint goes slowly toward its limits; Enter while it
+   moves = stop and go back. One leg is enough, the parts are the same. If
+   nothing touched, the limits of the six legs are written with your trims
+   (`SERVO_LIMITS_DEG`):
+
+   ```bash
+   venv/bin/python calibration/bringup.py limits
+   venv/bin/python calibration/bringup.py limits --joint femur --manual   # you choose the limit
+   ```
+
+   Measure with the final build (foot caps, cables).
+7. **Stand up.** Slowly, one step per Enter: first on the stand, then on the
+   ground. Ctrl+C releases everything (on the ground, the body drops):
+
+   ```bash
+   venv/bin/python calibration/bringup.py stand
+   ```
+
+8. **Leg height against the ground (only if a foot floats).** Robot
+   **suspended**, feet just above a flat surface:
+   `calibration/calibrate_ground_level.py`.
+9. **Body level.** Robot **standing on the ground**, a bubble level on the
+   body: `calibration/calibrate_body_level.py` sets
    `BODY_ROLL_TRIM_DEG` / `BODY_PITCH_TRIM_DEG`.
 
-`calibration/calibrate_pwm_range.py` (per-servo CMIN/CMAX from the
-mechanical stops) is older than the per-model scale of step 2; the firmware
-comments explain why per-servo scales made the legs slip.
-`calibration/calibrate_servo.py` is obsolete (direct PCA9685 access from
-the Pi).
+There is no rest pose to set: it is computed from the leg lengths,
+`BODY_HEIGHT_DEFAULT` and `REST_REACH` (how far the feet stand from the hips).
+
+Try `bringup.py --mock <command>` first if you want to see what a step asks
+without moving anything. The other scripts of `calibration/` are older tools:
+`center_*.py`, `measure_joint_limits.py` and `calibrate_pwm_range.py` still run
+but you do not need them, `set_rest_offset.py` and `calibrate_servo.py` are
+obsolete.
 
 If the robot is slumped after a sudden relax,
 `diagnostics/safe_start.py` straightens it gently.

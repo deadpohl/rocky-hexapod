@@ -140,7 +140,7 @@ class Autonomy:
         self._burst_block_until = 0.0
         self._user_drive_t = 0.0
         self.pad_lost_seq = 0   # changes on each gamepad loss (Rocky says it, see pad_lost)
-        self._prank_until = 0.0  # full speed allowed until (see PRANK_FULL_SPEED_S)
+        self._dash_until = 0.0  # full speed allowed until
         self.fresh_seq = 0      # changes on each L1 + Y: Rocky starts from scratch (see enter)
         self.describe_seq = 0   # changes on each X press in autonomous mode (see describe)
         self.tof = tof.get()
@@ -258,7 +258,7 @@ class Autonomy:
         now = time.monotonic() if now is None else now
         if now < self._halt_until:
             return 0.0, 0.0, 0.0, 0.0
-        lim = 1.0 if now < self._prank_until else ROCKY_MAX_STICK   # prank: full speed (see PRANK_FULL_SPEED_S)
+        lim = 1.0 if now < self._dash_until else ROCKY_MAX_STICK   # full speed while a dash is allowed
         lx, ly, ry = (_clamp(v, lim) for v in (lx, ly, ry))
         rx = _clamp(rx, ROCKY_MAX_TURN)
         if ly < -_TRANSLATE_EPS and self.tof.blocked():

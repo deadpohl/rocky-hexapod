@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """
 hexapod_link.py -- Client for the hexapod's WebSocket server
-(F:\\Projets\\Hexapod\\Code\\server.py), so Rocky can drive its own body.
+(robot/server.py), so Rocky can drive its own body.
 
 Without a URL: "dry run" mode, commands are shown and nothing is sent. No
 servo moves unless the robot's URL is explicitly passed.

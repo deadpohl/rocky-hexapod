@@ -9,9 +9,8 @@ Kept in a SEPARATE file to touch main.py/server.py/control_modes.py as little
 as possible. Reuses mechanisms already proven on the robot:
   - main.py::Hexapod.play_emote(): how to coexist with control_step
     (_driver_busy lock, direct driver writes, _reset_foot_state on exit).
-  - main.py::Hexapod.enter_videogame_pose()/exit_videogame_pose(): precedent
-    for touching ControlModes._pose_target/.mode from outside
-    control_modes.py.
+  - ControlModes._pose_target/.mode are touched from outside control_modes.py
+    (see enter / exit).
   - ik.py::solve_body_pose()/unsolve_body_pose(): the "fixed feet" mechanism
     used everywhere else (gait, emotes, postures).
   - emote_core.clamp_to_limits() / config.joint_limits(): the existing
@@ -79,7 +78,7 @@ class PoseBuilder:
         self.keyframes = []
 
     # ------------------------------------------------------------------ #
-    # Enter / exit, same pattern as play_emote() + enter_videogame_pose()
+    # Enter / exit, same pattern as play_emote()
     # ------------------------------------------------------------------ #
     def enter(self):
         """Starts a session from the robot's ACTUAL current pose (whatever it
@@ -105,8 +104,7 @@ class PoseBuilder:
             wires_list, full["dx"], full["dy"], full["dz"],
             full["roll"], full["pitch"], full["yaw"], body_height=self.body_height)
         self._wires = dict(current)
-        # Force the "marche" (walk) mode (same pattern as
-        # enter_videogame_pose): no direct effect while control_step is not
+        # Force the "marche" (walk) mode: no direct effect while control_step is not
         # running, but it stops a stick left in "posture"/"posture2" mode from
         # overwriting _pose_target as soon as the session ends.
         self._pre_mode = self.hx.modes.mode

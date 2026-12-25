@@ -286,6 +286,10 @@ Do [guide 01, print and assemble](docs/guides/robot/01-print-and-assemble.md)
 Reference: [hardware (bill of materials)](docs/hardware.md#part-2-the-electronics-and-the-robot),
 [wiring](docs/wiring.md), [architecture](docs/architecture.md#part-2-the-electronics-and-the-robot).
 
+> **Keep the robot on a network you trust.** Its web page, its WebSocket and
+> its camera stream have no password: anybody on the same wifi can drive the
+> robot, watch the camera or shut the Pi down. Never expose it to the internet.
+
 ## Things to adapt (part 2): this is my own gear
 
 The code is written for the author's exact hardware and setup. Here is what

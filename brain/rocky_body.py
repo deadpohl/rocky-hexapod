@@ -102,7 +102,7 @@ LAUGH_S = 1.3          # laugh (control_modes.LAUGH_COUNT x LAUGH_PERIOD_S, + ma
 POSE_KEYS = ("tilt", "yaw", "roll", "back", "height", "nose")   # rocky_look overlays (see _pose)
 LEAN_ROLL_DEG = 8.0    # roll 1 = control_modes.LEAN_ROLL_MAX_DEG
 STEPS = ("walk", "turn", "look", "dash")   # actions where the legs move (see stepping)
-# The dash goes at full speed (the robot allows it right after ZL, see autonomy.PRANK_FULL_SPEED_S)
+# The dash goes at full speed when the robot allows it (see autonomy._dash_until)
 DASH_SPEED = 1.0
 # Posture layers, so reactions do not step on each other: each reaction has
 # its layer, and for each axis the highest priority layer that set it wins
@@ -310,7 +310,7 @@ class RockyBody:
 
     def marker(self):
         """Event set when the body queue reaches this point: what was asked
-        before is done, what follows starts (prank: the dash starts)."""
+        before is done, what follows starts."""
         reached = threading.Event()
         self.queue.put(("signal", reached))
         return reached
@@ -551,8 +551,7 @@ class RockyBody:
 
     def _walk(self, seconds, speed=None):
         """seconds < 0: walk backward ("back up a little"). Cut short
-        (cancel_moves): no settling wait, what follows starts at once (blue
-        screen prank: it collapses as soon as it "crashes")."""
+        (cancel_moves): no settling wait, what follows starts at once."""
         if self._ready_to_move() and not self._cancelled():
             if self.link.walk(abs(seconds), speed or self.walk_speed, backward=seconds < 0) is not False:
                 time.sleep(self.settle_seconds)

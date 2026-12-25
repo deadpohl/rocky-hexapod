@@ -1,5 +1,10 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
-# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 AND CC-BY-NC-4.0
+#
+# The speech rules (word lists and rewriting rules) are adapted from
+# rocky_say.py, https://github.com/Kuberwastaken/rocky-tts, original script by
+# Pedram Amini, CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/).
+# Changes: rewritten as a module, French version and more rules added.
 """
 rocky_speak.py -- Rocky's speech style: rewrites the LLM's sentences
 ("Rocky-speak"), in English and in French. Pure module (re only).

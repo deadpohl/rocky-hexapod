@@ -45,8 +45,8 @@ def pad(monkeypatch):
     robot = types.SimpleNamespace(
         standing=True, modes=modes, high_step_test=False, set_gait=call("gait"), set_crossing_hold=call("crossing"),
         set_curious_hold=call("curious"), set_turbo_hold=call("turbo"), set_high_step_test=call("high_step"),
-        stop_walking=call("stop_walking"), play_emote=call("emote"), enter_videogame_pose=call("pose_on", True),
-        exit_videogame_pose=call("pose_off"), sit_down=call("sit"), stand_up=call("stand"))
+        stop_walking=call("stop_walking"), play_emote=call("emote"),
+        sit_down=call("sit"), stand_up=call("stand"))
     aut = types.SimpleNamespace(active=False, enter=call("rocky"), halt=call("halt"), describe=call("describe"),
                                 exit=call("exit"), user_sticks=lambda *a: True)
     monkeypatch.setattr(autonomy, "of", lambda r: aut)

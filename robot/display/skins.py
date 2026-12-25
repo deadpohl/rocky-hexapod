@@ -259,7 +259,7 @@ class _EyeRenderer:
             arr = np.asarray(im, dtype=np.float32)
             if size <= big:
                 # "sclera" margin: pure white, matching the background of the
-                # source photo (already pure white) to avoid a visible seam
+                # source image (already pure white) to avoid a visible seam
                 canvas = np.full((big, big, 3), 255.0, dtype=np.float32)
                 off = (big - size) // 2
                 canvas[off:off + size, off:off + size] = arr
@@ -501,7 +501,7 @@ class _EyeRenderer:
 
 
 class RealisticEyeSkin(Skin):
-    """Realistic eye (photo texture, deliberately a bit creepy). Reuses
+    """Realistic eye (generated iris, see make_iris.py; deliberately a bit creepy). Reuses
     HalBehavior as is (duck typing on _EyeRenderer, see its docstring): same
     waking/sleeping/direction following as HalSkin, but a photo rendering
     (spherical projection, no eyelid) instead of a procedural gradient.

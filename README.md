@@ -240,7 +240,9 @@ The body is really still in development. In plain words:
 
 *Solid. Works on its own, no PC needed.*
 
-<a href="https://www.instagram.com/_deadpohl_/reel/Dc6MoHHtRJ-/"><img src="docs/media/robot-video.jpg" width="270" alt="Video: building the hexapod (on Instagram)"></a>
+<a href="https://www.instagram.com/_deadpohl_/reel/Dc6MoHHtRJ-/"><img src="docs/media/robot-render.jpg" width="270" alt="3D render of Rocky, click for the build video (on Instagram)"></a>
+
+*3D render. Click it for the video on Instagram.*
 
 What the robot does:
 
@@ -336,7 +338,9 @@ rough, in plain words (and the improvements I plan are in
 
 *Experimental and optional. Connects to the robot over wifi.*
 
-<a href="https://www.instagram.com/reel/DejxvZ4NLlp"><img src="docs/media/brain-video.jpg" width="270" alt="Video: talking with Rocky (on Instagram)"></a>
+<a href="https://www.instagram.com/reel/DejxvZ4NLlp"><img src="docs/media/brain-render.jpg" width="270" alt="3D render of Rocky, click for the video of a conversation (on Instagram)"></a>
+
+*3D render. Click it for the video on Instagram.*
 
 What the brain does:
 

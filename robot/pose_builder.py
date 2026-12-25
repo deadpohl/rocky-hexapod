@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """
 pose_builder.py -- Live control tool for the real robot, joint by joint AND
-body posture, to build a sequence by hand (climbing or other) that no joint
+body posture, to build a sequence by hand that no joint
 margin computation can validate alone (real static/dynamic stability).
 
 Kept in a SEPARATE file to touch main.py/server.py/control_modes.py as little
@@ -32,7 +32,7 @@ real position of the feet.
 Deliberate simplification: the transient overlays of control_modes.py ("look"
 tilt _look_tilt/_look_yaw, hula) are NOT replicated here, only the permanent
 chassis trim (BODY_ROLL_TRIM_DEG/PITCH_TRIM_DEG). No effect as long as those
-overlays are near zero on entry (the normal case when building a climbing
+overlays are near zero on entry (the normal case when building a
 sequence); to revisit if the pose builder ever needs to start during an
 active idle animation.
 """
@@ -83,7 +83,7 @@ class PoseBuilder:
     def enter(self):
         """Starts a session from the robot's ACTUAL current pose (whatever it
         is: no need to be at rest/neutral, that is the point: resuming a
-        climb in progress). Returns True if the session started."""
+        session in progress). Returns True if the session started."""
         if self.active:
             return True
         if not self.hx.standing or self.hx.walking:
@@ -273,7 +273,7 @@ class PoseBuilder:
             raise ValueError("no keyframe captured")
         os.makedirs(EMOTES_DIR, exist_ok=True)
         emote = {"name": name,
-                 "description": "Captured with pose_builder.py (climbing mode)",
+                 "description": "Captured with pose_builder.py",
                  "body_height": self.body_height,
                  "loop": bool(loop),
                  "keyframes": self.keyframes}

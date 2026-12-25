@@ -223,7 +223,7 @@ class Hexapod:
         self._curious_thread = None
 
         # Live "pose builder" driving (see pose_builder.py): build a sequence
-        # by hand (climbing mode) directly on the real robot, joint by joint
+        # by hand directly on the real robot, joint by joint
         # plus body posture with fixed feet, because a sequence computed in
         # simulation alone cannot be validated (real stability is not
         # captured by the joint margins). Separate file, almost no logic here.

@@ -110,23 +110,7 @@ want in `body/settings.json` and run `python cad/build_all.py`. Versions
 | `Z_CAM` | 26 | height of the camera window center | base, shell |
 | `SWITCH_D` | 20 | diameter of the round switch | base, shell |
 | `CAP` | 0.5 / 2 / 26 / 8 | TPU foot cap: clearance (= sensor thickness), wall, height, screw position | tibia, foot cap |
-| `PEN` | 12 / -31 / 6 / 30 / 0.15 | pen holder: largest pen diameter, pen offset from the body axis (- = right), pressure travel, guide height, sliding clearance | pen mount, pen carriage |
 | `POSE` | 45 / 55 deg | pose of the assembly (femur lift, knee bend) | none |
-
-**Pen holder (plotter option).** Rocky draws crouched close to the sheet, feet
-on the ground, by moving his body. The pen stands just in front of the front
-face, on his right of the screen, held low: it only sticks out about 3 cm under
-the holder (no lever, no wobble), and its upper part goes up along the face, out
-of the camera's view. `pen_mount` screws under the front of the plate: its lip
-rests against the front edge of the plate, use the flange as the template to
-drill 4 x 3.4 mm holes (M3 screws, nuts inside the body; the spots were chosen
-clear of the cable slot and the walls). `pen_carriage` slides in the guide, in
-front of the plate: put it in from the top, its ear in the front slot, then the
-two M3 screws through the slot (M3 nuts slid in from the side) press the pen into
-a V, any pen up to `PEN.d_max`. A small rubber band from the groove of the ear
-down to the hook under the guide gives the pressure. Both parts print flat face
-down (`stl/print/`), PLA is fine. The pen is lifted by raising the body: no
-servo.
 
 **Servos:** only standard size servos (40 x 20 mm case, like the DS3218) are
 supported; you set their measured heights. The MG996R has the same case, but

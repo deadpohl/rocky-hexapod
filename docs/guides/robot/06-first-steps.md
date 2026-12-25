@@ -57,7 +57,7 @@ The page `http://<pi>:8000/mapping` shows the mapping that is really running.
 |---|---|
 | `/` | Driving page for a phone in landscape: two virtual joysticks, camera in the background, stand, emergency stop (ESTOP) and re-arm (ARM), mode, pose reset, gaits, speed and height sliders, next eye skin, video recording, theatrical wake-up and shutdown, Pi shutdown |
 | `/classic` | Older UI with sliders and telemetry |
-| `/climb` | Pose builder (below) |
+| `/pose` | Pose builder (below) |
 | `/skin` | Custom eye: a solid color or your own image (resized to 240x240) |
 | `/status` | Robot state as JSON |
 
@@ -88,11 +88,11 @@ neutral pose.
 
 ## Pose builder
 
-`http://<pi>:8000/climb` moves the real robot joint by joint, foot by foot,
+`http://<pi>:8000/pose` moves the real robot joint by joint, foot by foot,
 or the whole body with the feet fixed, to build a sequence by hand (for
-example a climbing move).
+example a new emote).
 
-1. Robot standing. Open `/climb` and enter the pose builder.
+1. Robot standing. Open `/pose` and enter the pose builder.
 2. Nudge the body, a joint or a foot until the pose looks right.
 3. Capture a keyframe (duration, hold, easing, foot lift). Repeat.
 4. Export with a name: it is saved as `robot/emotes/<name>.json`, playable

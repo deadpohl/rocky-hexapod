@@ -66,12 +66,6 @@ GROUPS = [
   ('DS3218', 'bottom_to_tab', 'Servo hanche / cheville : fond → dessous des pattes (mm)', 'Hip / ankle servo: bottom → underside of tabs (mm)', 20, 35, 0.1, 'DS3218 : 27,5 mesuré', 'DS3218: 27.5 measured'),
   ('DS3218', 'bottom_to_horn_top', 'Servo hanche / cheville : fond → dessus du palonnier (mm)', 'Hip / ankle servo: bottom → top of horn (mm)', 40, 55, 0.1, 'DS3218 : 47,5', 'DS3218: 47.5'),
   ('SER0066', 'bottom_to_tab', 'Servo genou : fond → dessous des pattes (mm)', 'Knee servo: bottom → underside of tabs (mm)', 25, 38, 0.1, 'SER0066 : 32 (pièces coxa simples)', 'SER0066: 32 (plain coxa parts)')]),
- ('Porte-stylo (option traceur)', 'Pen holder (plotter option)', [
-  ('PEN', 'd_max', 'Ø maximal du stylo (mm)', 'Largest pen Ø (mm)', 6, 16, 0.5, 'tout stylo plus fin tient dans le V', 'any thinner pen sits in the V'),
-  ('PEN', 'y', "Stylo : décalage depuis l'axe (mm, - = à droite)", 'Pen: offset from the axis (mm, - = right)', -34, 34, 0.5, 'hors du champ de la caméra', 'out of the camera view'),
-  ('PEN', 'travel', 'Course de pression (mm)', 'Pressure travel (mm)', 3, 10, 0.5, '', ''),
-  ('PEN', 'guide', 'Hauteur du guide (mm)', 'Guide height (mm)', 22, 40, 1, 'plus haut = moins de jeu, corps plus haut', 'taller = less wobble, body higher'),
-  ('PEN', 'clr', 'Jeu par côté chariot / guide (mm)', 'Clearance per side, carriage / guide (mm)', 0.05, 0.5, 0.05, '', '')]),
  ("Pose de l'assemblage", 'Assembly pose', [
   ('POSE', 'femur', 'Lever du fémur (°)', 'Femur lift (°)', 0, 90, 1, '', ''),
   ('POSE', 'knee', 'Pli du genou (°)', 'Knee bend (°)', 0, 120, 1, '', '')]),

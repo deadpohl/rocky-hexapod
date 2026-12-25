@@ -80,7 +80,7 @@ The Flask server listens on port **8000** (`WEBSOCKET_PORT` in
 | `/` | Driving page (two virtual joysticks, modes, camera, shutdown) |
 | `/classic` | Older tabbed UI (sliders, telemetry) |
 | `/mapping` | Gamepad mapping, generated from `robot/pad_mapping.py` |
-| `/climb` | Pose builder |
+| `/pose` | Pose builder |
 | `/skin` | Custom eye skin (color or image) |
 | `/status` | Robot state as JSON (`standing`, `armed`, `mode`, `sticks`, ...) |
 | `/rocky/heartbeat` | Heartbeat for the brain, returns the same JSON as below |

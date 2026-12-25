@@ -70,10 +70,10 @@ class HexapodServer:
             import pad_mapping
             return render_template('mapping.html', sections=pad_mapping.rows())
 
-        @self.app.route('/climb')
-        def climb():
+        @self.app.route('/pose')
+        def pose_builder_page():
             # Pose builder (see pose_builder.py): live joint-by-joint + posture
-            # control, to build a sequence (climbing mode) by hand on the real
+            # control, to build a sequence by hand on the real
             # robot.
             return render_template('pose_builder.html')
 
@@ -286,7 +286,7 @@ class HexapodServer:
         elif cmd == "pb_export":
             try:
                 path = self.robot.pose_builder.export_emote(
-                    data.get("name", "climb_sequence"), loop=bool(data.get("loop", False)))
+                    data.get("name", "pose_sequence"), loop=bool(data.get("loop", False)))
                 print(f"[CMD] Pose builder export -> {path}")
             except ValueError as e:
                 print(f"[CMD] Pose builder export refused: {e}")

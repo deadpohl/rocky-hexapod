@@ -64,12 +64,6 @@ SWITCH_D = 20.0            # diameter of the round switch (base, shell)
 CAP = dict(sensor_clr=0.5, wall=2.0, height=26.0, screw_from_top=8.0)   # clearance = pressure sensor thickness
 # --- Assembly pose (degrees) ---
 POSE = dict(femur=45.0, knee=55.0)
-# --- Pen holder (pen plotter add-on, in front of the front face, screwed under the plate) ---
-PEN = dict(d_max=12.0,     # largest pen diameter (the V bore takes any smaller one: Bic, Sharpie...)
-           y=-31.0,        # pen to the left (+) / right (-) of the body axis: beside the camera, out of its view
-           travel=6.0,     # pressure travel: the carriage rises against the rubber band
-           guide=30.0,     # guide height, all under the level of the plate (longer = less wobble, body higher)
-           clr=0.15)       # sliding clearance per side, carriage in the guide
 # =====================================================================================
 
 # --- Servos (manufacturer drawings, checked with calipers) ---
@@ -85,8 +79,7 @@ COXA_SLOT = dict(w=7.0, len=15.0)
 
 # ---------- user settings (settings.json): override the defaults above ----------
 TUNABLES = ['FEMUR_LENGTH', 'TIBIA_LENGTH', 'SERVO_CLR', 'SHELL_CLR', 'BEARING_SEAT_CLR', 'PIVOT_TAP_D', 'SERVO_PILOT_D',
-            'CABLE_SLOT', 'SPLIT', 'LATCH', 'SHELL_T', 'SCREEN', 'Z_CAM', 'SWITCH_D', 'CAP', 'POSE', 'DS3218', 'SER0066',
-            'PEN']
+            'CABLE_SLOT', 'SPLIT', 'LATCH', 'SHELL_T', 'SCREEN', 'Z_CAM', 'SWITCH_D', 'CAP', 'POSE', 'DS3218', 'SER0066']
 DEFAULTS = {k: copy.deepcopy(globals()[k]) for k in TUNABLES}
 SETTINGS_FILE = os.environ.get('ROCKY_SETTINGS', os.path.join(HERE, '..', 'settings.json'))
 if os.path.exists(SETTINGS_FILE):

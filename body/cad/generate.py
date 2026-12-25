@@ -19,40 +19,35 @@ ENV = {**os.environ, 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1'}   # Windows
 
 # order in which the scripts run
 STEPS = ['shell_skirt', 'shell_roof', 'screen_support', 'shell', 'base_core', 'base', 'latches', 'base_split',
-         'coxa', 'femur', 'tibia', 'tibia_shell', 'leg_gloves', 'servos', 'assembly']
+         'coxa', 'femur', 'tibia', 'servos', 'assembly']
 # what each script feeds downstream
 DOWN = {'shell_skirt': ['shell_roof'], 'shell_roof': ['shell'], 'screen_support': ['shell', 'base'], 'shell': ['latches'],
         'base_core': ['base'], 'base': ['latches'], 'latches': ['base_split']}
 # setting -> scripts it directly affects
 PARAM_STEPS = {
-    'FEMUR_LENGTH': ['femur', 'leg_gloves'], 'TIBIA_LENGTH': ['tibia', 'tibia_shell'], 'CAP': ['tibia', 'tibia_shell'],
+    'FEMUR_LENGTH': ['femur'], 'TIBIA_LENGTH': ['tibia'], 'CAP': ['tibia'],
     'SERVO_CLR': ['coxa', 'femur'], 'SHELL_CLR': ['base_core', 'shell', 'latches'],
     'BEARING_SEAT_CLR': ['base_core', 'coxa', 'femur'], 'PIVOT_TAP_D': ['coxa', 'femur', 'tibia'],
     'SERVO_PILOT_D': ['base_core', 'tibia'], 'CABLE_SLOT': ['base_core'], 'SPLIT': ['base_core', 'base_split'],
     'LATCH': ['latches'], 'SHELL_T': ['shell_skirt', 'screen_support', 'base_core'],
     'SCREEN': ['screen_support'], 'Z_CAM': ['screen_support', 'shell'], 'SWITCH_D': ['base_core', 'shell'],
-    'POSE': ['assembly'], 'DS3218': ['base_core', 'coxa', 'femur', 'leg_gloves', 'shell', 'servos'], 'SER0066': ['coxa', 'servos']}
+    'POSE': ['assembly'], 'DS3218': ['base_core', 'coxa', 'femur', 'shell', 'servos'], 'SER0066': ['coxa', 'servos']}
 # parts produced by each script
 STEP_PARTS = {'screen_support': ['screen_plug'], 'shell': ['shell_bezel'],'latches': ['base', 'shell', 'clip'], 'base_split': ['base_a', 'base_b', 'base_c', 'splice'],
-              'coxa': ['coxa', 'coxa_right', 'coxa_ds3218', 'coxa_ds3218_right'],'femur': ['femur', 'femur_right'], 'tibia': ['tibia', 'tibia_right', 'cap_tpu'],
-              'tibia_shell': ['tibia_shell'], 'leg_gloves': ['femur_glove', 'femur_glove_right', 'coxa_cap']}
+              'coxa': ['coxa', 'coxa_right', 'coxa_ds3218', 'coxa_ds3218_right'],'femur': ['femur', 'femur_right'], 'tibia': ['tibia', 'tibia_right', 'cap_tpu']}
 PART_NAMES = {
  'fr': {'base': 'Base (une pièce)', 'shell': 'Coque', 'clip': 'Clip de coque (x2)', 'coxa': 'Coxa gauche, genou SER0066 (x3)',
         'femur': 'Fémur gauche (x3)', 'tibia': 'Tibia gauche (x3)', 'coxa_right': 'Coxa droite, genou SER0066 (x3)',
         'femur_right': 'Fémur droit (x3)', 'tibia_right': 'Tibia droit (x3)', 'cap_tpu': 'Capuchon TPU (x6)',
         'base_a': 'Base 3 morceaux : A', 'base_b': 'Base 3 morceaux : B', 'base_c': 'Base 3 morceaux : C',
         'splice': 'Éclisses (base 3 morceaux)', 'screen_plug': "Bouchon d'écran", 'shell_bezel': "Anneau d'écran (à coller)",
-        'coxa_ds3218': 'Coxa gauche, genou DS3218 (x3, conseillée)', 'coxa_ds3218_right': 'Coxa droite, genou DS3218 (x3, conseillée)',
-        'tibia_shell': 'Coque de tibia à clipser (x6, option déco)', 'femur_glove': 'Gant de fémur gauche à clipser (x3, option déco)',
-        'femur_glove_right': 'Gant de fémur droit à clipser (x3, option déco)', 'coxa_cap': 'Capot de coxa à clipser (x6, option déco)'},
+        'coxa_ds3218': 'Coxa gauche, genou DS3218 (x3, conseillée)', 'coxa_ds3218_right': 'Coxa droite, genou DS3218 (x3, conseillée)'},
  'en': {'base': 'Base (one piece)', 'shell': 'Shell', 'clip': 'Shell clip (x2)', 'coxa': 'Left coxa, SER0066 knee (x3)',
         'femur': 'Left femur (x3)', 'tibia': 'Left tibia (x3)', 'coxa_right': 'Right coxa, SER0066 knee (x3)',
         'femur_right': 'Right femur (x3)', 'tibia_right': 'Right tibia (x3)', 'cap_tpu': 'TPU foot cap (x6)',
         'base_a': '3-part base: A', 'base_b': '3-part base: B', 'base_c': '3-part base: C',
         'splice': 'Splice plates (3-part base)', 'screen_plug': 'Screen plug', 'shell_bezel': 'Screen bezel (glued)',
-        'coxa_ds3218': 'Left coxa, DS3218 knee (x3, recommended)', 'coxa_ds3218_right': 'Right coxa, DS3218 knee (x3, recommended)',
-        'tibia_shell': 'Clip-on tibia shell (x6, cosmetic option)', 'femur_glove': 'Clip-on left femur glove (x3, cosmetic option)',
-        'femur_glove_right': 'Clip-on right femur glove (x3, cosmetic option)', 'coxa_cap': 'Clip-on coxa cap (x6, cosmetic option)'}}
+        'coxa_ds3218': 'Left coxa, DS3218 knee (x3, recommended)', 'coxa_ds3218_right': 'Right coxa, DS3218 knee (x3, recommended)'}}
 # messages (fr / en)
 MSG = {
  'fem_min': ('Fémur < 90 mm : le servo de cheville toucherait la coxa.', 'Femur < 90 mm: the ankle servo would hit the coxa.'),
@@ -101,9 +96,7 @@ def check(r, lang='en'):
 FORCE = []                                 # steps to rebuild although no setting changed (command line --rebuild)
 # parts that get a copy turned onto their printing face (outward normal of the face that goes on the bed), in stl/print/:
 # the files in stl/ stay in the assembly frame, which is what the 3MF and the other scripts use
-PRINT_FACE = {'coxa': (1, 0, 0), 'coxa_right': (-1, 0, 0), 'coxa_ds3218': (1, 0, 0), 'coxa_ds3218_right': (-1, 0, 0),
-              'tibia_shell': 'tibia_shell_print.json',   # (free edges on the bed; the normal depends on the tibia length)
-              'femur_glove': (0, 0, 1), 'femur_glove_right': (0, 0, 1), 'coxa_cap': (0, 0, 1)}   # (gloves: top face on the bed)
+PRINT_FACE = {'coxa': (1, 0, 0), 'coxa_right': (-1, 0, 0), 'coxa_ds3218': (1, 0, 0), 'coxa_ds3218_right': (-1, 0, 0)}
 
 def _print_copies(changed):
     import trimesh

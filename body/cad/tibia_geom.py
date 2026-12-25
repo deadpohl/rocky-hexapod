@@ -1,6 +1,6 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Shape of the tibia blade, shared by tibia.py (the part) and tibia_shell.py (the clip-on shell that hugs it).
+"""Shape of the tibia blade, used by tibia.py.
 Frame: ankle axis = origin, rotation axis // Y, Z up, foot toward -Z. Nothing is built or exported here."""
 import numpy as np
 from build123d import BuildPart, BuildSketch, Plane, Polygon, extrude
@@ -89,4 +89,4 @@ _blade = SPoly(_outer + _foot + _inner[::-1])
 if not _blade.is_valid: _blade = _blade.buffer(0)
 _sil = _blade.union(SPt(0, 0).buffer(HUB_R, 128))
 _sil = _sil.buffer(SMOOTH_R, 64).buffer(-SMOOTH_R, 64)   # closing: rounds the hollow corners only
-SIL, OUTER_EDGE, INNER_EDGE = _sil, _outer, _inner      # public names (tibia_shell.py)
+SIL, OUTER_EDGE, INNER_EDGE = _sil, _outer, _inner      # public names

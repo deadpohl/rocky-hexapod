@@ -1,6 +1,6 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Femur outlines (shapely, no CAD kernel), shared by femur.py and leg_gloves.py.
+"""Femur outlines (shapely, no CAD kernel), used by femur.py.
 Frame: knee pivot = X axis at (y=Y_P, z=0); ankle axis = X axis at (y=Y_T, z=0)."""
 import numpy as np
 from shapely.geometry import Polygon as SP, Point, box as sbox

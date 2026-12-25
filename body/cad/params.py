@@ -15,7 +15,7 @@ import json, copy
 VERSIONS_FILE = os.path.join(HERE, 'versions.json')
 VERSIONS = json.load(open(VERSIONS_FILE, encoding='utf-8'))
 # File names carry no version number (it is in versions.json) and say the side: femur -> femur_left.stl, femur_right.stl
-SIDED = ('coxa', 'coxa_ds3218', 'femur', 'tibia', 'femur_glove')      # left parts that have a mirrored _right one
+SIDED = ('coxa', 'coxa_ds3218', 'femur', 'tibia')      # left parts that have a mirrored _right one
 ASSEMBLY = 'rocky_assembly'                                           # .3mf and .glb
 def file_name(name): return f'{name}_left' if name in SIDED else name
 def part(name): return o(file_name(name) + '.stl')
@@ -34,7 +34,7 @@ CX, CY = 4.2, 67.4                 # body center
 #  (python cad/ui.py) or a settings.json file in body/, which overrides them.
 # =====================================================================================
 # --- Leg lengths (axis to axis, mm) ---
-COXA_LENGTH = 43.05        # hip axis -> knee axis            (parts: coxa, coxa_cap). 38.05 until 2026-12-18: the jaws were
+COXA_LENGTH = 43.05        # hip axis -> knee axis            (part: coxa). 38.05 until 2026-12-18: the jaws were
                            # too short, the end of the coxa servo and its cable rubbed on the back of the coxa
 FEMUR_LENGTH = 96.2       # knee axis -> ankle axis          (parts: femur; tested range 90 to 126)
 TIBIA_LENGTH = 165.0       # ankle axis -> foot tip           (parts: tibia, cap_tpu; tested range 145 to 195)
@@ -70,8 +70,8 @@ POSE = dict(femur=45.0, knee=55.0)
 DS3218 = dict(bottom_to_tab=27.5, bottom_to_horn_top=47.5, spline_offset=10.0, body=(40.0, 20.0))
 SER0066 = dict(bottom_to_tab=32.0, bottom_to_spline_top=47.38, spline_offset=10.0, body=(40.0, 20.0))
 BEARING = dict(d=5.0, D=13.0, w=4.0)   # 695 bearing (5x13x4)
-# clip of the coxa cap (leg_gloves.py) on the coxa's pivot flange (coxa.py): a V groove along each side edge of the flange
-# (coxa frame: flange z 25..30, edges at x = +-13), the cap's tongues snap into it with a bead
+# small groove on the coxa's pivot flange (coxa.py): a V groove along each side edge of the flange
+# (coxa frame: flange z 25..30, edges at x = +-13)
 COXA_CLIP = dict(y0=5.0, y1=16.0, z=26.8, depth=0.8)
 # entry slot in the coxa's horn flange (coxa.py): from the hip axis out through the round end, so the coxa slides onto
 # the coxa servo spline (DS3218 25T, about 5.9 mm) without spreading the jaws
@@ -92,7 +92,7 @@ SPLIT = {**SPLIT, 'x': CX + SPLIT['dx'], 'y': CY + SPLIT['dy']}
 BEARING_SEAT_R = (BEARING['D'] + BEARING_SEAT_CLR) / 2
 POCKET_TOP_Z = DS3218['bottom_to_tab'] + 6.5                       # top of the hip pockets (6.5 cap: bearing 4 + 2.5)
 COXA_Z = DS3218['bottom_to_tab'] - DS3218['bottom_to_horn_top'] + 30.0   # coxa center: lower flange resting on the horn
-COXA_HY = -8.05                    # hip axis in the coxa frame (coxa.py, leg_gloves.py, assembly.py)
+COXA_HY = -8.05                    # hip axis in the coxa frame (coxa.py, assembly.py)
 KNEE_Y = COXA_HY + COXA_LENGTH     # knee axis in the coxa frame (y; z = -10)
 COXA_END = KNEE_Y + 10.0           # far end of the coxa flanges (y)
 

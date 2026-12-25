@@ -99,7 +99,7 @@ def build(knee):
     for yy in (KY - 5, KY + 5):
         for zz in (TAB_Z, -TAB_Z):
             body -= cylx(yy, zz, 1.5, X_TAB - 10, X_TAB + 1)
-    # ---- clip of the cosmetic cap (leg_gloves.py): a 45 deg V groove along both side edges of the pivot flange (built
+    # ---- small 45 deg V groove along both side edges of the pivot flange (built
     # z < 0 here, mirrored to the top below). On the +x edge it is a channel in the bed face, on the -x edge in the top face
     C = _P.COXA_CLIP; zc, dp, e = -C['z'], C['depth'], 0.6
     for s in (1, -1):

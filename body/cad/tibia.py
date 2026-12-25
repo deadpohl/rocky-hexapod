@@ -12,7 +12,7 @@ import numpy as np
 from shapely.geometry import Polygon as SPoly, Point as SPt, box as sbox, LineString as SLine
 import params as P
 if not 140 <= P.TIBIA_LENGTH <= 200: print('WARNING: TIBIA_LENGTH outside the tested range (145-195 mm), check the blade')
-# the blade's parameters and side outline live in tibia_geom.py (shared with the clip-on shell, tibia_shell.py)
+# the blade's parameters and side outline live in tibia_geom.py
 from tibia_geom import *
 from tibia_geom import _zc, _outer, _inner, _foot, _blade, _sil
 

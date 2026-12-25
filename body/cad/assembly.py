@@ -10,8 +10,6 @@ L=trimesh.load
 BASE, SHELL = L(P.part('base')), L(P.part('shell'))
 COXA, FEMUR, TIBIA, CAP = L(P.part('coxa')), L(P.part('femur')), L(P.part('tibia')), L(P.part('cap_tpu'))
 DS, SER = L(P.b('servo_ds3218.stl')), L(P.b('servo_ser0066.stl'))
-TSHELL = L(P.part('tibia_shell'))   # clip-on cosmetic shell, symmetric: the same on the left and the mirrored right tibias
-FGLOVE, CCAP = L(P.part('femur_glove')), L(P.part('coxa_cap'))   # clip-on gloves (leg_gloves.py); right legs: mirrored here
 FR=P.POCKET_FRAMES
 HY, ZC = P.COXA_HY, P.COXA_Z         # coxa axis (coxa frame); world z of the coxa center
 KY = P.KNEE_Y                        # knee axis (coxa frame)
@@ -51,8 +49,6 @@ for i,f in enumerate(FR):
     M_s_tib  = M_fem  @ T(np.c_[[0,0,1.],[1,0,0],[0,1,0]],[10.0,Y_T,0])
     parts += [place(COXA,S@M_coxa,f'coxa_{i+1}',[240,210,40,255]), place(FEMUR,S@M_fem,f'femur_{i+1}',[60,180,80,255]),
               place(TIBIA,S@M_tib,f'tibia_{i+1}',[240,120,40,255]), place(CAP,S@M_tib,f'foot_cap_{i+1}',[90,90,100,255]),
-              place(TSHELL,S@M_tib,f'tibia_shell_{i+1}',[90,200,170,255]),
-              place(FGLOVE,S@M_fem,f'femur_glove_{i+1}',[90,200,170,255]), place(CCAP,S@M_coxa,f'coxa_cap_{i+1}',[90,200,170,255]),
               place(DS,S@M_s_coxa,f'servo_coxa_{i+1}',[35,35,35,255]), place(SER,S@M_s_fem,f'servo_femur_{i+1}',[35,35,35,255]),
               place(DS,S@M_s_tib,f'servo_tibia_{i+1}',[35,35,35,255])]
 zmin=min(g.bounds[0][2] for n,g in parts)

@@ -9,7 +9,7 @@ if _P.FEMUR_LENGTH < 90: raise ValueError('FEMUR_LENGTH < 90 mm: the ankle servo
 from shapely.geometry.polygon import orient
 def pts_of(g): return [tuple(p) for p in list(orient(g,1.0).exterior.coords)[:-1]]
 import numpy as np
-# parameters and outlines: femur_geom.py (shared with the clip-on glove, leg_gloves.py)
+# parameters and outlines: femur_geom.py
 from femur_geom import (Y_P, Y_T, H, ARM_X0, ARM_X1, X_TAB, X_TOP, WALL, SERVO_L, SERVO_W, Y_SC, Y_TABS, Y_BOX0,
                         TAB_SPACING, TAB_PAIR, xb0, TOP_G, SIDE_G, DROP_G)
 

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { $, startLanguage, t, toast } from '/sim/web/language.js';
 import { bend, buildRobot } from '/sim/web/rocky.js';
-import { BAD, getJson, JOINTS, M, OK, requests, row, send, stage, supportArea, tidy, WARM } from '/sim/web/kit.js';
+import { BAD, getJson, JOINTS, M, OK, requests, row, send, stage, stairStep, supportArea, tidy, WARM } from '/sim/web/kit.js';
 import { weightTest, withWeight } from '/sim/web/weight.js';
 
 const TEXT = {
@@ -20,7 +20,7 @@ const TEXT = {
     emote_name: 'A name with letters, digits, _ or - is needed.', emote_exists: 'This name is already taken.', emote_gone: 'This emote no longer exists.', emote_original: 'This name belongs to an original emote, which does not change.', emote_broken: 'This emote cannot be read: its file is damaged.', emote_refused: 'Not now: Rocky must stand still, in the neutral pose.', emote_rocky: 'Rocky is in control: take control back in the simulation first.',
     live: 'This is Rocky in the simulation, live.',
     aggressive_stance: 'Aggressive stance', curious_touch: 'Curious touch', defensive_aggressive: 'Raised pincers', foot_stomp: 'Impatient foot', pee: 'Like a dog', wave: 'Wave',
-    balance: 'Balance', balance_help: 'How far his center of mass is from the edge of the area he stands on. Near 0 he rocks or tips over.', see_support: 'Support area', see_ghosts: 'Poses before and after', ghosts_help: 'Blue: the pose before. Orange: the pose after.',
+    balance: 'Balance', balance_help: 'How far his center of mass is from the edge of the area he stands on. Near 0 he rocks or tips over.', see_support: 'Support area', see_ghosts: 'Poses before and after', see_stair: 'Stair step (reference)', stair_h: 'Height', stair_d: 'Distance', ghosts_help: 'Blue: the pose before. Orange: the pose after.',
     pose_n: n => `Pose ${n}`, start: 'Start', start_help: 'Rocky always starts from his standing pose, so this one does not change. Add a pose to begin.', pose_help: 'Click a leg, then pull the arrows at its foot. Click the body to move or tilt it.', between: 'Between two poses', between_help: 'Click a pose below to change it, or “+ Pose” to make one from what you see.',
     L1: 'Front left', L2: 'Middle left', L3: 'Rear left', R1: 'Front right', R2: 'Middle right', R3: 'Rear right', coxa: 'Hip', femur: 'Thigh', tibia: 'Shin',
     foot: 'Position of the foot (mm)', front: 'Front', left: 'Left', up: 'Up', body: 'Body', tool_move: 'Move', tool_tilt: 'Tilt', body_front: 'Forward', body_left: 'Left', body_up: 'Height', pitch: 'Nose up (°)', roll: 'Lean left (°)', turn: 'Turn (°)', body_help: 'The feet on the ground stay in place.',
@@ -37,7 +37,7 @@ const TEXT = {
     emote_name: 'Il faut un nom avec des lettres, des chiffres, _ ou -.', emote_exists: 'Ce nom est déjà pris.', emote_gone: 'Cette émote n’existe plus.', emote_original: 'Ce nom est celui d’une émote d’origine, qui ne change pas.', emote_broken: 'Cette émote est illisible : son fichier est abîmé.', emote_refused: 'Pas maintenant : Rocky doit être immobile, en pose neutre.', emote_rocky: 'Rocky est aux commandes : reprends d’abord la main dans la simulation.',
     live: 'Tu vois Rocky dans la simulation, en direct.',
     aggressive_stance: 'Posture agressive', curious_touch: 'Toucher curieux', defensive_aggressive: 'Pinces levées', foot_stomp: 'Pied impatient', pee: 'Comme un chien', wave: 'Salut',
-    balance: 'Équilibre', balance_help: 'Distance entre son centre de gravité et le bord de sa zone d’appui. Près de 0, il oscille ou bascule.', see_support: 'Zone d’appui', see_ghosts: 'Poses avant et après', ghosts_help: 'En bleu : la pose d’avant. En orange : la pose d’après.',
+    balance: 'Équilibre', balance_help: 'Distance entre son centre de gravité et le bord de sa zone d’appui. Près de 0, il oscille ou bascule.', see_support: 'Zone d’appui', see_ghosts: 'Poses avant et après', see_stair: 'Marche d’escalier (repère)', stair_h: 'Hauteur', stair_d: 'Distance', ghosts_help: 'En bleu : la pose d’avant. En orange : la pose d’après.',
     pose_n: n => `Pose ${n}`, start: 'Départ', start_help: 'Rocky part toujours de sa pose debout, donc celle-ci ne change pas. Ajoute une pose pour commencer.', pose_help: 'Clique sur une patte, puis tire les flèches de son pied. Clique sur le corps pour le déplacer ou l’incliner.', between: 'Entre deux poses', between_help: 'Clique sur une pose en bas pour la modifier, ou sur « + Pose » pour en créer une avec ce que tu vois.',
     L1: 'Avant gauche', L2: 'Milieu gauche', L3: 'Arrière gauche', R1: 'Avant droite', R2: 'Milieu droite', R3: 'Arrière droite', coxa: 'Hanche', femur: 'Cuisse', tibia: 'Tibia',
     foot: 'Position du pied (mm)', front: 'Avant', left: 'Gauche', up: 'Haut', body: 'Corps', tool_move: 'Déplacer', tool_tilt: 'Incliner', body_front: 'Avant', body_left: 'Gauche', body_up: 'Hauteur', pitch: 'Cabrer (°)', roll: 'Pencher (°)', turn: 'Pivoter (°)', body_help: 'Les pieds posés au sol restent en place.',
@@ -66,7 +66,7 @@ const body = new THREE.Group();
 scene.add(body);
 const { joints, parts } = await buildRobot(info, body, new THREE.MeshBasicMaterial({ color: WARM }));
 parts.forEach((leg, i) => leg.forEach(m => { m.userData.leg = i; }));
-const ground = supportArea(scene);
+const ground = supportArea(scene), stair = stairStep(scene);
 
 async function ghost(color) {
   const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.22 }), group = new THREE.Group();
@@ -185,7 +185,7 @@ function thumbnail() {
   const i = keys.findIndex((k, n) => $('cards').children[n] && $('cards').children[n].seen !== k.joints.join());      // fewer cards than keys: a pose was just deleted
   if (i < 0 || !cur || live || weight.open) return;
   const card = $('cards').children[i], ratio = renderer.getPixelRatio(), [w, h] = THUMB, d = keys[i];
-  const hidden = [ground.group, pull.getHelper(), ...ghosts.map(g => g.group)].map(o => [o, o.visible]);
+  const hidden = [ground.group, stair, pull.getHelper(), ...ghosts.map(g => g.group)].map(o => [o, o.visible]);
   hidden.forEach(([o]) => { o.visible = false; });
   parts.flat().forEach(m => m.material.emissive.set('#000'));
   put(body, joints, d); body.position.x = body.position.y = 0;
@@ -489,10 +489,10 @@ function draw(now) {
 
 // ------------------------------------------------------------------ with his real weight
 weight = weightTest({ camera, orbit, sun, body, joints, parts, ground }, () => {
-  playing = false; pull.enabled = pull.getHelper().visible = false; ground.group.visible = true;
+  playing = false; pull.enabled = pull.getHelper().visible = stair.visible = false; ground.group.visible = true;
   ghosts.forEach(g => { g.group.visible = false; });
   return { kind: 'emote', emote: doc.emote };
-}, () => { if (clock === null) select(doc.sel); else { setClock(clock); refresh(); } });
+}, () => { stair.visible = $('see-stair').checked; if (clock === null) select(doc.sel); else { setClock(clock); refresh(); } });
 
 // ------------------------------------------------------------------ Rocky in the simulation
 let origin = null;

@@ -1,11 +1,11 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """
-run_extended.py -- the extended simulator: a virtual Rocky on your computer, for the
+run.py -- the extended simulator: a virtual Rocky on your computer, for the
 real remote and the real brain (sim/server.py is the original simulator). Same ports and protocol as the robot (docs/protocol.md).
 
-    python sim/run_extended.py            # then http://localhost:8000/sim
-    python sim/run_extended.py --lan      # also reachable from your phone
+    python sim/extended/run.py            # then http://localhost:8000/sim
+    python sim/extended/run.py --lan      # also reachable from your phone
 
 See docs/guides/robot/08-extended-simulator.md.
 """
@@ -17,9 +17,11 @@ import sys
 import threading
 import webbrowser
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
 ROBOT_DIR = os.path.join(ROOT, "robot")
-sys.path[:0] = [ROBOT_DIR, os.path.join(ROOT, "sim")]     # robot/ first: both have a server.py
+# robot/ first: both have a server.py. Not this folder: its modules are extended.*
+sys.path[:] = [ROBOT_DIR, os.path.join(ROOT, "sim")] + [p for p in sys.path if os.path.abspath(p) != HERE]
 
 
 def lan_ip():

@@ -984,6 +984,9 @@ def _load_voice(model, speaker_wav):
         # "Studio" voice shipped with XTTS-v2 (58 of them, see voices.py
         # --list): its latents are already computed in the model.
         name = speaker_wav[len(BUILTIN_PREFIX):]
+        if name not in model.speaker_manager.speakers:
+            raise SystemExit(f"[voice] no studio voice called \"{name}\": see brain/voices.py --list "
+                             "(ROCKY_VOICE in settings.conf, or --speaker-wav)")
         d = model.speaker_manager.speakers[name]
         return d["gpt_cond_latent"].to(model.device), d["speaker_embedding"].to(model.device), speaker_wav
     c = model.config

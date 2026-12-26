@@ -606,9 +606,9 @@ def main():
     ap.add_argument("--model", default=None,
                      help="default: gemma3:4b; with a body, qwen3-vl:8b-instruct. Measured: gemma4-12b-nodraft "
                           "picks the right side 32/32 (qwen3-vl 18/32), with --whisper-compute int8_float16")
-    ap.add_argument("--speaker-wav", default=ROCKY_VOICE,
+    ap.add_argument("--speaker-wav", default=brain_settings.voice(ROCKY_VOICE),
                      help=f"voice: .wav clip to clone, or a studio voice 'builtin:<name>' (see voices.py). "
-                          f"Default {ROCKY_VOICE}; cloned voice: {CLONED_VOICE}")
+                          f"Default: ROCKY_VOICE in settings.conf, else {ROCKY_VOICE}; cloned voice: {CLONED_VOICE}")
     ap.add_argument("--mode", choices=["mix", "fr", "en"], default=None,
                      help="default: ROCKY_LANGUAGE in settings.conf, else mix. mix: you speak French, Rocky replies in English; fr: all French; "
                           "en: all English (for videos)")

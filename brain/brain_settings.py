@@ -47,6 +47,19 @@ def language_mode(mode=None, language=None, fallback=None):
     return fallback or "mix"
 
 
+def voice(default):
+    """Rocky's --speaker-wav when it is not on the command line: ROCKY_VOICE,
+    the name of a studio voice (voices.py --list) or a .wav clip to clone."""
+    chosen = get("ROCKY_VOICE")
+    if not chosen:
+        return default
+    if chosen.startswith("builtin:"):
+        return chosen
+    if chosen.lower().endswith(".wav"):
+        return os.path.expanduser(chosen)
+    return "builtin:" + chosen
+
+
 ROBOT_HOST = get("ROBOT_HOST", "raspberrypi.local")
 ROBOT_WS = f"ws://{ROBOT_HOST}:8000/ws"
 ROBOT_CAMERA = f"http://{ROBOT_HOST}:8080/stream"

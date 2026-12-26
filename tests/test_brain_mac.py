@@ -161,6 +161,18 @@ def test_language_setting(monkeypatch, tmp_path):
     assert bs.language_mode(fallback="fr") == "fr"
 
 
+def test_voice_setting(monkeypatch, tmp_path):
+    """ROCKY_VOICE: a studio voice by its name, or a clip; Rocky's own voice without it."""
+    import brain_settings as bs
+    conf = tmp_path / "settings.conf"
+    monkeypatch.setattr(bs.load, "__defaults__", (str(conf),))
+    assert bs.voice("builtin:Adde Michal") == "builtin:Adde Michal"
+    for line, voice in (("Nova Hogarth", "builtin:Nova Hogarth"), ("builtin:Nova Hogarth", "builtin:Nova Hogarth"),
+                        ("/a/b.wav", "/a/b.wav")):
+        conf.write_text(f"ROCKY_VOICE={line}\n", encoding="utf-8")
+        assert bs.voice("builtin:Adde Michal") == voice
+
+
 def test_voice_on_mlx_same_as_pytorch():
     """brain-mac/xtts_mlx.py against the original networks, small and with
     random weights: same hidden states, same sound, streamed or not."""

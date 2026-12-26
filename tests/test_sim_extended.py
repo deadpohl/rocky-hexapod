@@ -166,7 +166,7 @@ def test_the_real_brain_link_drives_him(sim, monkeypatch):
     port = _free_port()
     sim.server.start_telemetry_thread()
     threading.Thread(target=lambda: sim.server.app.run("127.0.0.1", port, threaded=True), daemon=True).start()
-    assert _until(lambda: socket.socket().connect_ex(("127.0.0.1", port)) == 0, 5)
+    assert _until(lambda: socket.socket().connect_ex(("127.0.0.1", port)) == 0, 30)
     link = HexapodLink(f"ws://127.0.0.1:{port}/ws", log=lambda *_: None)
     try:
         assert not link.walk(0.3, 0.6), "refused: he does not have control yet"

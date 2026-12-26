@@ -371,7 +371,7 @@ function draw(now) {
     setFrame(Math.floor(at));
     place(cur, film.frames[(Math.floor(at) + 1) % n], at % 1);
   }
-  render();
+  if (!weight.busy) render();
 }
 
 // ------------------------------------------------------------------ with his real weight

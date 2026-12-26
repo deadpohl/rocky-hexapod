@@ -22,6 +22,8 @@ echo Installing the simulator, only this time...
 :packages
 "%VENV%" -m pip install --disable-pip-version-check -r requirements.txt || goto failed
 "%VENV%" -m pip install --disable-pip-version-check -r requirements-physics.txt || echo The studios will not have the test with Rocky's real weight. Everything else works.
+rem Its first import is slow: the antivirus reads it
+"%VENV%" -c "import pybullet" >nul 2>&1
 copy /y requirements.txt .venv\installed.txt >nul
 
 :start

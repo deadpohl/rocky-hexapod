@@ -482,6 +482,7 @@ function draw(now) {
     else select(doc.sel);                               // played: back to the pose being edited
   }
   if (live) follow();
+  if (weight.busy) return;
   thumbnail();
   render();
 }

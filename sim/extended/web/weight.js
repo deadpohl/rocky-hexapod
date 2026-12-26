@@ -136,6 +136,7 @@ export function weightTest({ camera, orbit, sun, body, joints, parts, ground }, 
 
   return {
     get open() { return open; },
+    get busy() { return open && !film; },                // computing: leave it the processor, 3D without a graphics card takes all of it
     write,
     draw(dt) {
       if (!playing) return;

@@ -778,8 +778,10 @@ _JUNK = re.compile(r"[*_#\"«»“”()\[\]]")
 # Silent commands slipped by the LLM into its reply, e.g. "[point: left]"
 # (brackets or parentheses): never spoken.
 _TAG = re.compile(r"[\[(]\s*([A-Za-z_]+)\s*:\s*([^\])]*?)\s*[\])]")
-# Still being written: its dots do not end a sentence.
-_OPEN_TAG = re.compile(r"\[\s*[A-Za-z_]+\s*:[^\]]*$")
+# His silent plan (understand.PLAN_NOTE), with dots and parentheses inside, and
+# the same still being written: nothing is spoken until it is closed.
+_THINK = re.compile(r"\[\s*(think)\s*:\s*([^\]]*?)\s*\]", re.IGNORECASE)
+_OPEN_THINK = re.compile(r"\[\s*think\s*:[^\]]*$", re.IGNORECASE)
 # Written without its name ("[turn_left]", "turn_left."): not spoken either.
 _BARE_TAG = re.compile(r"\[\s*([a-z]+(?:_[a-z]+)*)\s*\]|\b([a-z]+(?:_[a-z]+)+)\b", re.IGNORECASE)
 
@@ -793,6 +795,10 @@ def extract_tags(text, on_tag=None):
     """Removes the [name: value] commands from the text, calling
     on_tag(name, value) for each one (in order)."""
     if on_tag is not None:
+        for m in _THINK.finditer(text):
+            on_tag("think", m.group(2))
+    text = _THINK.sub(" ", text)
+    if on_tag is not None:
         for m in _TAG.finditer(text):
             on_tag(m.group(1).lower(), m.group(2).strip())
         for m in _BARE_TAG.finditer(_TAG.sub(" ", text)):
@@ -802,7 +808,7 @@ def extract_tags(text, on_tag=None):
 
 def _sentence_end(text):
     """End of the first sentence, or 0. A dot inside a command does not count."""
-    tags = [m.span() for m in _TAG.finditer(text)]
+    tags = [m.span() for tag in (_THINK, _TAG) for m in tag.finditer(text)]
     for m in _SENTENCE_END.finditer(text):
         if not any(a <= m.start() < b for a, b in tags):
             return m.end()
@@ -859,10 +865,10 @@ def stream_sentences(model, messages, max_sentences, max_chars, min_chars=60, ex
         for piece in itertools.chain(gen, [None]):
             done = piece is None
             buf += piece or ""
-            if _OPEN_TAG.search(buf):
+            if _OPEN_THINK.search(buf):
                 if not done:
                     continue
-                buf = _OPEN_TAG.sub("", buf)   # never closed: not spoken
+                buf = _OPEN_THINK.sub("", buf)   # never closed: not spoken
             parts = []
             while (end := _sentence_end(buf)):
                 parts.append(buf[:end])

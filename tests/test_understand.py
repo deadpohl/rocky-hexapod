@@ -109,6 +109,11 @@ def test_silent_plan_is_never_spoken(monkeypatch):
     assert text == "Le ciel est bleu. Parce que l'air disperse la lumière."
     assert tags == [("think", "a. b? c. d")]
     assert _spoken(monkeypatch, "[think: a. b? never closed")[0] == ""
+    text, tags = _spoken(monkeypatch, "[think: She is 12 (6x2). In 4 years, 16.] Elle aura", " seize ans, ami.")
+    assert text == "Elle aura seize ans, ami." and len(tags) == 1
+    # A command closed with the wrong bracket holds nothing back
+    text, tags = _spoken(monkeypatch, "[point: left) Regarde cette chose. ", "Elle est belle, ami.")
+    assert text == "Regarde cette chose. Elle est belle, ami." and tags == [("point", "left")]
 
 
 def test_command_without_its_name(monkeypatch):

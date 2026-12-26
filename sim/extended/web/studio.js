@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { $, startLanguage, t, toast } from '/sim/web/language.js';
 import { bend, buildRobot, mat, mesh } from '/sim/web/rocky.js';
-import { BAD, flat, getJson, JOINTS, M, OK, requests, row, send, stage, supportArea, tidy, WARM } from '/sim/web/kit.js';
+import { BAD, flat, getJson, JOINTS, M, OK, requests, row, send, stage, stairStep, supportArea, tidy, WARM } from '/sim/web/kit.js';
 import { weightTest, withWeight } from '/sim/web/weight.js';
 
 const TEXT = {
@@ -63,10 +63,7 @@ const ground = supportArea(scene);
 
 const paths = new THREE.Group(); scene.add(paths);
 
-// Stair step, 32 cm deep and 52 cm wide like in the original simulator
-const stair = mesh(new THREE.BoxGeometry(0.32, 0.52, 1), new THREE.MeshStandardMaterial({ color: '#c88c46', transparent: true, opacity: 0.45 }), 0, 0, 0, scene);
-stair.add(new THREE.LineSegments(new THREE.EdgesGeometry(stair.geometry), new THREE.LineBasicMaterial({ color: '#e8b273' })));
-stair.castShadow = false; stair.visible = false;
+const stair = stairStep(scene);
 
 // Step of the gait: an arrow on the ground, its tip can be pulled
 const ARROW_FROM = 0.33, ARROW_SCALE = 1.5;
@@ -351,15 +348,8 @@ function setMode(m) {
 }
 $('tab-pose').onclick = () => setMode('pose');
 $('tab-gait').onclick = () => setMode('gait');
-const stairAt = { stair_h: 175, stair_d: 250 };
-const stairRows = [['stair_h', [10, 300]], ['stair_d', [0, 600]]].map(([name, range]) => [name, row($('stair'), name, range, 5, { input: v => { stairAt[name] = v; moveStair(); } })]);
-function moveStair() {
-  for (const [name, r] of stairRows) r.set(stairAt[name]);
-  stair.scale.z = stairAt.stair_h * M; stair.position.set(stairAt.stair_d * M + 0.16, 0, stairAt.stair_h * M / 2);
-}
 $('see-support').onchange = e => { ground.group.visible = e.target.checked; };
 $('see-paths').onchange = e => { paths.visible = e.target.checked; };
-$('see-stair').onchange = e => { stair.visible = e.target.checked; $('stair').hidden = !e.target.checked; };
 
 function draw(now) {
   requestAnimationFrame(draw);
@@ -467,7 +457,6 @@ addEventListener('focus', async () => {                 // chosen on the simulat
 });
 addEventListener('beforeunload', e => { if (Object.keys(drafts).some(changed)) e.preventDefault(); });
 
-moveStair();
 $('name').value = draft().gait;
 $('undo').disabled = true;
 pick(0);

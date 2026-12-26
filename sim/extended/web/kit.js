@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from '/sim/web/vendor/OrbitControls.js';
 import { TransformControls } from '/sim/web/vendor/TransformControls.js';
-import { t, toast } from '/sim/web/language.js';
+import { $, t, toast } from '/sim/web/language.js';
 import { light, mat, mesh } from '/sim/web/rocky.js';
 
 export const M = 0.001, JOINTS = ['coxa', 'femur', 'tibia'];
@@ -132,4 +132,22 @@ export function row(parent, name, [min, max], step, { start = () => {}, end = ()
       e.classList.toggle('over', !!over);
     },
   };
+}
+
+// ------------------------------------------------------------------ stair step
+/** A visual reference, 32 cm deep and 52 cm wide like in the original simulator, with its
+ *  check box (#see-stair) and its two sliders (#stair). */
+export function stairStep(scene) {
+  const at = { stair_h: 175, stair_d: 250 };
+  const stair = mesh(new THREE.BoxGeometry(0.32, 0.52, 1), new THREE.MeshStandardMaterial({ color: '#c88c46', transparent: true, opacity: 0.45 }), 0, 0, 0, scene);
+  stair.add(new THREE.LineSegments(new THREE.EdgesGeometry(stair.geometry), new THREE.LineBasicMaterial({ color: '#e8b273' })));
+  stair.castShadow = false; stair.visible = false;
+  const rows = [['stair_h', [10, 300]], ['stair_d', [0, 600]]].map(([name, range]) => [name, row($('stair'), name, range, 5, { input: v => { at[name] = v; move(); } })]);
+  function move() {
+    for (const [name, r] of rows) r.set(at[name]);
+    stair.scale.z = at.stair_h * M; stair.position.set(at.stair_d * M + 0.16, 0, at.stair_h * M / 2);
+  }
+  $('see-stair').onchange = e => { e.target.blur(); stair.visible = e.target.checked; $('stair').hidden = !e.target.checked; };
+  move();
+  return stair;
 }

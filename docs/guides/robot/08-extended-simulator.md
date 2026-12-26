@@ -167,7 +167,8 @@ rise instead of scraping the ground.
 tilt it: the feet on the ground stay in place, the raised ones follow the body.
 Symmetry copies a leg to the other side, or a whole side, or swaps both. A leg, or
 everything, can be taken from another pose. In the 3D view, the pose before shows
-in blue and the pose after in orange. Ctrl+Z (Cmd+Z on a Mac) undoes, with Shift
+in blue and the pose after in orange. The stair step, of the height and distance you
+choose, is a visual reference: he does not stand on it. Ctrl+Z (Cmd+Z on a Mac) undoes, with Shift
 it redoes.
 
 **Try it** plays the emote, even if it is not saved, on the simulated Rocky, and

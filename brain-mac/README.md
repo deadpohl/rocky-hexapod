@@ -75,8 +75,10 @@ sentence:
 | `ggml-org/gemma-4-12B-it-GGUF:Q4_0` | 8.4 GB | 1.6 s | 2.8 s | 6.5 s |
 | `ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0` | 15.6 GB | 0.9 s | 1.3 s | 3.0 s |
 
-The E4B gets ages and sizes wrong when it answers straight away; with the plan
-it found the age (16) it missed without. The 26B writes the most natural
+Four small problems (an age, eggs left, an arrival time, who is the smallest),
+a few tries each on another computer: straight away the E4B got 4 of 9 right,
+with the plan 13 of 13. It still mixes up perspective and family links at
+times. The 26B writes the most natural
 French, and needs a 32 GB Mac.
 
 ## Install

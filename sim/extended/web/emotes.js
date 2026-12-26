@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { $, startLanguage, t, toast } from '/sim/web/language.js';
 import { bend, buildRobot } from '/sim/web/rocky.js';
 import { BAD, getJson, JOINTS, M, OK, requests, row, send, stage, supportArea, tidy, WARM } from '/sim/web/kit.js';
+import { weightTest, withWeight } from '/sim/web/weight.js';
 
 const TEXT = {
   en: { title: 'Emote studio', back: '← Back to the simulation', language: 'Language', 
@@ -49,7 +50,8 @@ const TEXT = {
 };
 let cur;                            // pose displayed, as emotes.py describes it
 let doc, film = null, keys = [];    // doc: the emote on the screen; film: all of it, as computed by emotes.py; keys: its key poses, described
-await startLanguage(TEXT, () => refresh());
+let weight;                         // test with his real weight
+await startLanguage(withWeight(TEXT), () => { refresh(); weight?.write(); });
 
 const LEGS = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3'];
 const [info, meta, first] = await Promise.all(['/sim/scene', '/sim/emote-studio/meta', '/sim/emotes'].map(getJson));
@@ -181,7 +183,7 @@ snap.position.set(1.05, 0.95, 0.75); snap.lookAt(0, 0, 0.1);
 /** One late thumbnail at a time, in a corner of the canvas before the picture is drawn over it. */
 function thumbnail() {
   const i = keys.findIndex((k, n) => $('cards').children[n] && $('cards').children[n].seen !== k.joints.join());      // fewer cards than keys: a pose was just deleted
-  if (i < 0 || !cur || live) return;
+  if (i < 0 || !cur || live || weight.open) return;
   const card = $('cards').children[i], ratio = renderer.getPixelRatio(), [w, h] = THUMB, d = keys[i];
   const hidden = [ground.group, pull.getHelper(), ...ghosts.map(g => g.group)].map(o => [o, o.visible]);
   hidden.forEach(([o]) => { o.visible = false; });
@@ -472,7 +474,8 @@ addEventListener('keydown', e => {
 function draw(now) {
   requestAnimationFrame(draw);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (playing && film) {
+  if (weight.open) weight.draw(dt);
+  else if (playing && film) {
     const to = clock + dt * 1000 * $('speed').value;
     if (to < film.total) { setClock(to); player(); }
     else if (doc.emote.loop) { setClock(to % film.total); player(); }
@@ -482,6 +485,13 @@ function draw(now) {
   thumbnail();
   render();
 }
+
+// ------------------------------------------------------------------ with his real weight
+weight = weightTest({ camera, orbit, sun, body, joints, parts, ground }, () => {
+  playing = false; pull.enabled = pull.getHelper().visible = false; ground.group.visible = true;
+  ghosts.forEach(g => { g.group.visible = false; });
+  return { kind: 'emote', emote: doc.emote };
+}, () => { if (clock === null) select(doc.sel); else { setClock(clock); refresh(); } });
 
 // ------------------------------------------------------------------ Rocky in the simulation
 let origin = null;
@@ -536,7 +546,7 @@ function emoteState() {
   $('save').hidden = !name || locked || !dirty; $('revert').hidden = !dirty;
   $('save-as').hidden = !name && doc.emote.keyframes.length < 2;
   $('rename').hidden = $('delete').hidden = !name || locked;
-  $('try').hidden = doc.emote.keyframes.length < 2;
+  $('try').hidden = $('weigh').hidden = doc.emote.keyframes.length < 2; $('weigh').disabled = !!live;
   if (!deleting) $('delete').textContent = t('delete');
   if (document.activeElement !== $('description')) $('description').value = doc.emote.description;
   $('description').placeholder = t('description'); $('loop').checked = doc.emote.loop; $('loop').disabled = !!live;

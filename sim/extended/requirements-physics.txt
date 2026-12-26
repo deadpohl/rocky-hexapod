@@ -1,0 +1,8 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Optional: "with his real weight", in the studios of the extended simulator.
+# A maintained fork of PyBullet, same module name: ready to install on Windows,
+# macOS and Linux (Python 3.10 to 3.13), when the original has to be compiled
+--only-binary pybullet-arm64
+numpy>=1.24.0
+pybullet-arm64>=3.2.8

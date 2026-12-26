@@ -40,6 +40,7 @@
   <label class="check" id="paths-row"><input type="checkbox" id="see-paths" checked><span data-t="see_paths"></span></label>
   <label class="check"><input type="checkbox" id="see-stair"><span data-t="see_stair"></span></label>
   <div id="stair" hidden></div>
+  <button id="weigh" data-t="weigh" data-title="weigh_help"></button>
   </section>
 </section>
 
@@ -96,6 +97,8 @@
   <span id="count"></span>
   <select id="speed" data-title="speed"><option value="1">×1</option><option value="0.5">×½</option><option value="0.25">×¼</option><option value="0.1">×0,1</option></select>
 </section>
+
+<section class="panel" id="weight" hidden></section>
 
 <div class="panel" id="toast" role="status"></div>
 <script type="module" src="/sim/web/studio.js"></script>

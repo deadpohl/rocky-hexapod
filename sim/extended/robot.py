@@ -28,7 +28,7 @@ from robot_state import write_state
 from serial_driver import DIR, ORDER, SerialServoDriver, to_servo
 from startup import sit_pose
 
-from . import configurations, emotes, settings, studio, tuning
+from . import configurations, emotes, physics, settings, studio, tuning
 from .camera import Camera
 from .esp32 import FIRMWARE_DT, VirtualEsp32
 from .screen import Eye
@@ -234,6 +234,10 @@ class VirtualServer(robot_server.HexapodServer):
         @app.route("/sim/studio/<any(pose, poses, gait):what>", methods=["POST"])
         def studio_compute(what):
             return answer(getattr(studio, what))
+
+        @app.route("/sim/physics", methods=["POST"])
+        def sim_physics():
+            return answer(physics.film)
 
         @app.route("/sim/configurations", methods=["GET", "POST"])
         def sim_configurations():

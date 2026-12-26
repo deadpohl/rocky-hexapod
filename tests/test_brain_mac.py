@@ -22,7 +22,7 @@ import llm  # noqa: E402
 
 
 def test_default_llm():
-    for model in (accel.MAC_LLM, accel.MAC_LLM_BIG):
+    for model in (accel.MAC_LLM, accel.MAC_LLM_BIG, accel.MAC_LLM_32GB):
         assert llm.is_hf(model) and llm.thinks(model) and model in accel.MAC_NEEDED_MB
 
 

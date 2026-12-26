@@ -41,9 +41,12 @@ MLX_CACHE_MB = 512
 # "owner/repo:quant" names are downloaded by llama-server itself (no Ollama).
 MAC_LLM = "ggml-org/gemma-4-E4B-it-GGUF:Q4_0"
 MAC_LLM_BIG = "ggml-org/gemma-4-12B-it-GGUF:Q4_0"
+# 15 GB on disk, 15.6 GB in memory: for a 32 GB Mac. Only part of it works on each
+# word: 25 tokens/s on an M1 Pro, faster than the 12B.
+MAC_LLM_32GB = "ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0"
 # Free memory wanted at launch, in MB (estimates: LLM file + image module +
 # context, and ~3 GB for Python, XTTS and Whisper).
-MAC_NEEDED_MB = {MAC_LLM: 8500, MAC_LLM_BIG: 11500}
+MAC_NEEDED_MB = {MAC_LLM: 8500, MAC_LLM_BIG: 11500, MAC_LLM_32GB: 19000}
 
 # Whisper: turbo (0.9 GB) makes half the mistakes of small on clean speech and
 # hears names better in noise, but takes 0.7 s a sentence instead of 0.17

@@ -96,6 +96,8 @@ def test_people_you_name():
 
 
 def _spoken(monkeypatch, *pieces):
+    for package in ("sounddevice", "torch", "TTS"):
+        pytest.importorskip(package)
     import voice_core as vc
     monkeypatch.setattr(vc.llm, "stream_chat", lambda *a, **k: (p for p in pieces))
     tags = []

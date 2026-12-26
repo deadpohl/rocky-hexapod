@@ -13,7 +13,7 @@
   #status h1 { font-size:15px; font-weight:650; margin-bottom:6px; }
   dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 12px; }
   dt { color:var(--dim); } dt, dd { white-space:nowrap; } dd { overflow:hidden; text-overflow:ellipsis; text-align:right; font-variant-numeric:tabular-nums; }
-  #studio { display:block; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
+  #studios { display:grid; gap:4px; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
   #senses { top:12px; right:12px; width:280px; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
   #senses figure { position:relative; }
   #cam { width:100%; aspect-ratio:4/3; background:#000; border-radius:6px; display:block; }
@@ -57,7 +57,7 @@
     <dt data-t="tof" class="tof" hidden></dt><dd id="s-tof" class="tof" hidden></dd>
     <dt data-t="pad"></dt><dd id="s-pad"></dd>
   </dl>
-  <a id="studio" href="/sim/studio" data-t="studio"></a>
+  <div id="studios"><a href="/sim/studio" data-t="studio"></a><a href="/sim/emote-studio" data-t="emote_studio"></a></div>
 </section>
 
 <section class="panel" id="senses">

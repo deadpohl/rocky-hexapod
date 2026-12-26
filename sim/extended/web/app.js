@@ -18,7 +18,7 @@ const TEXT = {
     stand: 'Stand up / lie down', rocky: 'Hand over to Rocky', halt: 'STOP Rocky', back: 'Take control back', describe: 'Describe',
     estop: 'Emergency stop', arm: 'Re-arm', tripod: 'Tripod', tetrapod: 'Tetrapod', metachronal: 'Metachronal', crossing: 'Obstacle', turbo: 'Turbo',
     curious: 'Curious', stomp: 'Stomp', defensive: 'Defensive', p_height: 'Height', p_tilt: 'Tilt', p_yaw: 'Rotation', p_shift: 'Shift', skin: 'Eye',
-    high: 'High steps', studio: 'Leg and gait studio', pose0: 'Reset pose', hold: 'hold', not_standing: 'Rocky has to stand up first.', no_brain: 'The brain is not connected: start it with --robot.',
+    high: 'High steps', studio: 'Leg and gait studio', emote_studio: 'Emote studio', pose0: 'Reset pose', hold: 'hold', not_standing: 'Rocky has to stand up first.', no_brain: 'The brain is not connected: start it with --robot.',
     webcam_refused: 'Webcam not available: ', shutdown: 'Pi shutdown received. Ignored here: this computer stays on.', move_person: 'Double-click the floor to move the person.',
     emote: 'Emote', play: 'Play', playing: 'Playing…', emote_refused: 'Not now: Rocky must stand still, in the neutral pose (key 0).',
     emote_broken: 'This emote cannot be played: its file is damaged. Details in the terminal.', emote_rocky: 'Rocky is in control: take control back first.',
@@ -31,7 +31,7 @@ const TEXT = {
     stand: 'Se lever / se coucher', rocky: 'Donner la main à Rocky', halt: 'STOP Rocky', back: 'Reprendre la main', describe: 'Décrire',
     estop: 'Arrêt d’urgence', arm: 'Réarmer', tripod: 'Tripode', tetrapod: 'Tétrapode', metachronal: 'Métachronale', crossing: 'Obstacle', turbo: 'Turbo',
     curious: 'Curieux', stomp: 'Tape du pied', defensive: 'Défensif', p_height: 'Hauteur', p_tilt: 'Inclinaison', p_yaw: 'Rotation', p_shift: 'Translation', skin: 'Œil',
-    high: 'Pas hauts', studio: 'Studio pattes et allures', pose0: 'Pose neutre', hold: 'maintenir', not_standing: 'Rocky doit d’abord se lever.', no_brain: 'Le Brain n’est pas connecté : lance-le avec --robot.',
+    high: 'Pas hauts', studio: 'Studio pattes et allures', emote_studio: 'Studio émote', pose0: 'Pose neutre', hold: 'maintenir', not_standing: 'Rocky doit d’abord se lever.', no_brain: 'Le Brain n’est pas connecté : lance-le avec --robot.',
     webcam_refused: 'Webcam indisponible : ', shutdown: 'Extinction du Pi reçue. Ignorée ici : cet ordinateur reste allumé.', move_person: 'Double-clique sur le sol pour déplacer la personne.',
     emote: 'Émote', play: 'Jouer', playing: 'En cours…', emote_refused: 'Pas maintenant : Rocky doit être immobile, en pose neutre (touche 0).',
     emote_broken: 'Cette émote ne peut pas être jouée : son fichier est abîmé. Détails dans le terminal.', emote_rocky: 'Rocky est aux commandes : reprends d’abord la main.',
@@ -72,8 +72,8 @@ function connectRobot() {
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#c9d3da');
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false;      // redrawn when something moves
 const camera = new THREE.PerspectiveCamera(45, 1, 0.02, 30);
 camera.position.set(1.05, -0.8, 0.62);
 const orbit = new OrbitControls(camera, renderer.domElement);
@@ -84,6 +84,7 @@ orbit.enableDamping = true;
 orbit.keys = {};
 
 const sun = light(scene);
+sun.shadow.mapSize.set(1024, 1024);
 const mesh = (geometry, material, x = 0, y = 0, z = 0, parent = scene) => solid(geometry, material, x, y, z, parent);
 const upright = g => g.rotateX(Math.PI / 2);     // three.js cylinders stand along Y
 
@@ -126,9 +127,24 @@ const eyeCanvas = document.createElement('canvas');
 eyeCanvas.width = eyeCanvas.height = 240;
 const eyeTex = new THREE.CanvasTexture(eyeCanvas);
 eyeTex.colorSpace = THREE.SRGBColorSpace;
-function drawEye() { eyeCanvas.getContext('2d').drawImage($('eye'), 0, 0, 240, 240); eyeTex.needsUpdate = true; }
+function drawEye() { eyeCanvas.getContext('2d').drawImage($('eye'), 0, 0, 240, 240); eyeTex.needsUpdate = true; eyeSeq++; }
 
 const quat = s => { const r = s.rot; return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().set(r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, 0, 0, 0, 1)); };
+
+// The brain runs on the same GPU: a picture is drawn only when it differs from the last one.
+const FRAME_MS = 1000 / 30, EYE_MS = 200;     // the eye alone: at most 5 pictures per second
+let eyeSeq = 0;
+/** Says whether numbers changed since the last time it said yes: 0.2 mm, or 0.01 degree. */
+function changes() {
+  let last = [];
+  return now => {
+    if (now.length === last.length && now.every((v, i) => Math.abs(v - last[i]) < 2e-4)) return false;
+    last = now; return true;
+  };
+}
+const things = () => [...body.position, ...body.quaternion, ...joints.flatMap(([coxa, femur, tibia]) => [coxa.rotation.z, femur.rotation.y, tibia.rotation.y]),
+  ...person.position, person.rotation.z, +person.visible, +figure.visible, +board.visible];
+const playing = () => person.visible && board.visible;      // the webcam, on its panel
 
 function pose() {
   if (!S || !joints.length) return;
@@ -205,28 +221,32 @@ body.add(eyeCam);
 const filmRenderer = new THREE.WebGLRenderer({ canvas: document.createElement('canvas'), antialias: true });
 filmRenderer.setSize(640, 480, false);
 const camCanvas = $('cam'), camCtx = camCanvas.getContext('2d');
-let encoding = false, ticks = 0;
+const FILM_MS = 100;                         // the brain takes 10 images per second
+let encoding = false, ticks = 0, shot = null;
+const filmed = changes();
+const sendShot = () => { if (shot && S.films && simWs.readyState === 1 && simWs.bufferedAmount < 300000) simWs.send(shot); };
 function film() {
-  if (!S || !joints.length) return;
-  if (!S.films && ticks++ % 8) return;       // another page films for the robot: just a preview here
-  if ($('source').value === 'webcam' && webcam) {
+  if (!S || !joints.length || encoding) return;
+  // Nobody watches, or another page films for the robot: just a preview here
+  if (!(S.films && S.viewers) && ticks++ % 5) return;
+  const live = $('source').value === 'webcam' && webcam;
+  if (!live && document.hidden) pose();
+  if (!live && !playing() && !filmed(things()) && shot) return sendShot();      // same picture: the last one again
+  if (live) {
     // Cropped to 4:3, not mirrored: what a camera in front of you sees
     const w = video.videoWidth, h = video.videoHeight, cw = Math.min(w, h * 4 / 3), ch = cw * 0.75;
     if (w) camCtx.drawImage(video, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, 640, 480);
   } else {
-    if (document.hidden) pose();
     scene.updateMatrixWorld();
     filmRenderer.render(scene, eyeCam);
     camCtx.drawImage(filmRenderer.domElement, 0, 0);
   }
-  if (S.films && !encoding && simWs.readyState === 1 && simWs.bufferedAmount < 300000) {
-    encoding = true;
-    camCanvas.toBlob(b => { encoding = false; if (b && simWs.readyState === 1) simWs.send(b); }, 'image/jpeg', 0.82);
-  }
+  encoding = true;
+  camCanvas.toBlob(b => { encoding = false; shot = b; sendShot(); }, 'image/jpeg', 0.82);
 }
 // Timer in a worker: a page timer drops to 1 per second when the tab is hidden,
 // and the brain must still see while you look at another window.
-new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 66)'], { type: 'text/javascript' }))).onmessage = film;
+new Worker(URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${FILM_MS})`], { type: 'text/javascript' }))).onmessage = film;
 
 // ------------------------------------------------------------------ gamepad
 const held = new Map();      // button -> set of the things that hold it (mouse, key, gamepad)
@@ -355,7 +375,7 @@ $('config').onchange = async e => {
 addEventListener('focus', loadConfigs);
 
 // ------------------------------------------------------------------ emotes
-// robot/emotes/, where the Emote Studio saves: read again when this page comes back in front
+// robot/emotes/, where the emote studios save: read again when this page comes back in front
 async function loadEmotes() {
   let names;
   try { names = (await (await fetch('/sim/emotes')).json()).names; } catch (e) { return; }
@@ -408,8 +428,11 @@ function onState(s) {
   seen = { ...s.notices };
 }
 
-function draw() {
+let drawnAt = 0, eyeAt = 0, eyeDrawn = 0;
+const moved = changes(), looked = changes();
+function draw(now = 0) {
   requestAnimationFrame(draw);
+  if (now - drawnAt < FRAME_MS - 4) return;      // -4: screens do not refresh exactly on time
   const w = innerWidth, h = innerHeight, size = renderer.getSize(new THREE.Vector2());
   if (size.x !== w || size.y !== h) { renderer.setSize(w, h, false); camera.aspect = w / h;
     camera.setViewOffset(w, h, 0, Math.min(h * 0.12, 100), w, h); }      // Rocky above the controls
@@ -421,6 +444,12 @@ function draw() {
   sun.target.position.set(body.position.x, body.position.y, 0);
   sun.position.set(body.position.x + 0.8, body.position.y - 1.1, 2.6);
   orbit.update();
+  const shadows = moved(things()), view = looked([...camera.position, ...camera.quaternion, w, h]);
+  const eye = eyeSeq !== eyeDrawn && now - eyeAt > EYE_MS;
+  if (!shadows && !view && !eye && !playing()) return;
+  if (shadows) renderer.shadowMap.needsUpdate = true;
+  drawnAt = now;
+  if (eyeSeq !== eyeDrawn) { eyeDrawn = eyeSeq; eyeAt = now; }
   renderer.render(scene, camera);
 }
 

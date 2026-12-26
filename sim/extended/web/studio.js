@@ -6,13 +6,12 @@
 // with the robot's own code); this page draws it.
 // Frame: X = front, Y = left, Z = up. Meters in the scene, mm everywhere else.
 import * as THREE from 'three';
-import { OrbitControls } from '/sim/web/vendor/OrbitControls.js';
-import { TransformControls } from '/sim/web/vendor/TransformControls.js';
 import { $, startLanguage, t, toast } from '/sim/web/language.js';
-import { bend, buildRobot, light, mat, mesh } from '/sim/web/rocky.js';
+import { bend, buildRobot, mat, mesh } from '/sim/web/rocky.js';
+import { BAD, flat, getJson, JOINTS, M, OK, requests, row, send, stage, supportArea, tidy, WARM } from '/sim/web/kit.js';
 
 const TEXT = {
-  en: { title: 'Leg and gait studio', back: '← Back to the simulation', language: 'Language',
+  en: { title: 'Leg and gait studio', back: '← Back to the simulation', language: 'Language', 
     balance: 'Balance', balance_help: 'How far his center of mass is from the edge of the area between his feet on the ground. At 0 he tips over.', tips: 'tips over', see_support: 'Support area', see_paths: 'Path of the feet', see_stair: 'Stair step (reference)', stair_h: 'Height', stair_d: 'Distance',
     config: 'Configuration', default: 'Default', locked: '🔒 Default', used: name => `${name} · used by Rocky`, note_used: 'This is what Rocky uses in the simulation.', note_locked: 'The original settings: they cannot be changed. “Save as” makes your own.', note_changed: 'Changes not saved.',
     use: 'Use it', use_help: 'In the simulation, Rocky will stand and walk like this', save: 'Save', save_as: 'Save as…', revert: 'Drop the changes', revert_default: 'Back to the default settings', rename: 'Rename', delete: 'Delete', delete_sure: 'Really delete?', ok: 'OK', cancel: 'Cancel', config_name_is: 'Name of the configuration', copy_of: 'My configuration',
@@ -27,7 +26,7 @@ const TEXT = {
     bad_frames: (n, all, legs) => `${n} of ${all} frames out of reach: ${legs}`, weakest: mm => `All within reach. Weakest balance: ${mm}\u00a0mm.`, falls: 'All within reach, but he tips over at some point.',
     angles: 'Copy or paste angles', angles_help: '18 values per line, one line per pose: L1, L2, L3, R1, R2, R3, each with hip, thigh, shin.', copy: 'Copy', apply: 'Apply', copied: 'Angles copied.', not_copied: 'The browser refused to copy: select the text and copy it.', wrong_line: (line, n) => `Line ${line}: 18 numbers are expected, there are ${n}.`, nothing: 'Paste at least one line of 18 angles.', too_many: n => `At most ${n} poses.`,
     previous: 'Previous frame (←)', play: 'Play or pause (Space)', next: 'Next frame (→)', speed: 'Speed', lost: 'The simulator is not answering. Is it still running in the terminal?' },
-  fr: { title: 'Studio pattes et allures', back: '← Retour à la simulation', language: 'Langue',
+  fr: { title: 'Studio pattes et allures', back: '← Retour à la simulation', language: 'Langue', 
     balance: 'Équilibre', balance_help: 'Distance entre son centre de gravité et le bord de la zone formée par les pieds au sol. À 0, il bascule.', tips: 'il bascule', see_support: 'Zone d’appui', see_paths: 'Trajectoire des pieds', see_stair: 'Marche d’escalier (repère)', stair_h: 'Hauteur', stair_d: 'Distance',
     config: 'Configuration', default: 'Par défaut', locked: '🔒 Par défaut', used: name => `${name} · utilisée par Rocky`, note_used: 'C’est celle que Rocky utilise dans la simulation.', note_locked: 'Les réglages d’origine : ils ne changent pas. « Enregistrer sous » crée la tienne.', note_changed: 'Modifications non enregistrées.',
     use: 'Utiliser', use_help: 'Dans la simulation, Rocky se tiendra et marchera comme ça', save: 'Enregistrer', save_as: 'Enregistrer sous…', revert: 'Annuler les modifications', revert_default: 'Revenir aux réglages par défaut', rename: 'Renommer', delete: 'Supprimer', delete_sure: 'Vraiment supprimer ?', ok: 'OK', cancel: 'Annuler', config_name_is: 'Nom de la configuration', copy_of: 'Ma configuration',
@@ -46,47 +45,19 @@ const TEXT = {
 let cur;                            // pose displayed, as studio.py describes it
 startLanguage(TEXT, () => refresh());
 
-const M = 0.001, JOINTS = ['coxa', 'femur', 'tibia'], GREEN = '#3f8f60', RED = '#7d3a33';
-const getJson = async path => (await fetch(path)).json();
-async function compute(what, data) {
-  let r;
-  try { r = await fetch(`/sim/studio/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); } catch (e) { throw new Error(t('lost')); }
-  const answer = await r.json();
-  if (!r.ok) throw new Error(answer.error);
-  return answer;
-}
+const compute = (what, data) => send(`/sim/studio/${what}`, data);
 const [info, meta, first] = await Promise.all(['/sim/scene', '/sim/studio/meta', '/sim/configurations'].map(getJson));
 
 // ------------------------------------------------------------------ scene
-const scene = new THREE.Scene();
-scene.background = new THREE.Color('#2b313b');
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-const camera = new THREE.PerspectiveCamera(40, 1, 0.02, 30);
-camera.position.set(0.85, -0.85, 0.62);
-const orbit = new OrbitControls(camera, renderer.domElement);
-orbit.target.set(0, 0, 0.08);
-orbit.maxPolarAngle = Math.PI / 2 - 0.02; orbit.minDistance = 0.2; orbit.maxDistance = 4; orbit.enableDamping = true; orbit.keys = {};
-const sun = light(scene);
+const { scene, camera, orbit, sun, pull, handle, render } = stage($('view'));
 sun.position.set(0.8, -1.1, 2.6);
-mesh(new THREE.CircleGeometry(3, 64), mat('#59616e'), 0, 0, -0.001, scene).castShadow = false;
-const grid = new THREE.GridHelper(3, 60, '#8d97a6', '#6a7381');       // 5 cm
-grid.rotation.x = Math.PI / 2; scene.add(grid);
 
 const body = new THREE.Group();
 scene.add(body);
 const { joints, parts } = await buildRobot(info, body, new THREE.MeshBasicMaterial({ color: '#e8a33d' }));
 parts.forEach((leg, i) => leg.forEach(m => { m.userData.leg = i; }));
 
-// What he stands on: area between the feet on the ground, and his center of mass above it
-const flat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
-const support = new THREE.Mesh(new THREE.BufferGeometry(), flat(GREEN, 0.35)), edge = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial());
-const center = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.011, 32), flat('#fff', 1));
-for (const [g, n] of [[support, 6], [edge, 6]]) { g.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.frustumCulled = false; }
-support.geometry.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
-center.position.z = 0.004;
-const ground = new THREE.Group(); ground.add(support, edge, center); scene.add(ground);
+const ground = supportArea(scene);
 
 const paths = new THREE.Group(); scene.add(paths);
 
@@ -100,11 +71,6 @@ const ARROW_FROM = 0.33, ARROW_SCALE = 1.5;
 const arrow = new THREE.Group(), shaft = mesh(new THREE.PlaneGeometry(1, 0.012), flat('#e8a33d', 0.95), 0, 0, 0, arrow);
 const tip = mesh(new THREE.ConeGeometry(0.022, 0.05, 24).rotateZ(-Math.PI / 2), mat('#e8a33d'), 0, 0, 0.012, arrow);
 arrow.position.z = 0.004; arrow.visible = false; shaft.castShadow = false; scene.add(arrow);
-
-// The handle: at the foot of the picked leg, or on the body (up and down only)
-const handle = new THREE.Object3D(); scene.add(handle);
-const pull = new TransformControls(camera, renderer.domElement);
-pull.setSize(0.75); pull.attach(handle); scene.add(pull.getHelper());
 
 // ------------------------------------------------------------------ state
 let mode = 'pose', picked = 0;      // picked: leg 0 to 5, or 'body'
@@ -133,19 +99,7 @@ function remember() {
   history.push(only(cur)); if (history.length > 200) history.shift();
   $('undo').disabled = false;
 }
-// One request at a time; while it is on its way, only the latest change is kept
-const queue = {};
-async function ask(what, data, use) {
-  const q = queue[what] ||= { busy: false };
-  q.next = [data, use];
-  if (q.busy) return;
-  q.busy = true;
-  while (q.next) {
-    const [make, then] = q.next; q.next = null;
-    try { then(await compute(what, make())); } catch (e) { toast(e.message); }
-  }
-  q.busy = false;
-}
+const ask = requests(compute);
 const change = make => ask('pose', make, show);
 function show(frame) { if (mode !== 'pose') { stand = draft().pose = frame; return makeGait(); } cur = stand = draft().pose = frame; place(frame); refresh(); }
 
@@ -159,16 +113,9 @@ function place(a, b = a, k = 0) {                       // k: from a to b
     const over = a.over.includes(i * 3 + j) || a.short.includes(i);
     m.material.emissive.set(over ? '#b3261a' : mode === 'pose' && picked === i ? '#8a5500' : '#000');
   }));
-  const p = a.support, color = a.margin === null || a.margin < 0 ? '#ef6b5b' : a.margin < 20 ? '#e8a33d' : '#6cc58d';
-  for (const g of [support, edge]) {
-    p.forEach(([x, y], i) => g.geometry.attributes.position.setXYZ(i, x * M, y * M, 0.003));
-    g.geometry.attributes.position.needsUpdate = true; g.material.color.set(color);
-  }
-  support.geometry.setDrawRange(0, Math.max(0, p.length - 2) * 3); edge.geometry.setDrawRange(0, p.length);
-  center.position.x = a.com[0] * M; center.position.y = a.com[1] * M;
+  ground.show(a, a.margin === null || a.margin < 0 ? BAD : a.margin < 20 ? WARM : OK);
 }
 const legName = i => t(meta.labels[i]);
-const tidy = v => (Math.round(v * 10) / 10 || 0);       // no -0
 
 function refresh() {
   if (!cur) return;
@@ -197,33 +144,6 @@ function refresh() {
 }
 
 // ------------------------------------------------------------------ sliders
-/** A name, a slider and a number for the same value. set(value, over) shows it. */
-function row(parent, name, [min, max], step, { start = () => {}, input, allowed }) {
-  const e = document.createElement('div'); e.className = 'value';
-  e.innerHTML = '<span></span><input type="range"><input type="number">';
-  const [label, range, number] = e.children;
-  label.dataset.t = name; label.textContent = t(name);
-  for (const i of [range, number]) { i.min = min; i.max = max; i.step = step; i.setAttribute('aria-label', name); }
-  let moving = false;
-  const go = v => { if (!Number.isFinite(v)) return; if (!moving) { moving = true; start(); } input(Math.max(min, Math.min(max, v))); };
-  range.oninput = () => { number.value = range.value; go(+range.value); };
-  range.onchange = () => { moving = false; };
-  number.onchange = () => { go(number.valueAsNumber); moving = false; };
-  parent.append(e);
-  let zone;
-  return {
-    allow([lo, hi]) {
-      zone = [lo, hi];
-      const at = v => `${((Math.max(min, Math.min(max, v)) - min) / (max - min) * 100).toFixed(1)}%`;
-      range.style.background = `linear-gradient(to right, ${RED} ${at(lo)}, ${GREEN} ${at(lo)} ${at(hi)}, ${RED} ${at(hi)})`;
-    },
-    set(v, over = zone && (v < zone[0] || v > zone[1])) {
-      range.value = v; if (document.activeElement !== number) number.value = tidy(v);
-      e.classList.toggle('over', !!over);
-    },
-  };
-}
-
 let shownLeg = 0, held;             // held: pose at the start of a move of the body, so that the feet come back exactly
 // Hips, thighs and shins have the same kind of range on every leg; a bit more, to show the ends
 const jointRows = JOINTS.map((j, n) => {
@@ -432,14 +352,12 @@ function moveStair() {
   for (const [name, r] of stairRows) r.set(stairAt[name]);
   stair.scale.z = stairAt.stair_h * M; stair.position.set(stairAt.stair_d * M + 0.16, 0, stairAt.stair_h * M / 2);
 }
-$('see-support').onchange = e => { ground.visible = e.target.checked; };
+$('see-support').onchange = e => { ground.group.visible = e.target.checked; };
 $('see-paths').onchange = e => { paths.visible = e.target.checked; };
 $('see-stair').onchange = e => { stair.visible = e.target.checked; $('stair').hidden = !e.target.checked; };
 
 function draw(now) {
   requestAnimationFrame(draw);
-  const w = innerWidth, h = innerHeight, size = renderer.getSize(new THREE.Vector2());
-  if (size.x !== w || size.y !== h) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (playing && film) {
     const n = film.frames.length;
@@ -447,8 +365,7 @@ function draw(now) {
     setFrame(Math.floor(at));
     place(cur, film.frames[(Math.floor(at) + 1) % n], at % 1);
   }
-  orbit.update();
-  renderer.render(scene, camera);
+  render();
 }
 
 // ------------------------------------------------------------------ configurations

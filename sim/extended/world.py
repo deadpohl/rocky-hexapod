@@ -70,6 +70,18 @@ def rest_plane(points, com):
     return np.array([a, b, p0[k, 2] - a * p0[k, 0] - b * p0[k, 1]])
 
 
+def settle_plane(points, com, plane):
+    """Where the body goes from `plane`: the ground is under the center of mass along
+    the vertical, which is not the axis of a body that is already tilted."""
+    tilt, _ = tilt_matrix(plane)
+    level = rest_plane(points @ tilt.T, tilt @ com)
+    if level is None:
+        return None
+    turn, height = tilt_matrix(level)
+    n = tilt.T @ turn[2]
+    return None if n[2] < 0.1 else np.array([-n[0] / n[2], -n[1] / n[2], -height / n[2]])
+
+
 def tilt_matrix(plane):
     """Rotation that brings the normal of the plane to the vertical (no yaw), and
     the height of the body origin above that plane."""
@@ -143,7 +155,7 @@ class World:
         down = tilt_matrix(self.plane)[0][2] * radius
         soles = feet - down
         points = np.vstack([soles[holds], BELLY])
-        plane = rest_plane(points, com)
+        plane = settle_plane(points, com, self.plane)
         if plane is None:            # center of mass outside every support: keep the last plane
             plane = self.plane
         k = 1.0 - exp(-dt / SETTLE_S)

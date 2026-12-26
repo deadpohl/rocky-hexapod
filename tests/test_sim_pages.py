@@ -9,7 +9,7 @@ import pytest
 SIM = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sim")
 
 
-@pytest.mark.parametrize("page", ["index.html", "studio.html"])
+@pytest.mark.parametrize("page", ["index.html", "studio.html", "emotes.html"])
 def test_extended_pages_have_both_languages(page):
     web = os.path.join(SIM, "extended", "web")
     with open(os.path.join(web, page), encoding="utf-8") as f:

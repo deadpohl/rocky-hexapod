@@ -28,17 +28,22 @@ export function light(scene) {
   return sun;
 }
 
-/** Fills the group `body`. Returns { joints, parts }: for each leg, the groups
- *  that turn [coxa, femur, tibia, angle of the hip] and their three meshes.
- *  info: /sim/scene. eye: material of the round screen. */
-export async function buildRobot(info, body, eye) {
+let shapes;                         // the parts of the 3D model, loaded once
+const loadShapes = () => shapes ||= (async () => {
   const loader = new OBJLoader();
   const names = ['body_cad', 'coxa_L', 'coxa_R', 'femur_L', 'femur_R', 'tibia_L', 'tibia_R'];
-  const geo = Object.fromEntries(await Promise.all(names.map(async n => {
+  return Object.fromEntries(await Promise.all(names.map(async n => {
     let g; (await loader.loadAsync(`/sim/mesh/${n}.obj`)).traverse(o => { if (o.isMesh) g = o.geometry; });
     g.deleteAttribute('normal'); g.computeVertexNormals();     // not indexed: flat facets, like the print
     return [n, g];
   })));
+})();
+
+/** Fills the group `body`. Returns { joints, parts }: for each leg, the groups
+ *  that turn [coxa, femur, tibia, angle of the hip] and their three meshes.
+ *  info: /sim/scene. eye: material of the round screen. */
+export async function buildRobot(info, body, eye) {
+  const geo = await loadShapes();
   mesh(geo.body_cad, mat('#8d7f6e'), 0, 0, 0, body);
   // Round screen: center and axes of body/cad/screen_support.py
   const ax = new THREE.Vector3(0.88, -0.01, 0.47).normalize(), up = new THREE.Vector3(-ax.z, 0, ax.x);

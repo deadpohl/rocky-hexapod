@@ -28,7 +28,7 @@ from robot_state import write_state
 from serial_driver import DIR, ORDER, SerialServoDriver, to_servo
 from startup import sit_pose
 
-from . import configurations, studio, tuning
+from . import configurations, emotes, studio, tuning
 from .camera import Camera
 from .esp32 import FIRMWARE_DT, VirtualEsp32
 from .screen import Eye
@@ -171,9 +171,37 @@ class VirtualServer(robot_server.HexapodServer):
         def sim_mesh(name):
             return send_from_directory(MESH_DIR, name)
 
-        @app.route("/sim/emotes")
+        def answer(compute):
+            """compute(the JSON of the request), or why not."""
+            data = request.get_json(silent=True)
+            try:
+                return jsonify(compute(data if isinstance(data, dict) else {}))
+            except configurations.Refused as e:
+                return jsonify({"refused": str(e)}), 400
+            except ValueError as e:
+                return jsonify({"error": str(e)}), 400
+            except OSError as e:
+                return jsonify({"error": str(e)}), 500
+
+        @app.route("/sim/emotes", methods=["GET", "POST"])
         def sim_emotes():
-            return jsonify({"names": sim.emotes()})
+            return jsonify(emotes.listing()) if request.method == "GET" else answer(emotes.change)
+
+        @app.route("/sim/emotes/<name>")
+        def sim_emote(name):
+            return answer(lambda _: emotes.read(name))
+
+        @app.route("/sim/emote-studio")
+        def emote_studio():
+            return send_from_directory(WEB_DIR, "emotes.html", max_age=0)
+
+        @app.route("/sim/emote-studio/meta")
+        def emote_meta():
+            return jsonify(emotes.meta())
+
+        @app.route("/sim/emote-studio/<any(pose, film, play):what>", methods=["POST"])
+        def emote_compute(what):
+            return answer({"pose": emotes.pose, "film": emotes.film, "play": sim.try_emote}[what])
 
         @app.route("/sim/scene")
         def sim_scene():
@@ -192,25 +220,18 @@ class VirtualServer(robot_server.HexapodServer):
 
         @app.route("/sim/studio/<any(pose, poses, gait):what>", methods=["POST"])
         def studio_compute(what):
-            data = request.get_json(silent=True)
-            try:
-                return jsonify(getattr(studio, what)(data if isinstance(data, dict) else {}))
-            except ValueError as e:
-                return jsonify({"error": str(e)}), 400
+            return answer(getattr(studio, what))
 
         @app.route("/sim/configurations", methods=["GET", "POST"])
         def sim_configurations():
-            if request.method == "GET":
-                return jsonify(configurations.listing())
-            data = request.get_json(silent=True)
-            try:
-                return jsonify(sim.change_configuration(data if isinstance(data, dict) else {}))
-            except configurations.Refused as e:
-                return jsonify({"refused": str(e)}), 400
-            except ValueError as e:
-                return jsonify({"error": str(e)}), 400
-            except OSError as e:
-                return jsonify({"error": str(e)}), 500
+            return jsonify(configurations.listing()) if request.method == "GET" else answer(sim.change_configuration)
+
+        @self.sock.route("/sim/watch")
+        def sim_watch(ws):
+            """The state only: this page neither drives nor films."""
+            while True:
+                ws.send(json.dumps(sim.state(ws)))
+                time.sleep(1.0 / STATE_HZ)
 
         @self.sock.route("/sim/ws")
         def sim_ws(ws):
@@ -285,21 +306,21 @@ class Simulator:
 
     # ------------------------------------------------------------ emotes
 
-    def emotes(self):
-        """Names of robot/emotes/*.json, read again each time: the Emote Studio writes there."""
-        return sorted(f[:-5] for f in os.listdir(os.path.join(self.robot_dir, "emotes")) if f.endswith(".json"))
-
-    def play_emote(self, name):
-        """Played once by the robot's own player, with its own guards (standing, still, neutral)."""
-        if self.emote or name not in self.emotes():
+    def play_emote(self, name, emote=None):
+        """Played once by the robot's own player, with its own guards (standing, still,
+        neutral). emote: not saved yet, from the studio; he stands up first if needed."""
+        if self.emote or (emote is None and name not in emotes.names()):
             return
         self.emote = name
 
         def run():
             try:
+                if emote is not None and not self.robot.standing:
+                    self.robot.stand_up()
+                    time.sleep(0.3)
                 for _ in range(10):
                     start = time.monotonic()
-                    self.robot.play_emote(name)
+                    self.robot.play_emote(name, emote_data=emote)
                     # Back at once: the control loop had the driver lock just then (or a guard refused)
                     if time.monotonic() - start > 0.2:
                         return
@@ -311,6 +332,15 @@ class Simulator:
             finally:
                 self.emote = None
         threading.Thread(target=run, daemon=True).start()
+
+    def try_emote(self, d):
+        emote, name = emotes.from_standing(emotes.check(d.get("emote"))), str(d.get("name") or "")[:60] or "emote"
+        if self.autonomy.active:
+            raise configurations.Refused("emote_rocky")
+        if self.emote or self.robot._driver_busy.moving() or self.robot.walking:
+            raise configurations.Refused("emote_refused")
+        self.play_emote(name, emote)
+        return {"playing": name}
 
     # ------------------------------------------------------------ leg and gait configurations
 

@@ -26,7 +26,7 @@ import config  # noqa: E402
 import robot_state  # noqa: E402
 import startup  # noqa: E402
 import tof  # noqa: E402
-from extended import configurations  # noqa: E402
+from extended import configurations, emotes  # noqa: E402
 from extended.esp32 import SENTINEL_DEG, VirtualEsp32  # noqa: E402
 from extended.robot import Simulator  # noqa: E402
 
@@ -206,8 +206,8 @@ def test_camera_stream_is_not_readable_by_other_sites(sim):
 
 def test_emote_from_the_page(sim, monkeypatch):
     calls = []
-    monkeypatch.setattr(sim.robot, "play_emote", lambda name: (calls.append(name), time.sleep(0.25 if len(calls) == 2 else 0)))
-    assert "wave" in sim.emotes()
+    monkeypatch.setattr(sim.robot, "play_emote", lambda name, emote_data=None: (calls.append(name), time.sleep(0.25 if len(calls) == 2 else 0)))
+    assert "wave" in emotes.names()
     sim.play_emote("../../robot/config")
     assert sim.emote is None and calls == []
     sim.play_emote("wave")                         # first try refused (lock taken), second one played

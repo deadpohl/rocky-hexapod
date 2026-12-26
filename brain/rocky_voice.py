@@ -658,6 +658,10 @@ def main():
                      help="asked (default on a Mac): image sent only if your words need it (see understand.py) or "
                           "when he speaks up on his own; auto: image sent only if the scene changed or you say 'look'... "
                           "(each image adds ~0.8s to the reply); always: on every turn")
+    ap.add_argument("--thought", choices=["none", "auto", "longer", "plan"], default="auto" if vc.accel.IS_MAC else "none",
+                     help="replies to the sentences that deserve thought (see understand.py). auto (default on a Mac): "
+                          "3 to 5 linked sentences, after a short silent plan for a calculation or a comparison; "
+                          "longer: never a plan; plan: always one; none: 1 to 3 short sentences, always")
     ap.add_argument("--scene-threshold", type=float, default=6.0,
                      help="scene change level above which Rocky looks again (a still scene: ~1.3; "
                           "the value is shown when Rocky reacts, to help tune it)")
@@ -2620,6 +2624,13 @@ def main():
         game_screen = False
         careful = state.pop("careful_voice", False)
         max_chars = state.pop("long_reply", None) or args.max_chars   # a reply allowed to be longer
+        num_predict = 240
+        if args.thought != "none" and not content.startswith("("):
+            thought = understand.thought_note(history_text(content), args.thought)
+            if thought:
+                msg["content"] += thought
+                max_chars, num_predict = max(max_chars, LONG_CHARS), LONG_TOKENS
+                print("[rocky] deserves thought" + (" (silent plan)" if thought == understand.PLAN_NOTE else ""))
         if with_image and camera and not game_screen:
             frame, img = reply_frame()   # None: he answers without seeing
             state["reply_image"] = img
@@ -2668,7 +2679,7 @@ def main():
                 sentences = vc.stream_sentences(args.model, messages, args.max_sentences, max_chars,
                                                 min_chars=50, first_min_chars=FIRST_MIN_CHARS, extra=extra,
                                                 options=options if max_chars <= args.max_chars
-                                                else {**options, "num_predict": 240}, on_tag=on_tag)
+                                                else {**options, "num_predict": num_predict}, on_tag=on_tag)
                 talk = (voice, settings, (lambda a: a) if careful else None)
             state["talking"] = state["llm_busy"] = True
             try:

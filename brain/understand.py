@@ -77,6 +77,13 @@ LONGER_NOTE = " (This deserves a real answer. " + _FREE
 PLAN_NOTE = (" (This deserves a real answer. First think in silence, inside ONE command at the very start: [think: what is "
              "really asked; the facts, or the calculation step by step; your conclusion], 40 words at most, never spoken. "
              "Then answer aloud. " + _FREE)
+# A calculation, ages, sizes, who is who: the small model gets them wrong when it
+# answers straight away, and right after a short plan (about 2 s more on an M1 Pro)
+_PLAN_RE = re.compile(
+    r"\b(combien|calcule[rz]?|quel âge|(deux|trois|quatre|cinq|dix|\d+) (fois|ans)|le double|la moitié|le tiers|devinette|énigme|"
+    r"(le|la)quel(le)?|plus (loin|près|grande?|petite?|vieux|vieille|jeune|lourde?|rapide)|"
+    r"how (many|much|old)|calculate|years old|twice|half|times|riddle|which one|"
+    r"(farther|further|closer|bigger|smaller|older|younger|heavier|faster))\b", re.IGNORECASE)
 
 
 def needs_thought(text):
@@ -88,6 +95,14 @@ def needs_thought(text):
         return True
     words = len(t.split())
     return (words >= 8 or (words >= 5 and is_question(t))) and not wants_view(t) and not moves.move_from_words(t, False)
+
+
+def thought_note(text, mode="auto"):
+    """Instruction added to a sentence that deserves thought ("" otherwise).
+    mode: longer, plan, or auto (a plan for calculations and comparisons only)."""
+    if not needs_thought(text):
+        return ""
+    return PLAN_NOTE if mode == "plan" or (mode == "auto" and _PLAN_RE.search(_clean(text))) else LONGER_NOTE
 
 
 _NAME = r"([A-ZÀ-ÖØ-Þ][\wà-öø-ÿ'-]+)\b(?! *\?)"   # (Whisper writes names with a capital)

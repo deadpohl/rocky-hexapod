@@ -115,3 +115,19 @@ def test_command_without_its_name(monkeypatch):
     for said in ("[turn_left] Je tourne maintenant.", "Turn_left. Je tourne maintenant.", "[move: turn_left] Je tourne maintenant."):
         text, tags = _spoken(monkeypatch, said)
         assert "urn" not in text.replace("tourne", "") and "Je tourne maintenant." in text and tags == [("move", "turn_left")], said
+
+
+def test_thought_note():
+    assert understand.thought_note("Pourquoi le ciel est bleu ?") == understand.LONGER_NOTE
+    assert understand.thought_note("Ma sœur a deux fois mon âge. Dans quatre ans, elle aura quel âge ?") == understand.PLAN_NOTE
+    assert understand.thought_note("Pourquoi le ciel est bleu ?", "plan") == understand.PLAN_NOTE
+    assert understand.thought_note("Avance un peu.") == ""
+    # The note leaves the history with the other internal notes
+    from rocky_speak import history_text
+    assert history_text("Pourquoi ?" + understand.PLAN_NOTE) == "Pourquoi ?"
+
+
+def test_no_emphasis_inside_an_explanation():
+    from rocky_speak import rocky_transform_fr
+    assert "triste triste" not in rocky_transform_fr("Un robot ne peut pas être triste comme les humains.")
+    assert rocky_transform_fr("Je suis content !") == "Je suis content content content !"

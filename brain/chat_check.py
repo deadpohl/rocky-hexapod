@@ -159,10 +159,11 @@ def run(scenario, images, lang, model, out, asked_only=False, thought="none"):
                 msg["content"] += note
                 if note:
                     out(f"  faces:{note}")
-        deep = thought != "none" and who == "toi" and understand.needs_thought(content)
+        deep = understand.thought_note(content, "longer" if thought == "reason" else thought) \
+            if thought != "none" and who == "toi" else ""
         if deep:
-            msg["content"] += understand.PLAN_NOTE if thought == "plan" else understand.LONGER_NOTE
-            out(f"  (deserves thought: {thought})")
+            msg["content"] += deep
+            out("  (deserves thought: " + ("plan" if deep == understand.PLAN_NOTE else "longer") + ")")
         max_chars, opts = (rv.LONG_CHARS, {**options, "num_predict": rv.LONG_TOKENS}) if deep else (200, options)
         messages.append(msg)
         rv.trim_history(messages)
@@ -269,9 +270,11 @@ def main():
     ap.add_argument("--repeat", type=int, default=1, help="replay N times (the LLM varies from one run to the next)")
     ap.add_argument("--vision", choices=["asked", "always"], default="asked" if vc.accel.IS_MAC else "always",
                     help="asked: a line gets its image only if its words need it (like rocky_voice)")
-    ap.add_argument("--thought", choices=["none", "longer", "plan", "reason"], default="none",
+    ap.add_argument("--thought", choices=["none", "auto", "longer", "plan", "reason"],
+                    default="auto" if vc.accel.IS_MAC else "none",
                     help="for the lines that deserve it (understand.needs_thought): a longer reply, a short silent plan "
-                         "before it, or the model's own reasoning mode (on for every line)")
+                         "before it, auto (like rocky_voice: a plan for calculations only), or the model's own "
+                         "reasoning mode (on for every line)")
     ap.add_argument("--no-images", action="store_true", help="same lines, without the images (does the image mislead it?)")
     ap.add_argument("--fetch", action="store_true", help="download the scenarios' Wikimedia images")
     ap.add_argument("--llm", choices=["ollama", "llamacpp"], default="llamacpp", help="see llm.py (llamacpp: like Rocky)")

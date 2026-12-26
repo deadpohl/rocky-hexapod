@@ -43,7 +43,7 @@ const TEXT = {
     previous: 'Image précédente (←)', play: 'Lire ou mettre en pause (Espace)', next: 'Image suivante (→)', speed: 'Vitesse', lost: 'Le simulateur ne répond plus. Tourne-t-il encore dans le terminal ?' },
 };
 let cur;                            // pose displayed, as studio.py describes it
-startLanguage(TEXT, () => refresh());
+await startLanguage(TEXT, () => refresh());
 
 const compute = (what, data) => send(`/sim/studio/${what}`, data);
 const [info, meta, first] = await Promise.all(['/sim/scene', '/sim/studio/meta', '/sim/configurations'].map(getJson));

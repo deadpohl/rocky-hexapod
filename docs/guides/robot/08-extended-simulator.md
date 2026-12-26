@@ -50,6 +50,11 @@ The 3D page opens: <http://localhost:8000/sim>. Press **Enter**: he stands up.
 
 The **Language** list switches the pages between French and English.
 
+**Name** gives Rocky another name, `ROCKY_NAME` in `brain/settings.conf`: one word
+of 2 to 20 letters, a hyphen or an apostrophe allowed inside. Empty the field to
+call him Rocky again. The pages use it at once, the brain the next time it starts.
+Two or three distinct syllables are recognized best.
+
 ## Drive him
 
 | Keys (positions of a US keyboard) | What |

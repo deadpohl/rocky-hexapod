@@ -11,6 +11,8 @@
 <style>
   #status { top:12px; left:12px; width:288px; }
   #status h1 { font-size:15px; font-weight:650; margin-bottom:6px; }
+  #name-field { background:#2a2f38; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font:inherit; width:112px; margin:4px 0; user-select:text; -webkit-user-select:text; }
+  #name-field:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 12px; }
   dt { color:var(--dim); } dt, dd { white-space:nowrap; } dd { overflow:hidden; text-overflow:ellipsis; text-align:right; font-variant-numeric:tabular-nums; }
   #studios { display:grid; gap:4px; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
@@ -45,6 +47,7 @@
   <h1 data-t="title"></h1>
   <label class="row"><span data-t="language"></span>
     <select id="lang"><option value="fr">🇫🇷 Français</option><option value="en">🇬🇧 English</option></select></label>
+  <label class="row" data-title="name_help"><span data-t="name"></span><input id="name-field" maxlength="24" autocomplete="off" spellcheck="false"></label>
   <label class="row" data-title="config_help"><span data-t="config"></span><select id="config"></select></label>
   <dl>
     <dt data-t="body"></dt><dd id="s-body"></dd>

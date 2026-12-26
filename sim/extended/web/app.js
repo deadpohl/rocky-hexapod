@@ -10,7 +10,7 @@ import { $, lang, startLanguage, t, toast } from '/sim/web/language.js';
 import { bend, buildRobot, light, mat, mesh as solid } from '/sim/web/rocky.js';
 
 const TEXT = {
-  en: { title: 'Rocky, extended simulator', language: 'Language', config: 'Configuration', config_help: 'His pose and his gaits, made in the studio', config_default: 'Default', config_busy: 'Not now: Rocky must stand still.', config_failed: 'Configuration not changed: ', body: 'Body', brain: 'Brain', gait: 'Gait', height: 'Height', tilt: 'Tilt', slip: 'Foot slip', travel: 'Travelled',
+  en: { title: 'Rocky, extended simulator', language: 'Language', name: 'Name', name_help: 'Two or three distinct syllables are recognized best.', renamed: 'He will answer to “Rocky” the next time the Brain starts.', bad_name: 'One word of 2 to 20 letters, please. A hyphen or an apostrophe is fine inside.', name_unsaved: 'Name not saved: ', config: 'Configuration', config_help: 'His pose and his gaits, made in the studio', config_default: 'Default', config_busy: 'Not now: Rocky must stand still.', config_failed: 'Configuration not changed: ', body: 'Body', brain: 'Brain', gait: 'Gait', height: 'Height', tilt: 'Tilt', slip: 'Foot slip', travel: 'Travelled',
     tof: 'Distance sensor', pad: 'Gamepad', camera: 'Camera', cam_room: '3D room', cam_webcam: 'Webcam', person: 'In the room', p_none: 'nobody',
     p_figure: 'Figure', p_webcam: 'You (webcam)', follow: 'Follow', reset: 'Back to center', walk: 'walk', turn: 'turn',
     lost: 'The simulator is not answering. Is it still running in the terminal?', lying: 'lying', standing: 'standing', walking: 'walking', moving: 'moving',
@@ -23,7 +23,7 @@ const TEXT = {
     emote: 'Emote', play: 'Play', playing: 'Playing…', emote_refused: 'Not now: Rocky must stand still, in the neutral pose (key 0).',
     emote_broken: 'This emote cannot be played: its file is damaged. Details in the terminal.', emote_rocky: 'Rocky is in control: take control back first.',
     aggressive_stance: 'Aggressive stance', curious_touch: 'Curious touch', defensive_aggressive: 'Raised pincers', foot_stomp: 'Impatient foot', pee: 'Like a dog', wave: 'Wave' },
-  fr: { title: 'Rocky, simulateur étendu', language: 'Langue', config: 'Configuration', config_help: 'Sa pose et ses allures, réglées dans le studio', config_default: 'Par défaut', config_busy: 'Pas maintenant : Rocky doit être immobile.', config_failed: 'Configuration non changée : ', body: 'Corps', brain: 'Brain', gait: 'Allure', height: 'Hauteur', tilt: 'Inclinaison', slip: 'Glisse des pieds', travel: 'Parcouru',
+  fr: { title: 'Rocky, simulateur étendu', language: 'Langue', name: 'Nom', name_help: 'Deux ou trois syllabes bien distinctes sont mieux reconnues.', renamed: 'Il répondra au nom « Rocky » au prochain démarrage du Brain.', bad_name: 'Il faut un seul mot de 2 à 20 lettres. Un trait d’union ou une apostrophe est permis à l’intérieur.', name_unsaved: 'Nom non enregistré : ', config: 'Configuration', config_help: 'Sa pose et ses allures, réglées dans le studio', config_default: 'Par défaut', config_busy: 'Pas maintenant : Rocky doit être immobile.', config_failed: 'Configuration non changée : ', body: 'Corps', brain: 'Brain', gait: 'Allure', height: 'Hauteur', tilt: 'Inclinaison', slip: 'Glisse des pieds', travel: 'Parcouru',
     tof: 'Capteur de distance', pad: 'Manette', camera: 'Caméra', cam_room: 'Pièce 3D', cam_webcam: 'Webcam', person: 'Dans la pièce', p_none: 'personne',
     p_figure: 'Silhouette', p_webcam: 'Toi (webcam)', follow: 'Suivre', reset: 'Retour au centre', walk: 'marcher', turn: 'tourner',
     lost: 'Le simulateur ne répond plus. Tourne-t-il encore dans le terminal ?', lying: 'couché', standing: 'debout', walking: 'marche', moving: 'en mouvement',
@@ -37,7 +37,7 @@ const TEXT = {
     emote_broken: 'Cette émote ne peut pas être jouée : son fichier est abîmé. Détails dans le terminal.', emote_rocky: 'Rocky est aux commandes : reprends d’abord la main.',
     aggressive_stance: 'Posture agressive', curious_touch: 'Toucher curieux', defensive_aggressive: 'Pinces levées', foot_stomp: 'Pied impatient', pee: 'Comme un chien', wave: 'Salut' },
 };
-startLanguage(TEXT, () => {
+await startLanguage(TEXT, () => {
   for (const o of $('emote').options) o.textContent = t(o.value) || o.value;
   $('eye').alt = t('skin');
   if ($('config').options.length) $('config').options[0].textContent = t('config_default');

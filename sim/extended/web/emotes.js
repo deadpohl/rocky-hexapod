@@ -49,7 +49,7 @@ const TEXT = {
 };
 let cur;                            // pose displayed, as emotes.py describes it
 let doc, film = null, keys = [];    // doc: the emote on the screen; film: all of it, as computed by emotes.py; keys: its key poses, described
-startLanguage(TEXT, () => refresh());
+await startLanguage(TEXT, () => refresh());
 
 const LEGS = ['L1', 'L2', 'L3', 'R1', 'R2', 'R3'];
 const [info, meta, first] = await Promise.all(['/sim/scene', '/sim/emote-studio/meta', '/sim/emotes'].map(getJson));

@@ -284,6 +284,7 @@ Do [guide 01, print and assemble](docs/guides/robot/01-print-and-assemble.md)
 5. [Calibration](docs/guides/robot/05-calibration.md)
 6. [First steps](docs/guides/robot/06-first-steps.md): gamepad, web pages, emotes
 7. [Simulators](docs/guides/robot/07-simulators.md) (no robot needed)
+8. [Extended simulator](docs/guides/robot/08-extended-simulator.md): the remote and the brain on a 3D robot (no robot needed, macOS included)
 
 Reference: [hardware (bill of materials)](docs/hardware.md#part-2-the-electronics-and-the-robot),
 [wiring](docs/wiring.md), [architecture](docs/architecture.md#part-2-the-electronics-and-the-robot).
@@ -418,7 +419,7 @@ The AI part is the more handmade one. Known rough edges:
 | `robot/` | Everything that runs on the Raspberry Pi: gait, IK, control modes, web server and pages, gamepad bridge, display, camera stream, autonomy, calibration and diagnostics tools, systemd services, `setup.sh`. |
 | `brain/` | The PC brain (Windows): wake word, speech to text, LLM, voice, vision, body moves, features, launchers (`.bat`). |
 | `firmware/` | The ESP32 Arduino sketch: real-time servo control over 2x PCA9685. |
-| `sim/` | 3D web simulator and emote editor (`sim/server.py`), physics simulation (`sim/physics/`, PyBullet; MuJoCo model package). |
+| `sim/` | 3D web simulator and emote editor (`sim/server.py`), physics simulation (`sim/physics/`, PyBullet; MuJoCo model package), extended simulator for the remote and the brain (`sim/run_extended.py`). |
 | `tests/` | pytest tests for the robot and brain code. |
 | `docs/` | The documentation: hardware, wiring, architecture, protocol (the border between the two parts), and the guides in `docs/guides/robot/` and `docs/guides/brain/`. |
 
@@ -433,6 +434,8 @@ translated.
   [trimesh](https://github.com/mikedh/trimesh),
   [manifold3d](https://github.com/elalish/manifold) and
   [Gradio](https://github.com/gradio-app/gradio) (interface).
+- **Extended simulator:** 3D page drawn with [three.js](https://threejs.org/) (MIT
+  license, copy in `sim/extended/web/vendor/`).
 - **Speech style:** Rocky's speech rules are adapted from
   [Kuberwastaken/rocky-tts](https://github.com/Kuberwastaken/rocky-tts) by
   Pedram Amini (CC BY-NC 4.0); see the attribution at the top of

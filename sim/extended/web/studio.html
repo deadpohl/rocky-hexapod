@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<!-- Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rocky, leg and gait studio</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/sim/web/base.css">
+<style>
+  h1 { font-size:15px; font-weight:650; } h2 { font-size:13px; font-weight:600; margin-bottom:6px; }
+  section section { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
+  #left { top:12px; left:12px; width:290px; display:grid; gap:8px; max-height:calc(100vh - 24px); overflow-y:auto; }
+  #right { top:12px; right:12px; width:320px; max-height:calc(100vh - 24px); overflow-y:auto; }
+  #tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:10px; }
+  #left section > .check, #left section > .row { margin-top:6px; } #left section { margin-top:2px; }
+  #config, #motion { width:100%; max-width:none; } #config-name { width:100%; background:#2a2f38; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font:inherit; user-select:text; -webkit-user-select:text; }
+  #first-row { margin-top:10px; }
+  .hint { color:var(--dim); font-size:12px; }
+  label.check { display:flex; gap:8px; align-items:center; cursor:pointer; }
+  input[type=checkbox] { accent-color:var(--accent); width:15px; height:15px; margin:0; }
+  input[type=number], textarea { background:#2a2f38; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:3px 5px; font:inherit; font-variant-numeric:tabular-nums; }
+  input[type=number] { width:66px; text-align:right; }
+  textarea { width:100%; height:74px; resize:vertical; font:12px/1.4 ui-monospace, monospace; user-select:text; -webkit-user-select:text; }
+  input:focus-visible, textarea:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  /* name, slider, number. The colored part of the slider = where the value is allowed */
+  .value { display:grid; grid-template-columns:78px minmax(0,1fr) 66px; gap:8px; align-items:center; min-height:30px; }
+  .value.over input[type=number] { border-color:var(--bad); color:var(--bad); }
+  input[type=range] { appearance:none; -webkit-appearance:none; width:100%; height:6px; border-radius:3px; background:#4a5261; margin:0; cursor:pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--text); border:2px solid #14161a; }
+  input[type=range]::-moz-range-thumb { width:13px; height:13px; border-radius:50%; background:var(--text); border:2px solid #14161a; }
+  #legs { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px; }
+  #legs button { text-align:left; } #legs button.over { border-color:var(--bad); color:var(--bad); }
+  summary { cursor:pointer; } details[open] summary { margin-bottom:6px; }
+  .xyz { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; } .xyz label { display:grid; gap:2px; color:var(--dim); font-size:12px; } .xyz input { width:100%; }
+  .note { min-height:20px; margin-top:6px; font-size:13px; }
+  .group { margin-top:8px; }
+  #player { bottom:12px; left:0; right:0; margin:0 auto; width:min(560px, calc(100vw - 24px)); display:flex; gap:8px; align-items:center; }
+  #player button { padding:7px 9px; } #player svg { width:12px; height:12px; display:block; fill:currentColor; }
+  #player #scrub { flex:1; } #count { min-width:62px; text-align:right; font-variant-numeric:tabular-nums; color:var(--dim); }
+  #run .pause, #run.on .go { display:none; } #run.on .pause { display:inline; }
+  [hidden] { display:none !important; }
+  @media (max-width:1180px) { #player { left:12px; right:auto; margin:0; width:calc(100vw - 356px); } }
+  @media (max-width:760px) { #left { width:190px; } #right { width:260px; } #player { width:calc(100vw - 296px); flex-wrap:wrap; } #left .hint { display:none; } }
+</style>
+<script type="importmap">{ "imports": { "three": "/sim/web/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<section class="panel" id="left">
+  <h1 data-t="title"></h1>
+  <a href="/sim" data-t="back"></a>
+  <label class="row"><span data-t="language"></span>
+    <select id="lang"><option value="fr">🇫🇷 Français</option><option value="en">🇬🇧 English</option></select></label>
+  <section>
+    <h2 data-t="config"></h2>
+    <select id="config"></select>
+    <p class="note" id="config-note" role="status"></p>
+    <form id="naming" hidden><input id="config-name" maxlength="40" autocomplete="off" data-title="config_name_is"><div class="group"><button class="main" data-t="ok"></button><button type="button" id="naming-stop" data-t="cancel"></button></div></form>
+    <div class="group" id="config-buttons"><button id="use" class="main" data-t="use" data-title="use_help"></button><button id="save" data-t="save"></button><button id="save-as" data-t="save_as"></button><button id="revert"></button><button id="rename" data-t="rename"></button><button id="delete"></button></div>
+  </section>
+  <section>
+  <div class="row" data-title="balance_help"><span data-t="balance"></span><b id="balance"></b></div>
+  <label class="check"><input type="checkbox" id="see-support" checked><span data-t="see_support"></span></label>
+  <label class="check" id="paths-row"><input type="checkbox" id="see-paths" checked><span data-t="see_paths"></span></label>
+  <label class="check"><input type="checkbox" id="see-stair"><span data-t="see_stair"></span></label>
+  <div id="stair" hidden></div>
+  </section>
+</section>
+
+<section class="panel" id="right">
+  <div id="tabs"><button id="tab-pose" data-t="tab_pose"></button><button id="tab-gait" data-t="tab_gait"></button></div>
+
+  <div id="pose">
+    <p class="hint" data-t="pose_help"></p>
+    <section>
+      <div id="legs"></div>
+      <div id="joints"></div>
+      <p class="hint" data-t="limits_help"></p>
+    </section>
+    <section>
+      <h2 data-t="foot"></h2>
+      <div class="xyz" id="foot"><label><span data-t="front"></span><input type="number" step="1"></label><label><span data-t="left"></span><input type="number" step="1"></label><label><span data-t="up"></span><input type="number" step="1"></label></div>
+      <p class="note" id="pose-note" role="status"></p>
+    </section>
+    <section>
+      <div id="body"></div>
+      <div class="group"><button id="ground" data-t="ground" data-title="ground_help"></button><button id="rest" data-t="rest" data-title="rest_help"></button><button id="neutral" data-t="neutral" data-title="neutral_help"></button><button id="undo" data-t="undo"></button></div>
+    </section>
+  </div>
+
+  <div id="gait" hidden>
+    <label class="row"><span data-t="gait"></span><select id="name"></select></label>
+    <label class="check" id="first-row"><input type="checkbox" id="first"><span data-t="first"></span></label>
+    <section>
+      <div id="walk"></div>
+      <p class="hint" data-t="gait_help"></p>
+    </section>
+    <section>
+      <h2 data-t="shown"></h2>
+      <select id="motion"><option value="walk" data-t="m_walk"></option><option value="left" data-t="m_left"></option><option value="right" data-t="m_right"></option><option value="both" data-t="m_both"></option></select>
+      <div id="shown"></div>
+      <p class="hint" data-t="shown_help"></p>
+      <p class="note" id="gait-note" role="status"></p>
+    </section>
+  </div>
+
+  <section><details>
+    <summary data-t="angles"></summary>
+    <textarea id="angles" spellcheck="false" aria-label="angles"></textarea>
+    <p class="hint" data-t="angles_help"></p>
+    <div class="group"><button id="copy" data-t="copy"></button><button id="apply" data-t="apply"></button></div>
+  </details></section>
+</section>
+
+<section class="panel" id="player" hidden>
+  <button id="previous" data-title="previous"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1h2v10H1zM11 1v10L4 6z"/></svg></button>
+  <button id="run" class="main" data-title="play"><svg viewBox="0 0 12 12" aria-hidden="true"><path class="go" d="M2.5 1v10l8-5z"/><path class="pause" d="M2 1h3v10H2zM7 1h3v10H7z"/></svg></button>
+  <button id="next" data-title="next"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M9 1h2v10H9zM1 1v10l7-5z"/></svg></button>
+  <input type="range" id="scrub" min="0" value="0" step="1" aria-label="frame">
+  <span id="count"></span>
+  <select id="speed" data-title="speed"><option value="1">×1</option><option value="0.5">×½</option><option value="0.25">×¼</option><option value="0.1">×0,1</option></select>
+</section>
+
+<div class="panel" id="toast" role="status"></div>
+<script type="module" src="/sim/web/studio.js"></script>
+</body>
+</html>

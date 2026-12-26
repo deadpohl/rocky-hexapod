@@ -17,7 +17,9 @@ from memory import RockyMemory  # noqa: E402
     "Combien de doigts je montre ?", "C'est quoi ça ?", "Où est mon chat ?", "Et ça ?", "Qu'est-ce que c'est ?", "C'est quoi ce truc ?",
     "Est-ce que tu saurais me reconnaître ?", "C'est qui lui ?", "On va te présenter un doudou.",
     "Au-dessus de la porte il y a une horloge.", "What is this?", "Tu me reconnais ?",
-    "What do you see?", "What am I holding?", "How many fingers?"])
+    "What do you see?", "What am I holding?", "How many fingers?",
+    "J'ai l'air comment ?", "Est-ce que je souris ?", "J'ai quoi sur la tête ?", "Qu'est-ce que j'ai dans la main ?",
+    "Est-ce que tu m'as vu ?", "Tu peux me décrire ?", "Il y a quelqu'un avec moi ?", "Tu utilises la webcam ?", "Am I smiling?"])
 def test_needs_the_camera(text):
     assert understand.wants_view(text)
 
@@ -26,9 +28,18 @@ def test_needs_the_camera(text):
     "Et toi, comment tu t'appelles ?", "Est-ce que je peux te donner un autre nom ?", "Bonjour Rocky, moi c'est Camille.",
     "Combien font sept plus cinq ?", "Raconte-moi d'où tu viens.", "Comment s'appelle mon chat ?", "On verra demain.",
     "Donc toi, c'est quoi ton nouveau prénom ?", "C'est quoi une étoile ?", "What is a star?", "Tu peux tourner à droite ?",
-    "Tu veux qu'on te présente d'autres jouets ?", "What is your name?", "I see, thank you."])
+    "Tu veux qu'on te présente d'autres jouets ?", "What is your name?", "I see, thank you.",
+    "Tu veux jouer avec moi ?", "Tu me donnes l'heure ?", "Tu me trouves une blague ?", "Et maintenant ?",
+    "La Terre tourne autour du soleil ?", "Pourquoi il fait nuit le soir ?"])
 def test_does_not_need_the_camera(text):
     assert not understand.wants_view(text)
+
+
+def test_camera_again():
+    """"And now?" is about the image only after a question about the image."""
+    for text in ("Et maintenant ?", "Tu es sûr ?", "And now?"):
+        assert understand.wants_view(text, before=True) and not understand.wants_view(text)
+    assert not understand.wants_view("Maintenant raconte-moi une histoire.", before=True)
 
 
 def test_question():

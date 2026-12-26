@@ -27,6 +27,11 @@ _VIEW_RE = re.compile(
     r"habillée?|vêtements?|couleur|combien de (doigts|personnes)|on est combien|je ressemble|mon visage|"
     r"mes cheveux|ma barbe|reconnais|reconna[iî]tre|c'est qui|présenter?|au-dessus|en dessous|(quoi|qui|il y a.*) à (gauche|droite)|où (est|sont|suis)|qui est (là|avec|devant)|"
     r"et (ça|ca|là|celui-là|celle-là)(?= *[?.!]|$)|"
+    r"webcam|décri(s|re|t)|j'ai l'air|air de quoi|(tu )?m'(as|avais|a) vue?|je (souris|pleure|bouge|lève|fais quoi|suis où|suis seule?)|"
+    r"(j'ai|qu'est-ce que j'ai|j'ai quoi) (dans|sur|à) (la|le|les|ma|mon|mes) (main|mains|tête|visage|nez|yeux|cou|dos)|"
+    r"qui (je suis|suis-je)|(quelqu'un|qui|seule?) avec moi|quel âge (j'ai|ai-je|tu me donnes)|tu me trouves (?!une?\b)|(une?|ma) barbe|chapeau|casquette|bonnet|"
+    r"(mon|ma|mes) (tee-shirt|t-shirt|chemise|pull|veste|robe|pantalon|chaussures?|cheveux)|(il )?fait (jour ou nuit|nuit ou jour|sombre)|(il y a|vois) (quoi )?autour|"
+    r"describe|am i (smiling|crying|alone|sitting|standing|moving)|who am i|seen me|do i look|my (shirt|t-shirt|hat|clothes)|hat|"
     r"look|see|watch this|show|camera|picture|thumbs|over there|in front of|behind (you|me)|around (you|me)|"
     r"on the table|in the room|in my hands?|am i holding|wearing|glasses|colou?r|how many (fingers|people)|my (face|hair|beard)|"
     r"recogni[sz]e|where (is|are|am)|who is (here|there|with)|what about this)\b", re.IGNORECASE)
@@ -42,10 +47,15 @@ def _clean(text):
     return " ".join((text or "").replace("’", "'").split())
 
 
-def wants_view(text):
-    """The answer needs what the camera sees."""
+# After a question about the image: about the image again
+_VIEW_AGAIN_RE = re.compile(r"^(et |and )?(maintenant|là|now|encore|tu es sûre?|t'es sûre?|vraiment|are you sure|really|again)\b[^.!?]{0,15}[?.! ]*$",
+                            re.IGNORECASE)
+
+
+def wants_view(text, before=False):
+    """The answer needs what the camera sees. before: so did your last sentence."""
     t = _NOT_VIEW_RE.sub(" ", _clean(text))
-    return bool(_VIEW_RE.search(t) or _WHAT_RE.search(t) or moves.wants_teach(t) or moves.wants_whole_view(t) or moves.wants_point(t))
+    return bool((before and _VIEW_AGAIN_RE.search(t)) or _VIEW_RE.search(t) or _WHAT_RE.search(t) or moves.wants_teach(t) or moves.wants_whole_view(t) or moves.wants_point(t))
 
 
 _QUESTION_RE = re.compile(

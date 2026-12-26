@@ -3360,7 +3360,8 @@ def main():
                 retake = is_retake(user_text, [history_text(m["content"]) for m in messages[-12:]
                                                if m["role"] == "user" and not m["content"].startswith("(")])
                 if args.vision == "asked":
-                    look = user_text == CALL_PROMPT or understand.wants_view(user_text)
+                    look = user_text == CALL_PROMPT or understand.wants_view(user_text, state.get("looked", False))
+                    state["looked"] = look and user_text != CALL_PROMPT
                 else:
                     look = (args.vision == "always" or user_text == CALL_PROMPT
                             or scene.change() > args.scene_threshold / 2

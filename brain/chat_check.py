@@ -54,6 +54,7 @@ SCENARIO_DIR = os.path.join(vc.SCRIPT_DIR, "chat_scenarios")
 IMAGES_DIR = os.path.join(SCENARIO_DIR, "images")
 OUT_DIR = os.path.join(vc.SCRIPT_DIR, "logs", "chat_check")
 SECONDS_PER_TURN = 15.0
+REASON_TOKENS = 200   # --thought reason: about 7 s at 30 tokens/s
 PROMPTS = {"eveil": rv.WAKE_PROMPT, "initiative": rv.IDLE_PROMPT,
            "ennui": rv.BORED_PROMPT.format(emote=" Start with [emote: impatient] (you tap your foot)."),
            "musique": rv.MUSIC_END_PROMPT.format(what="danced to it with your robot body", seconds=40)}
@@ -101,7 +102,7 @@ def jpeg_b64(path, max_side=640):
     return base64.b64encode(cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()).decode()
 
 
-def run(scenario, images, lang, model, out, asked_only=False):
+def run(scenario, images, lang, model, out, asked_only=False, thought="none"):
     system = open(rv.SYSTEM_PROMPT_PATH, encoding="utf-8").read()
     if lang == "fr":
         system += "\n\n" + FRENCH_OVERRIDE
@@ -113,6 +114,8 @@ def run(scenario, images, lang, model, out, asked_only=False):
     names = [m.group(1) for f in RockyMemory().facts for m in [re.search(r"Friend's name is (\w+)", f["fact"])] if m]
     friend = names[-1] if names else None
     extra = {"think": False} if llm.thinks(model) else None
+    if thought == "reason":
+        extra = {"think_tokens": REASON_TOKENS}
     options = {"num_ctx": 4096}
     recent = collections.deque(maxlen=rv.RECENT_REPLIES)
     since_q = rv.QUESTION_EVERY
@@ -156,6 +159,11 @@ def run(scenario, images, lang, model, out, asked_only=False):
                 msg["content"] += note
                 if note:
                     out(f"  faces:{note}")
+        deep = thought != "none" and who == "toi" and understand.needs_thought(content)
+        if deep:
+            msg["content"] += understand.PLAN_NOTE if thought == "plan" else understand.LONGER_NOTE
+            out(f"  (deserves thought: {thought})")
+        max_chars, opts = (rv.LONG_CHARS, {**options, "num_predict": rv.LONG_TOKENS}) if deep else (200, options)
         messages.append(msg)
         rv.trim_history(messages)
         tags, accepted = [], []
@@ -173,8 +181,8 @@ def run(scenario, images, lang, model, out, asked_only=False):
         t0, first_s = time.time(), None
         for attempt in range(2):
             said, raw, asked = [], [], False
-            for s in vc.stream_sentences(model, messages, 8, 200, min_chars=50, first_min_chars=rv.FIRST_MIN_CHARS,
-                                         extra=extra, options=options,
+            for s in vc.stream_sentences(model, messages, 8, max_chars, min_chars=50, first_min_chars=rv.FIRST_MIN_CHARS,
+                                         extra=extra, options=opts,
                                          on_tag=on_tag):
                 raw.append(s)
                 first_s = first_s or time.time() - t0
@@ -261,6 +269,9 @@ def main():
     ap.add_argument("--repeat", type=int, default=1, help="replay N times (the LLM varies from one run to the next)")
     ap.add_argument("--vision", choices=["asked", "always"], default="asked" if vc.accel.IS_MAC else "always",
                     help="asked: a line gets its image only if its words need it (like rocky_voice)")
+    ap.add_argument("--thought", choices=["none", "longer", "plan", "reason"], default="none",
+                    help="for the lines that deserve it (understand.needs_thought): a longer reply, a short silent plan "
+                         "before it, or the model's own reasoning mode (on for every line)")
     ap.add_argument("--no-images", action="store_true", help="same lines, without the images (does the image mislead it?)")
     ap.add_argument("--fetch", action="store_true", help="download the scenarios' Wikimedia images")
     ap.add_argument("--llm", choices=["ollama", "llamacpp"], default="llamacpp", help="see llm.py (llamacpp: like Rocky)")
@@ -301,8 +312,9 @@ def run_all(args, scenario, images, name):
                     print(line)
                     f.write(line + "\n")
                     f.flush()
-                out(f"=== {name} -- Rocky in {lang} -- {args.model} ({args.llm}) -- run {k + 1}/{args.repeat}")
-                run(scenario, images, lang, args.model, out, args.vision == "asked")
+                out(f"=== {name} -- Rocky in {lang} -- {args.model} ({args.llm}) "
+                    f"-- thought: {args.thought} -- run {k + 1}/{args.repeat}")
+                run(scenario, images, lang, args.model, out, args.vision == "asked", args.thought)
             print(f"-> {path}")
 
 

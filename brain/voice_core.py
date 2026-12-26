@@ -778,6 +778,10 @@ _JUNK = re.compile(r"[*_#\"«»“”()\[\]]")
 # Silent commands slipped by the LLM into its reply, e.g. "[point: left]"
 # (brackets or parentheses): never spoken.
 _TAG = re.compile(r"[\[(]\s*([A-Za-z_]+)\s*:\s*([^\])]*?)\s*[\])]")
+# Still being written: its dots do not end a sentence.
+_OPEN_TAG = re.compile(r"\[\s*[A-Za-z_]+\s*:[^\]]*$")
+# Written without its name ("[turn_left]", "turn_left."): not spoken either.
+_BARE_TAG = re.compile(r"\[\s*([a-z]+(?:_[a-z]+)*)\s*\]|\b([a-z]+(?:_[a-z]+)+)\b", re.IGNORECASE)
 
 
 def clean_for_tts(text):
@@ -791,7 +795,18 @@ def extract_tags(text, on_tag=None):
     if on_tag is not None:
         for m in _TAG.finditer(text):
             on_tag(m.group(1).lower(), m.group(2).strip())
-    return _TAG.sub(" ", text)
+        for m in _BARE_TAG.finditer(_TAG.sub(" ", text)):
+            on_tag("move", (m.group(1) or m.group(2)).lower())   # (an unknown movement is ignored)
+    return _BARE_TAG.sub(" ", _TAG.sub(" ", text))
+
+
+def _sentence_end(text):
+    """End of the first sentence, or 0. A dot inside a command does not count."""
+    tags = [m.span() for m in _TAG.finditer(text)]
+    for m in _SENTENCE_END.finditer(text):
+        if not any(a <= m.start() < b for a, b in tags):
+            return m.end()
+    return 0
 
 
 SHORT_PIECE_CHARS = 15   # below this, a sentence never goes to the voice alone
@@ -844,10 +859,14 @@ def stream_sentences(model, messages, max_sentences, max_chars, min_chars=60, ex
         for piece in itertools.chain(gen, [None]):
             done = piece is None
             buf += piece or ""
+            if _OPEN_TAG.search(buf):
+                if not done:
+                    continue
+                buf = _OPEN_TAG.sub("", buf)   # never closed: not spoken
             parts = []
-            while (m := _SENTENCE_END.search(buf)):
-                parts.append(buf[:m.end()])
-                buf = buf[m.end():]
+            while (end := _sentence_end(buf)):
+                parts.append(buf[:end])
+                buf = buf[end:]
             if done and buf.strip():
                 parts.append(buf)
                 buf = ""

@@ -76,3 +76,40 @@ def test_names_for_whisper(mem):
     understand.store(mem, "Moi c'est Camille.")
     understand.store(mem, "Retiens que mon chat s'appelle Pixel.")
     assert understand.hotwords("Rocky", mem) == "Rocky, Pixel, Camille"
+
+
+def test_needs_thought():
+    for t in ("Pourquoi le ciel est bleu ?", "C'est quoi, une grand-mère ?", "À ton avis, un robot peut être triste ?",
+              "Un kilo de plumes ou un kilo de fer, lequel est le plus lourd ?", "Bientôt, je vais te fabriquer un vrai corps.",
+              "Why is the sky blue?", "What do you think about cats?"):
+        assert understand.needs_thought(t), t
+    for t in ("Comment tu t'appelles ?", "Comment ça va ?", "Avance un peu.", "Viens vers moi.", "Merci !", "How are you?",
+              "Qu'est-ce que tu vois ?", "Tourne à droite s'il te plaît."):
+        assert not understand.needs_thought(t), t
+
+
+def test_people_you_name():
+    assert understand.others("Ma fille s'appelle Léa.") == ["Friend said: Ma fille s'appelle Léa"]
+    assert understand.others("Je te présente ma sœur Anna.") == ["Friend introduced someone named Anna"]
+    for t in ("Comment s'appelle mon chat ?", "Voici mon chat.", "Elle s'appelle comment ?"):
+        assert understand.others(t) == [], t
+
+
+def _spoken(monkeypatch, *pieces):
+    import voice_core as vc
+    monkeypatch.setattr(vc.llm, "stream_chat", lambda *a, **k: (p for p in pieces))
+    tags = []
+    return " ".join(vc.stream_sentences("m", [], 8, 400, on_tag=lambda *a: tags.append(a))), tags
+
+
+def test_silent_plan_is_never_spoken(monkeypatch):
+    text, tags = _spoken(monkeypatch, "[think: a. b? c", ". d]\n\nLe ciel", " est bleu. Parce que l'air", " disperse la lumière.")
+    assert text == "Le ciel est bleu. Parce que l'air disperse la lumière."
+    assert tags == [("think", "a. b? c. d")]
+    assert _spoken(monkeypatch, "[think: a. b? never closed")[0] == ""
+
+
+def test_command_without_its_name(monkeypatch):
+    for said in ("[turn_left] Je tourne maintenant.", "Turn_left. Je tourne maintenant.", "[move: turn_left] Je tourne maintenant."):
+        text, tags = _spoken(monkeypatch, said)
+        assert "urn" not in text.replace("tourne", "") and "Je tourne maintenant." in text and tags == [("move", "turn_left")], said

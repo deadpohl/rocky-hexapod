@@ -11,6 +11,7 @@ without writing the memory. Hence:
 - wants_view: does the sentence need the camera? (--vision asked)
 - is_question: a direct question, whose answer must not be removed because it
   was already said ("What is your name?" twice).
+- needs_thought: a sentence that deserves more than a quick reaction.
 - facts: your name and "remember that...", written to memory word for word.
 
 French and English.
@@ -57,7 +58,39 @@ def is_question(text):
     return t.endswith("?") or bool(_QUESTION_RE.match(t))
 
 
-_NAME = r"([A-ZÀ-ÖØ-Þ][\wà-öø-ÿ'-]+)(?! *\?)\b"   # (Whisper writes names with a capital)
+_THOUGHT_RE = re.compile(
+    r"\b(pourquoi|explique[sz]?|expliquer|comment (ça|ca|on|tu|je|se|est|sont|fait|font|fonctionne|marche|faire)|"
+    r"c'est quoi,? (un|une|le|la|les|l'|des)|qu'est[- ]ce qu'(un|une)\b|que penses-tu|tu (en )?penses|qu'est-ce que tu penses|"
+    r"à ton avis|selon toi|d'après toi|tu crois|crois-tu|imagine|invente|si (tu|je|on|un|une|le|la|les)|"
+    r"(quelle est|c'est quoi) la différence|compare[rz]?|combien (font|fait|ça fait|de temps|coûte|j'en ai|en reste|il)|"
+    r"quel âge|calcule[rz]?|devinette|aide[- ]moi à|conseil(le|les)?|raconte|parle[- ]moi de|"
+    r"plus (grand|petit|vieux|vieille|loin|lourd|léger|rapide|jeune)e?s? que|triste|heureu(x|se)|peur|vexée?|"
+    r"why|explain|how (does|do|is|can|would|to|come)|what do you think|in your opinion|do you (think|believe)|imagine|"
+    r"what if|if (you|i|we|a|the)|the difference|compare|how (old|long|much)|riddle|help me|advice|tell me about|"
+    r"sad|happy|afraid|scared|(bigger|smaller|older|heavier|faster) than)\b", re.IGNORECASE)
+# "Comment tu t'appelles ?", "comment ça va ?": quick answers
+_QUICK_RE = re.compile(r"\b(comment (tu t'appelles|t'appelles|ça va|ca va|vas-tu|tu vas|je m'appelle|s'appelle)|"
+                       r"how (are you|is it going))\b", re.IGNORECASE)
+_FREE = ("3 to 5 complete sentences are allowed this time, simple words, still you. Give the true reason and link your "
+         "ideas (because, so, if, but). No vague remark about engineering, no question at the end.)")
+LONGER_NOTE = " (This deserves a real answer. " + _FREE
+PLAN_NOTE = (" (This deserves a real answer. First think in silence, inside ONE command at the very start: [think: what is "
+             "really asked; the facts, or the calculation step by step; your conclusion], 40 words at most, never spoken. "
+             "Then answer aloud. " + _FREE)
+
+
+def needs_thought(text):
+    """The sentence deserves more than a quick reaction: a reason, an opinion,
+    a calculation, a feeling, or simply a real question or a long sentence. Not
+    what asks for a movement, nor what the camera answers."""
+    t = _QUICK_RE.sub(" ", _clean(text))
+    if _THOUGHT_RE.search(t):
+        return True
+    words = len(t.split())
+    return (words >= 8 or (words >= 5 and is_question(t))) and not wants_view(t) and not moves.move_from_words(t, False)
+
+
+_NAME = r"([A-ZÀ-ÖØ-Þ][\wà-öø-ÿ'-]+)\b(?! *\?)"   # (Whisper writes names with a capital)
 _FRIEND_RE = re.compile(r"\b(?i:je m'appelle|moi,? c'est|c'est moi,?|mon prénom,? (?:c'est|est)|mon nom,? (?:c'est|est)|"
                         r"my name is|my name's|call me|appelle-moi) " + _NAME)
 _KEEP_RE = re.compile(r"\b(?:retiens|retenir|souviens-toi|souviens toi|te souvenir|rappelle-toi|n'oublie pas|"
@@ -75,7 +108,25 @@ def friend_name(text):
     return m.group(1) if m and m.group(1).lower() not in _NOT_NAMES else None
 
 
-_KNOWN_RE = re.compile(r"\b(?:name is|named|called|new name:|s'appelle|s'appellent) " + _NAME)
+_KNOWN_RE = re.compile(r"\b(?:name is|named|is called|called|new name:|s'appelle|s'appellent) " + _NAME)
+
+
+# "Voici Paul", "ma fille s'appelle Léa": he used to answer "I note" without noting
+_OTHER_RE = re.compile(r"\b((?i:mon|ma|notre|my|our) (?:[\w-]+ ){1,3}?(?i:s'appelle|is named|is called)) " + _NAME)
+_MEET_RE = re.compile(r"\b(?i:voici|je te présente|(?:il|elle) s'appelle|this is|meet|(?:his|her) name is) "
+                      r"(?:(?i:mon|ma|notre|my|our) (?:[\w-]+ ){1,2}?)?" + _NAME)
+
+
+def others(text):
+    """The people and animals you name for him, as facts to remember."""
+    t = _clean(text)
+    if is_question(t):
+        return []
+    m = _OTHER_RE.search(t)
+    if m:
+        return [f"Friend said: {m.group(1)} {m.group(2)}"]
+    m = _MEET_RE.search(t)
+    return [f"Friend introduced someone named {m.group(1)}"] if m and m.group(1).lower() not in _NOT_NAMES else []
 
 
 def hotwords(first, mem, limit=6):
@@ -113,4 +164,7 @@ def store(mem, text):
     m = _KEEP_RE.search(t)
     if m and (not is_question(t) or _POLITE_RE.search(t)) and not friend_name(m.group(1)):
         add(f"Friend asked to remember: {m.group(1).strip(' .!?')}")
+    else:
+        for fact in others(t):
+            add(fact)
     return added

@@ -270,6 +270,9 @@ POINT_ASK_NOTE = (" (Your friend asks you to point at it: start your reply with 
 POINT_DOING_NOTE = (" (Your front leg is pointing at it right now, as your friend asked: talk about it, no point "
                     "command needed.)")
 # ("another detail" used to make him describe the room instead of answering)
+# A reply that deserves thought (understand.needs_thought): longer, on 5 sentences
+LONG_CHARS = 420
+LONG_TOKENS = 300
 REPEAT_NOTE = (" (Your first answer only repeated what you had already said. Answer again with something NEW "
                "about what your friend just said: your opinion, a feeling, a comparison, a reason. Not a "
                "description of the room.)")

@@ -269,8 +269,10 @@ class LlamaServer:
             # Memory shared by the CPU and the GPU: Metal reads the mapped file
             # where it is (the default load mode), a copy would cost its size
             # again. And llama-server keeps up to 8 GB of old prompts in RAM by
-            # default: half of a 16 GB Mac.
-            self.cmd += ["--cache-ram", "256"]
+            # default: half of a 16 GB Mac. The conversation takes about 50 MB
+            # there, a question on an image 8 to 14: with 256 MB, a series of them
+            # pushed the conversation out, and it was read again (7 to 10 s).
+            self.cmd += ["--cache-ram", "512"]
         else:
             self.cmd += ["--load-mode", "none"]
         if mmproj:

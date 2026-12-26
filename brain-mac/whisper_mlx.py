@@ -25,15 +25,20 @@ LOOP_RATIO = 2.4
 # synthetic French (217 right sentences, the least sure at -0.80): none is lost,
 # 23 wrong ones out of 76 are, and every text invented on noise.
 SURE_ENOUGH = -0.9
+# One to three words score lower even heard right: "Continue" -0.96 to -1.31,
+# "Merci" -1.14 in a real conversation.
+SURE_ENOUGH_SHORT, SHORT_WORDS = -1.2, 3
 
 
 def _heard(segment):
     """False for a segment Whisper made up."""
     score = segment.get("avg_logprob", 0.0)
     # ("not <": the score is sometimes NaN on a sentence heard right)
-    kept = not score < SURE_ENOUGH and segment.get("compression_ratio", 0) <= LOOP_RATIO
-    if not kept:
-        print(f"[whisper] not sure, ignored ({score:.2f}): {segment['text'].strip()[:60]}")
+    text = segment["text"].strip()
+    limit = SURE_ENOUGH_SHORT if len(text.split()) <= SHORT_WORDS else SURE_ENOUGH
+    kept = not score < limit and segment.get("compression_ratio", 0) <= LOOP_RATIO
+    if not kept and any(c.isalnum() for c in text):   # ("...": silence)
+        print(f"[whisper] not sure, ignored ({score:.2f}): {text[:60]}")
     return kept
 
 

@@ -208,3 +208,13 @@ def test_voice_on_mlx_same_as_pytorch():
 def accel_pool():
     import concurrent.futures
     return concurrent.futures.ThreadPoolExecutor(1)
+
+
+def test_short_words_need_less_certainty(capsys):
+    import whisper_mlx
+    assert whisper_mlx._heard({"text": " Continue.", "avg_logprob": -1.07})
+    assert not whisper_mlx._heard({"text": " Continue.", "avg_logprob": -1.31})
+    assert not whisper_mlx._heard({"text": " Je ne sais pas trop.", "avg_logprob": -1.07})
+    capsys.readouterr()
+    assert not whisper_mlx._heard({"text": " ...", "avg_logprob": -1.3})
+    assert not capsys.readouterr().out

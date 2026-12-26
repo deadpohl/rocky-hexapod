@@ -89,26 +89,74 @@ def _plain(word):
     return "".join(c for c in s if c.isalpha())
 
 
-def is_name(word, name=WAKE_NAME):
+# Another name than Rocky (ROCKY_NAME): Whisper writes it as it sounds
+# ("Caillou", "Kayou", "Cailloux"), so spellings are compared by their sound,
+# roughly, for French and English.
+_SOUNDS = [(r"ph", "f"), (r"(qu|ck|q|c(?![eiyh]))", "k"), (r"c(?=[eiy])|ss|ç", "s"), (r"(eau|au)", "o"),
+           (r"(ei|ai|ey|ay)(?![laeiou])", "e"), (r"(?<=[aeiou])ill?", "y"), (r"ee", "i"), (r"y", "i"), (r"w", "v"),
+           (r"(?<![cs])h", ""), (r"z", "s"), (r"g(?=[ei])", "j"), (r"(.)\1+", r"\1"),
+           (r"(?<=...)(es|e|s|t|d)$|(?<=[iu])x$", "")]
+_called = {"name": WAKE_NAME}   # the name he goes by, see set_name
+
+
+def set_name(name):
+    """The name he answers to from now on. "Rocky" always works too: a new
+    name that Whisper never writes right must not leave him deaf."""
+    _called["name"] = WAKE_NAME if _plain(name) == WAKE_NAME else name.lower()
+
+
+def _sound(word):
+    word = word.lower()
+    end = "E" if word.endswith(("é", "è", "ê", "ë")) else ""   # heard, unlike a final "e": "Zoé" is not "zoo"
+    s = _plain(word[:-1] if end else word)
+    for pattern, by in _SOUNDS:
+        s = re.sub(pattern, by, s)
+    return s + end
+
+
+def _sounds_like(word, name):
+    if _plain(word) == _plain(name):
+        return True
+    a, b = _sound(word), _sound(name)
+    if not a or not b:
+        return False
+    # Short name: exact sound only, too many real words are one letter away
+    return a == b or (min(len(a), len(b)) >= 5 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
+
+
+def is_name(word, name=None):
+    if name is None:
+        name = _called["name"]
+        if name != WAKE_NAME and is_name(word, WAKE_NAME):
+            return True
+    if name != WAKE_NAME:
+        return _sounds_like(word, name)
     w = _plain(word)
     if not w or w in _NOT_THE_NAME:
         return False
-    if w == name or (name == WAKE_NAME and w in _VARIANTS):
+    if w == name or w in _VARIANTS:
         return True
     return difflib.SequenceMatcher(None, w, name).ratio() >= 0.8
 
 
-def split_wake(text, name=WAKE_NAME):
+def _is_split_name(pair, name):
+    """The name cut in two words by Whisper ("Ron Kee", "Cail Loup")."""
+    if name in (None, WAKE_NAME) and _plain(pair) in _SPLIT_VARIANTS:
+        return True
+    name = name or _called["name"]
+    return name != WAKE_NAME and len(_sound(name)) >= 4 and _sound(pair) == _sound(name)
+
+
+def split_wake(text, name=None):
     """(called, rest): called is True if the name is said at the start or
     the end of the sentence; rest is the sentence without the name."""
-    words = list(re.finditer(r"[^\W\d_]+(?:'[^\W\d_]+)?", text))
+    words = list(re.finditer(r"[^\W\d_]+(?:['-][^\W\d_]+)*", text))
     spots = list(range(min(_HEAD_WORDS, len(words)))) + list(range(max(0, len(words) - _TAIL_WORDS), len(words)))
     for i in dict.fromkeys(spots):
         start = end = None
         if is_name(words[i].group(), name):
             start, end = words[i].start(), words[i].end()
-        elif name == WAKE_NAME and i + 1 < len(words) and \
-                _plain(words[i].group() + words[i + 1].group()) in _SPLIT_VARIANTS:
+        elif i + 1 < len(words) and _is_split_name(words[i].group() + words[i + 1].group(), name):
             start, end = words[i].start(), words[i + 1].end()
         if start is not None:
             rest = text[:start] + " " + text[end:]

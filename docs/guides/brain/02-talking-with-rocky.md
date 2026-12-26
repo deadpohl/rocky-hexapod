@@ -28,6 +28,14 @@ speaker (the robot's, or the PC's).
    talking); any other button gives you manual control; pushing a stick
    overrides him while you drive.
 
+## Another name
+
+Say "Rocky, maintenant tu t'appelles Caillou" (or "your new name is ..."), or
+write `ROCKY_NAME=Caillou` in `brain/settings.conf` (the extended simulator
+does it too), then restart him. One word of 2 to 20 letters; two or three
+clear syllables are heard best. He keeps answering to "Rocky" as well, in case
+the new name is misheard.
+
 ## Language modes
 
 | `--mode` | You speak | Rocky answers |

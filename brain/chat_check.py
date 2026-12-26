@@ -39,6 +39,7 @@ import requests
 
 import faces
 import llm
+import naming
 import rocky_moves as moves
 import rocky_voice as rv
 import voice_core as vc
@@ -100,12 +101,13 @@ def jpeg_b64(path, max_side=640):
     return base64.b64encode(cv2.imencode(".jpg", f, [cv2.IMWRITE_JPEG_QUALITY, 85])[1].tobytes()).decode()
 
 
-def run(scenario, images, lang, model, out):
+def run(scenario, images, lang, model, out, own_name="Rocky"):
     system = open(rv.SYSTEM_PROMPT_PATH, encoding="utf-8").read()
     if lang == "fr":
         system += "\n\n" + FRENCH_OVERRIDE
     system += "\n\n" + open(rv.BODY_PROMPT_PATH, encoding="utf-8").read()
     system += "\n\n" + RockyMemory().prompt_section()
+    system = naming.named_prompt(system, own_name)
     messages = [{"role": "system", "content": system}]
     # Faces: same as rocky_voice (read only, nothing is learned here)
     book = faces.FaceBook() if faces.available() else None
@@ -250,6 +252,7 @@ def main():
     ap.add_argument("--mode", choices=["fr", "en", "both"], default="both", help="Rocky's language")
     ap.add_argument("--model", default="gemma4-12b-nodraft")
     ap.add_argument("--repeat", type=int, default=1, help="replay N times (the LLM varies from one run to the next)")
+    ap.add_argument("--name", default=rv.ROBOT_NAME, help="the name he goes by (default: ROCKY_NAME, else Rocky)")
     ap.add_argument("--fetch", action="store_true", help="download the scenarios' Wikimedia images")
     ap.add_argument("--llm", choices=["ollama", "llamacpp"], default="llamacpp", help="see llm.py (llamacpp: like Rocky)")
     args = ap.parse_args()
@@ -287,7 +290,7 @@ def run_all(args, scenario, images, name):
                     f.write(line + "\n")
                     f.flush()
                 out(f"=== {name} -- Rocky in {lang} -- {args.model} ({args.llm}) -- run {k + 1}/{args.repeat}")
-                run(scenario, images, lang, args.model, out)
+                run(scenario, images, lang, args.model, out, args.name)
             print(f"-> {path}")
 
 

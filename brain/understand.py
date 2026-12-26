@@ -3,7 +3,7 @@
 """
 understand.py -- What your words ask for, read by code and not by the LLM.
 
-Measured with Gemma 4 E4B (chat_scenarios/comprehension.json, 33 replies): with
+Measured with Gemma 4 E4B (brain-mac/scenarios/comprehension.json, 33 replies): with
 the camera image on every sentence it answered 16 of them, describing who is
 in front of it for the others; without the image, 30. And it said "I remember"
 without writing the memory. Hence:

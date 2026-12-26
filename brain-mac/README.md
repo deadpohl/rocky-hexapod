@@ -59,7 +59,7 @@ On a Mac, Rocky looks at the camera only when your words ask for it ("regarde",
 "de quelle couleur...", see `brain/understand.py`) or when he speaks up on his
 own. With an image on every sentence, the E4B described the person in front of
 it instead of answering: 16 good replies out of 33, against 30 without the
-image (one photo, `brain/chat_scenarios/comprehension.json`). `--vision auto`
+image (one photo, `brain-mac/scenarios/comprehension.json`). `--vision auto`
 gives the author's behavior back.
 
 ## Install

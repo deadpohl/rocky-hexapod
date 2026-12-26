@@ -34,15 +34,6 @@ HEAVY_APPS = {"chrome.exe": "Chrome", "msedge.exe": "Edge", "firefox.exe": "Fire
               "obs64.exe": "OBS", "snapmaker-orca.exe": "the slicer (Snapmaker Orca)", "orca-slicer.exe": "OrcaSlicer",
               "prusa-slicer.exe": "PrusaSlicer", "bambu-studio.exe": "Bambu Studio", "ultimaker-cura.exe": "Cura",
               "discord.exe": "Discord", "steam.exe": "Steam", "vlc.exe": "VLC", "capcut.exe": "CapCut"}
-# The same on a Mac: names of the running programs that contain...
-MAC_HEAVY_APPS = {"google chrome": "Chrome", "safari": "Safari", "com.apple.webkit": "Safari", "firefox": "Firefox",
-                  "brave browser": "Brave", "photoshop": "Photoshop", "premiere": "Premiere",
-                  "after effects": "After Effects", "lightroom": "Lightroom", "resolve": "DaVinci Resolve",
-                  "final cut": "Final Cut Pro", "blender": "Blender", "obs": "OBS", "prl_vm_app": "Parallels",
-                  "docker": "Docker", "bambustudio": "Bambu Studio", "orcaslicer": "OrcaSlicer",
-                  "prusaslicer": "PrusaSlicer", "comfyui": "ComfyUI", "ollama": "Ollama", "discord": "Discord",
-                  "slack": "Slack", "unity": "Unity", "android studio": "Android Studio"}
-MAC_HEAVY_MB = 300      # below this, not worth closing
 LAUNCH_WAIT_S = 120     # at launch, not enough memory: it waits for you to close programs (Enter: launch anyway)
 RAM_NEEDED_MB = 8000    # Rocky ~4 GB + llama.cpp ~1.5 GB (measured), with some margin
 
@@ -127,25 +118,13 @@ def ram_low(free_mb, limit_mb):
     return free_mb < limit_mb if level is None else level >= 2
 
 
-def mac_apps():
-    """MAC_HEAVY_APPS running, the biggest first: ["Chrome (2.1 GB)", ...]."""
-    import psutil
-    used = {}
-    for p in psutil.process_iter(["name", "memory_info"]):
-        name, mem = (p.info["name"] or "").lower(), p.info["memory_info"]
-        app = next((label for key, label in MAC_HEAVY_APPS.items()
-                    if re.search(rf"(^|\s){re.escape(key)}\b", name)), None)
-        if app and mem:
-            used[app] = used.get(app, 0) + mem.rss // 2 ** 20
-    return [f"{a} ({mb / 1024:.1f} GB)" for a, mb in sorted(used.items(), key=lambda x: -x[1]) if mb >= MAC_HEAVY_MB]
-
-
 def _room():
     """(free memory in MB, programs to close): the Mac's shared memory, or the
     graphics card's. None if unreadable."""
     if accel.IS_MAC:
         ram = ram_mb()
-        return ram and (ram[0], mac_apps())
+        import mac_check
+        return ram and (ram[0], mac_check.mac_apps())
     mb = vram_mb()
     return mb and (mb[1] - mb[0], gpu_apps())
 
@@ -252,32 +231,6 @@ def _enter_pressed(seconds):
     return False
 
 
-def _mac(r, model):
-    """GPU, memory and macOS version of a Mac."""
-    import platform
-    version = tuple(int(x) for x in (platform.mac_ver()[0] or "0").split(".")[:2])
-    if platform.machine() != "arm64":
-        r.bad("Intel Mac, or Python running under Rosetta: an Apple Silicon Python is needed")
-    elif version < (15, 0):
-        r.warn(f"macOS {platform.mac_ver()[0]}: 15 or later is needed")
-    elif accel.has_mlx():
-        r.ok(f"voice on the Mac GPU (MLX), macOS {platform.mac_ver()[0]}")
-    else:
-        r.warn("mlx missing: the voice will be too slow (run brain-mac/install.sh)")
-    import importlib.util
-    if importlib.util.find_spec("mlx_whisper"):
-        r.ok("Whisper on the GPU (MLX)")
-    else:
-        r.warn("mlx-whisper missing: Whisper on the CPU, slower (run brain-mac/install.sh)")
-    free, total = ram_mb() or (0, 0)
-    need = accel.MAC_NEEDED_MB.get(model, 8500)
-    msg = f"free memory {free / 1024:.1f} GB of {total / 1024:.0f}"
-    if free >= need:
-        r.ok(msg)
-    else:
-        r.warn(msg + f" -- ~{need / 1024:.0f} GB needed, close: {', '.join(mac_apps()) or 'the open programs'}")
-
-
 def _gpu(r):
     mb = vram_mb()
     if mb is None:
@@ -371,7 +324,11 @@ def run(args, model):
         r.ok("llama.cpp present") if llm.find_server() else r.bad(
             "llama.cpp missing: brew install llama.cpp" if accel.IS_MAC
             else f"llama.cpp missing: {llm.LLAMACPP_DIR} (see llm.py)")
-    _mac(r, model) if accel.IS_MAC else _gpu(r)
+    if accel.IS_MAC:
+        import mac_check
+        mac_check.check(r, model)
+    else:
+        _gpu(r)
     _audio(r, args)
     if vc.voice_exists(args.speaker_wav):
         r.ok(f"reference voice: {os.path.basename(args.speaker_wav)}")

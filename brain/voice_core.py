@@ -930,27 +930,6 @@ def _zeros_half(ids, dim):
     return torch.zeros((ids.shape[0], ids.shape[1], dim), device=ids.device, dtype=torch.float16)
 
 
-def _place_decoder(model):
-    """Mac: tries XTTS's HiFi-GAN decoder on the GPU with a dummy sentence. If
-    Metal refuses it (macOS before 15.1, for instance) or returns garbage, it
-    goes to the CPU, where it is small enough to keep up."""
-    dec = model.hifigan_decoder
-    decode = dec.forward
-    dim = model.gpt.text_embedding.weight.shape[1]
-    try:
-        with torch.inference_mode():
-            wav = decode(torch.randn(1, 20, dim, device=model.device),
-                         g=torch.randn(1, model.args.d_vector_dim, 1, device=model.device))
-            if torch.isfinite(wav).all().item():
-                return
-        reason = "invalid sound"
-    except (RuntimeError, NotImplementedError) as e:
-        reason = str(e).splitlines()[0]
-    print(f"[init] XTTS decoder on the CPU ({reason})")
-    dec.cpu()
-    dec.forward = lambda latents, g=None: decode(latents.float().cpu(), g=None if g is None else g.float().cpu())
-
-
 def load_xtts(half=True, device="auto"):
     """XTTS-v2 on the GPU. half: its GPT (441M of 467M parameters) in half
     precision: 588 MB less VRAM, same speed (1st sound 358ms vs 340, same
@@ -968,7 +947,8 @@ def load_xtts(half=True, device="auto"):
     device = accel.torch_device(device)
     model = TTS(XTTS_NAME).to(device).synthesizer.tts_model
     if device == "mps":
-        _place_decoder(model)
+        import xtts_mps
+        xtts_mps.place_decoder(model)
     if half and device != "cpu":   # (half precision is slow on a CPU)
         g = model.gpt
         g.half()

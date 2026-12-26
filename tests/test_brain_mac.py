@@ -127,7 +127,7 @@ def test_decoder_falls_back_to_cpu(monkeypatch, capsys):
     """Metal refuses XTTS's decoder: it runs on the CPU, the rest stays put."""
     pytest.importorskip("TTS")
     torch = pytest.importorskip("torch")
-    import voice_core as vc
+    import xtts_mps
     calls = []
 
     class Decoder:
@@ -142,7 +142,7 @@ def test_decoder_falls_back_to_cpu(monkeypatch, capsys):
     model = types.SimpleNamespace(hifigan_decoder=Decoder(), device="cpu",
                                   args=types.SimpleNamespace(d_vector_dim=512),
                                   gpt=types.SimpleNamespace(text_embedding=torch.nn.Embedding(4, 1024)))
-    vc._place_decoder(model)
+    xtts_mps.place_decoder(model)
     assert calls[-1] == "cpu" and "decoder on the CPU" in capsys.readouterr().out
     model.hifigan_decoder.forward(torch.ones(1, 2, 1024, dtype=torch.float16), g=torch.ones(1, 512, 1))
     assert calls[-1] == (torch.float32, "cpu")

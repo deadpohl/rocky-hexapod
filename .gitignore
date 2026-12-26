@@ -19,6 +19,9 @@ robot/.robot_activity.json
 robot/.display_state.json
 robot/.rocky_face.json*
 robot/.skin_state.json
+robot/.button_activity.json
+robot/.eye_look.json
+robot/.emote_now.json*
 robot/.lux.json
 robot/wifi_backup/
 robot/display/screens/custom/

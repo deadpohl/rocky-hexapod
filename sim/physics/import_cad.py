@@ -193,7 +193,8 @@ def _export_obj(mesh_mm, path, mirror_y=False):
     m = mesh_mm.copy()
     if mirror_y:
         m.apply_transform(np.diag([1.0, -1.0, 1.0, 1.0]))
-        m.invert()                      # a reflection flips the winding: restore outward normals
+        if m.volume < 0:                # recent trimesh versions already fix the winding of a reflection
+            m.invert()                  # outward normals
     m.apply_scale(1e-3)                 # URDF works in metres
     m.export(path)
 

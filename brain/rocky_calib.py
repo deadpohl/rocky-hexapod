@@ -43,6 +43,8 @@ import time
 import cv2
 import numpy as np
 
+import accel
+
 from hexapod_link import HexapodLink
 import brain_settings
 
@@ -188,7 +190,6 @@ def main():
     ap.add_argument("--max-steps", type=int, default=50, help="auto measurement: maximum steps before giving up")
     args = ap.parse_args()
 
-    import msvcrt   # Windows, keyboard
     link = HexapodLink(args.robot)
     link.start_heartbeat()
     print(__doc__.split("Keys:")[1].split("To check")[0])
@@ -200,7 +201,7 @@ def main():
     tilted = False
     try:
         while True:
-            key = msvcrt.getwch()
+            key = accel.getwch()
             if not link.autonomous:
                 print("(not in autonomous mode -- hold L1 + B)")
                 continue

@@ -1,0 +1,203 @@
+# Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""
+The Mac side of the brain (accel.py, llm.py, brain-mac/): choices and
+plumbing, checked on any system, without a GPU, a model or a Mac.
+"""
+import os
+import subprocess
+import sys
+import threading
+import time
+import types
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain-mac"))
+
+import accel  # noqa: E402
+import llm  # noqa: E402
+
+
+def test_default_llm():
+    for model in (accel.MAC_LLM, accel.MAC_LLM_BIG):
+        assert llm.is_hf(model) and llm.thinks(model) and model in accel.MAC_NEEDED_MB
+
+
+def test_thinking_models():
+    assert llm.thinks("gemma4-12b-nodraft") and llm.thinks("qwen3-vl:8b-instruct")
+    assert not llm.thinks("gemma3:4b")
+    assert not llm.is_hf("gemma4-12b-nodraft")
+
+
+@pytest.mark.parametrize("mac", [True, False])
+def test_server_command(monkeypatch, tmp_path, mac):
+    """Mac: model downloaded by llama-server, mapped, small prompt cache."""
+    monkeypatch.setattr(accel, "IS_MAC", mac)
+    monkeypatch.setattr(llm, "find_server", lambda: "llama-server")
+    monkeypatch.setattr(llm, "ollama_files", lambda m: ("model.gguf", "mmproj.gguf"))
+    monkeypatch.setattr(llm.subprocess, "run", lambda *a, **k: None)
+    monkeypatch.setattr(llm.LlamaServer, "_start", lambda self: None)
+    monkeypatch.setattr(llm, "__file__", str(tmp_path / "llm.py"))
+    monkeypatch.setattr(llm, "SERVER", None)
+    cmd = llm.LlamaServer(accel.MAC_LLM if mac else "gemma4-12b-nodraft").cmd
+    if mac:
+        assert cmd[1:3] == ["-hf", accel.MAC_LLM]
+        assert "--load-mode" not in cmd and cmd[cmd.index("--cache-ram") + 1] == "256"
+    else:
+        assert cmd[1:3] == ["-m", "model.gguf"] and cmd[-2:] == ["--mmproj", "mmproj.gguf"]
+        assert cmd[cmd.index("--load-mode") + 1] == "none" and "--cache-ram" not in cmd
+
+
+def test_mlx_whisper_single_thread(monkeypatch):
+    """Whatever thread asks, MLX always runs on the same one; the result looks
+    like faster-whisper's."""
+    seen = []
+
+    def transcribe(audio, **kw):
+        seen.append((threading.get_ident(), kw))
+        return {"language": "fr", "segments": [{"text": " Rocky.", "start": 0.0, "end": 0.5,
+                                                 "words": [{"word": " Rocky.", "start": 0.0, "end": 0.5}]}]}
+    core = types.ModuleType("mlx.core")
+    core.set_cache_limit = lambda n: None
+    mlx = types.ModuleType("mlx")
+    mlx.core = core
+    whisper = types.ModuleType("mlx_whisper")
+    whisper.transcribe = transcribe
+    for name, mod in (("mlx", mlx), ("mlx.core", core), ("mlx_whisper", whisper)):
+        monkeypatch.setitem(sys.modules, name, mod)
+    from whisper_mlx import MlxWhisper
+    w = MlxWhisper("small")
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(w.transcribe(
+        np.zeros(16000, np.float32), language="fr", beam_size=1, hotwords="Rocky", word_timestamps=True)))
+        for _ in range(3)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert len({ident for ident, _ in seen}) == 1
+    assert seen[0][1]["initial_prompt"] == "Rocky" and seen[0][1]["path_or_hf_repo"].endswith("whisper-small-mlx")
+    segments, info = results[0]
+    assert segments[0].text.strip() == "Rocky." and segments[0].words[0].end == 0.5 and info.language == "fr"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows uses a job object")
+def test_server_dies_with_rocky(tmp_path):
+    """Rocky killed outright: the model server does not stay behind."""
+    code = (f"import sys, subprocess, os, time; sys.path.insert(0, {os.path.dirname(accel.__file__)!r}); import accel\n"
+            "p = subprocess.Popen(['sleep', '60'], start_new_session=True, stdout=subprocess.DEVNULL); accel.stop_with_parent(p)\n"
+            "print(p.pid, flush=True); time.sleep(0.5); os.kill(os.getpid(), 9)")
+    out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, timeout=20).stdout
+    pid = int(out)
+    end = time.time() + 5
+    while time.time() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        if subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.startswith("Z"):
+            return   # dead, not reaped yet
+        time.sleep(0.2)
+    os.kill(pid, 9)
+    pytest.fail("the server is still running")
+
+
+def test_memory_warning(monkeypatch):
+    """On a Mac, macOS's own verdict decides, not the free memory."""
+    pytest.importorskip("sounddevice")
+    pytest.importorskip("TTS")
+    import preflight
+    monkeypatch.setattr(accel, "memory_pressure", lambda: 1)
+    assert not preflight.ram_low(500, 3000)
+    monkeypatch.setattr(accel, "memory_pressure", lambda: 2)
+    assert preflight.ram_low(9000, 3000)
+    monkeypatch.setattr(accel, "memory_pressure", lambda: None)
+    assert preflight.ram_low(500, 3000) and not preflight.ram_low(9000, 3000)
+
+
+def test_decoder_falls_back_to_cpu(monkeypatch, capsys):
+    """Metal refuses XTTS's decoder: it runs on the CPU, the rest stays put."""
+    pytest.importorskip("TTS")
+    torch = pytest.importorskip("torch")
+    import voice_core as vc
+    calls = []
+
+    class Decoder:
+        def forward(self, latents, g=None):
+            calls.append((latents.dtype, latents.device.type))
+            if len(calls) == 1:
+                raise NotImplementedError("Output channels > 65536 not supported at the MPS device.")
+            return latents.sum() + g.sum()
+
+        def cpu(self):
+            calls.append("cpu")
+    model = types.SimpleNamespace(hifigan_decoder=Decoder(), device="cpu",
+                                  args=types.SimpleNamespace(d_vector_dim=512),
+                                  gpt=types.SimpleNamespace(text_embedding=torch.nn.Embedding(4, 1024)))
+    vc._place_decoder(model)
+    assert calls[-1] == "cpu" and "decoder on the CPU" in capsys.readouterr().out
+    model.hifigan_decoder.forward(torch.ones(1, 2, 1024, dtype=torch.float16), g=torch.ones(1, 512, 1))
+    assert calls[-1] == (torch.float32, "cpu")
+
+
+def test_language_setting(monkeypatch, tmp_path):
+    """ROCKY_LANGUAGE (simulator's selector): below the command line, above the launcher."""
+    import brain_settings as bs
+    conf = tmp_path / "settings.conf"
+    monkeypatch.setattr(bs.load, "__defaults__", (str(conf),))
+    assert bs.language_mode() == "mix" and bs.language_mode(fallback="fr") == "fr"
+    conf.write_text("ROBOT_HOST=x\nROCKY_LANGUAGE=en\n", encoding="utf-8")
+    assert bs.language_mode() == bs.language_mode(fallback="fr") == "en"
+    assert bs.language_mode(mode="fr") == "fr" and bs.language_mode(language="fr") == "mix"
+    conf.write_text("ROCKY_LANGUAGE=de\n", encoding="utf-8")
+    assert bs.language_mode(fallback="fr") == "fr"
+
+
+def test_voice_on_mlx_same_as_pytorch():
+    """brain-mac/xtts_mlx.py against the original networks, small and with
+    random weights: same hidden states, same sound, streamed or not."""
+    pytest.importorskip("TTS")
+    mx = pytest.importorskip("mlx.core")
+    torch = pytest.importorskip("torch")
+    from TTS.tts.layers.xtts.gpt import GPT
+    from TTS.vocoder.models.hifigan_generator import HifiganGenerator
+    import xtts_mlx
+    torch.manual_seed(0)
+    gpt = GPT(layers=2, model_dim=64, heads=4, max_text_tokens=20, max_mel_tokens=30, number_text_tokens=50,
+              num_audio_tokens=100, start_audio_token=98, stop_audio_token=99, use_perceiver_resampler=False).eval()
+    gpt.init_gpt_for_inference()
+    prefix = torch.randn(1, 7, 64)
+    codes = [5, 17, 42, 3]
+    with torch.inference_mode():
+        x = torch.cat([prefix, gpt.mel_embedding(torch.tensor([[98, *codes]])) + gpt.mel_pos_embedding.emb.weight[:5]], 1)
+        want = gpt.final_norm(gpt.gpt(inputs_embeds=x).last_hidden_state)[0, 7:].numpy()
+    g = xtts_mlx.Gpt(gpt, mx.float32)
+    cache = [None, None]
+    start = (g.codes[98] + g.positions[0])[None, None]
+    got = [g._forward(mx.concatenate([mx.array(prefix.numpy()), start], axis=1), cache, 0)]
+    for i, c in enumerate(codes):
+        got.append(g._forward((g.codes[c] + g.positions[i + 1])[None, None], cache, 8 + i))
+    assert np.allclose(np.concatenate([np.array(h) for h in got]), want, atol=1e-4)
+    out = list(g.stream(prefix.numpy(), top_k=10, top_p=0.9, temperature=1.0, repetition_penalty=2.0))
+    assert 1 <= len(out) <= g.max_codes and out[0][1].shape == (1, 64)
+    assert all(c != 99 for c, _ in out[:-1])
+
+    gen = HifiganGenerator(16, 1, "1", [[1, 3, 5]] * 3, [3, 7, 11], [16, 16, 4, 4], 32, [8, 8, 2, 2],
+                           inference_padding=0, cond_channels=8, conv_pre_weight_norm=False,
+                           conv_post_weight_norm=False, conv_post_bias=False, cond_in_each_up_layer=True).eval()
+    z, voice = torch.randn(1, 16, 40), torch.randn(1, 8, 1)
+    with torch.inference_mode():
+        whole = gen(z, g=voice)[0, 0].numpy()
+    decoder = xtts_mlx.Decoder(gen)
+    engine = xtts_mlx.Engine.__new__(xtts_mlx.Engine)
+    engine._pool, engine.decoder, engine._frames = accel_pool(), decoder, 0
+    assert np.allclose(engine.decode(z[:, :, :30], voice)[0, 0].numpy()[:-256 * 14], whole[:256 * 16], atol=1e-4)
+    # second chunk: XTTS uses it from 1024 samples before the end of the first
+    second = engine.decode(z[0], voice)[0, 0].numpy()
+    assert len(second) == len(whole) and np.allclose(second[30 * 256 - 1024:], whole[30 * 256 - 1024:], atol=1e-4)
+
+
+def accel_pool():
+    import concurrent.futures
+    return concurrent.futures.ThreadPoolExecutor(1)

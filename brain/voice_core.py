@@ -38,6 +38,8 @@ import time
 
 os.environ.setdefault("COQUI_TOS_AGREED", "1")
 
+import accel  # before torch (see PYTORCH_ENABLE_MPS_FALLBACK)
+
 import numpy as np
 import requests
 import sounddevice as sd
@@ -48,8 +50,8 @@ import torch
 # in the process -- otherwise torch ends up with ctranslate2's cuDNN
 # (missing symbol, "Could not load symbol cudnnGetLibConfig").
 from TTS.api import TTS  # noqa: F401 -- re-exported for the character scripts
-from faster_whisper import WhisperModel  # noqa: F401
-from faster_whisper.vad import get_vad_model
+if not accel.IS_MAC:   # (Mac: Whisper runs on MLX, see accel.vad_session)
+    from faster_whisper import WhisperModel  # noqa: F401
 
 import llm
 
@@ -218,10 +220,11 @@ class Player:
                 return
             except Exception as e:  # noqa: BLE001 -- fall back to MME, the previous setting
                 print(f"[audio] WASAPI output failed ({e}) -- MME")
+        latency = OUT_LATENCY or (self.WASAPI_LATENCY_S if accel.IS_MAC else None)   # same margin on a Mac
         self.stream = sd.OutputStream(samplerate=self.rate, channels=1, dtype="float32", callback=self._callback,
-                                      device=SPEAKER_DEVICE, **({"latency": OUT_LATENCY} if OUT_LATENCY else {}))
+                                      device=SPEAKER_DEVICE, **({"latency": latency} if latency else {}))
         self.stream.start()
-        self.api = "MME"
+        self.api = "CoreAudio" if accel.IS_MAC else "MME"
         self.t_callback = time.time()
 
     def _alive(self):
@@ -522,7 +525,7 @@ class StreamingVAD:
     CONTEXT = 64
 
     def __init__(self):
-        self.session = get_vad_model().session
+        self.session = accel.vad_session()
         self.reset()
 
     def reset(self):
@@ -908,15 +911,46 @@ def _zeros_half(ids, dim):
     return torch.zeros((ids.shape[0], ids.shape[1], dim), device=ids.device, dtype=torch.float16)
 
 
-def load_xtts(half=True):
+def _place_decoder(model):
+    """Mac: tries XTTS's HiFi-GAN decoder on the GPU with a dummy sentence. If
+    Metal refuses it (macOS before 15.1, for instance) or returns garbage, it
+    goes to the CPU, where it is small enough to keep up."""
+    dec = model.hifigan_decoder
+    decode = dec.forward
+    dim = model.gpt.text_embedding.weight.shape[1]
+    try:
+        with torch.inference_mode():
+            wav = decode(torch.randn(1, 20, dim, device=model.device),
+                         g=torch.randn(1, model.args.d_vector_dim, 1, device=model.device))
+            if torch.isfinite(wav).all().item():
+                return
+        reason = "invalid sound"
+    except (RuntimeError, NotImplementedError) as e:
+        reason = str(e).splitlines()[0]
+    print(f"[init] XTTS decoder on the CPU ({reason})")
+    dec.cpu()
+    dec.forward = lambda latents, g=None: decode(latents.float().cpu(), g=None if g is None else g.float().cpu())
+
+
+def load_xtts(half=True, device="auto"):
     """XTTS-v2 on the GPU. half: its GPT (441M of 467M parameters) in half
     precision: 588 MB less VRAM, same speed (1st sound 358ms vs 340, same
     2.7x real time), same voice (6 sentences: 6% word errors for Whisper in
     both cases, same 0.91 timbre match). The conditioning encoders stay in
     fp32 (computing a new voice, see load_voice); so does the HiFi-GAN
-    decoder (small, more sensitive)."""
-    model = TTS(XTTS_NAME).to("cuda").synthesizer.tts_model
-    if half:
+    decoder (small, more sensitive).
+    device: "auto" = NVIDIA GPU, else Mac GPU (MLX, see brain-mac/xtts_mlx.py;
+    "mps" is the same GPU through PyTorch, slower), else CPU."""
+    if device == "auto" and accel.has_mlx():
+        device = "mlx"
+    if device == "mlx":
+        import xtts_mlx
+        return xtts_mlx.install(TTS(XTTS_NAME).synthesizer.tts_model)
+    device = accel.torch_device(device)
+    model = TTS(XTTS_NAME).to(device).synthesizer.tts_model
+    if device == "mps":
+        _place_decoder(model)
+    if half and device != "cpu":   # (half precision is slow on a CPU)
         g = model.gpt
         g.half()
         for keep in ("conditioning_encoder", "conditioning_perceiver"):
@@ -974,7 +1008,10 @@ def tts_settings(model, args):
 def render_full(model, voice, text, language, settings, max_pause):
     """Full synthesis (not streamed), for pre-rendered sentences."""
     gpt, spk = voice
-    wav = model.inference(text, language, gpt, spk, **settings)["wav"]
+    if hasattr(model, "mlx"):   # (Mac: only the streaming synthesis exists; 0 = in one block)
+        wav = torch.cat(list(model.inference_stream(text, language, gpt, spk, stream_chunk_size=0, **settings)))
+    else:
+        wav = model.inference(text, language, gpt, spk, **settings)["wav"]
     audio = (wav.cpu().numpy() if torch.is_tensor(wav) else np.asarray(wav)).astype(np.float32)
     lim = SilenceLimiter(TTS_RATE, max_pause)
     return fade_in(np.concatenate([lim.process(audio), lim.flush()]))
@@ -1234,7 +1271,7 @@ def run_reply(xtts, voice, player, args, settings, sentences, label, transform=N
     # measured). With a big vision model in Ollama we got close to 12 GB and
     # Windows spilled into (slow) shared memory: the next LLM request
     # sometimes took 2-3s longer. Release it right away.
-    torch.cuda.empty_cache()
+    accel.empty_cache()
     return stats, (error[0] if error else None)
 
 
@@ -1275,9 +1312,12 @@ def add_voice_args(ap, speed=1.1):
     ap.add_argument("--max-chars", type=int, default=240)
     ap.add_argument("--xtts-fp32", action="store_true",
                     help="whole XTTS in fp32 (588 MB more VRAM; default: its GPT in fp16, see load_xtts)")
+    ap.add_argument("--tts-device", default="auto", choices=["auto", "cuda", "mlx", "mps", "cpu"],
+                    help="where XTTS runs: auto = NVIDIA GPU, else Mac GPU (mlx; mps: the same through PyTorch, "
+                         "slower), else CPU")
     ap.add_argument("--whisper-model", default="small")
     ap.add_argument("--whisper-compute", default="float16",
-                    help="float16 or int8_float16 (frees ~0.4 GB of VRAM, useful with a 12b LLM)")
+                    help="NVIDIA only: float16 or int8_float16 (frees ~0.4 GB of VRAM, useful with a 12b LLM)")
     ap.add_argument("--mic", default=None,
                     help="mic: number or part of the name (e.g. \"DJI\"); default = Windows default mic")
     ap.add_argument("--speaker", default=None,

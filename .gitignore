@@ -28,6 +28,7 @@ robot/display/screens/luminosite.txt
 # audio at all (voices, recordings)
 /tools/
 brain/.venv-tts/
+brain-mac/.venv/
 brain/assets/
 brain/models/
 brain/voice_cache/

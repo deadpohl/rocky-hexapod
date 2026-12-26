@@ -111,7 +111,7 @@ def run(scenario, images, lang, model, out):
     book = faces.FaceBook() if faces.available() else None
     names = [m.group(1) for f in RockyMemory().facts for m in [re.search(r"Friend's name is (\w+)", f["fact"])] if m]
     friend = names[-1] if names else None
-    extra = {"think": False} if model.startswith(("qwen3", "gemma4")) else None
+    extra = {"think": False} if llm.thinks(model) else None
     options = {"num_ctx": 4096}
     recent = collections.deque(maxlen=rv.RECENT_REPLIES)
     since_q = rv.QUESTION_EVERY

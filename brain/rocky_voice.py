@@ -563,7 +563,10 @@ def log_step(log_dir, img_b64, prompt, tags, text, actions, seconds):
 def default_model(args):
     """With a body: qwen3-vl:8b-instruct, pending real-world validation of
     gemma4-12b-nodraft (measured: 32/32 right side when pointing vs 18/32;
-    needs --whisper-compute int8_float16 to fit in 12 GB)."""
+    needs --whisper-compute int8_float16 to fit in 12 GB). On a Mac: see
+    accel.MAC_LLM."""
+    if not args.model and vc.accel.IS_MAC and args.llm == "llamacpp":
+        return vc.accel.MAC_LLM
     return args.model or ("qwen3-vl:8b-instruct" if (args.body or args.robot) else "gemma3:4b")
 
 
@@ -597,9 +600,11 @@ def main():
     ap.add_argument("--speaker-wav", default=ROCKY_VOICE,
                      help=f"voice: .wav clip to clone, or a studio voice 'builtin:<name>' (see voices.py). "
                           f"Default {ROCKY_VOICE}; cloned voice: {CLONED_VOICE}")
-    ap.add_argument("--mode", choices=["mix", "fr", "en"], default="mix",
-                     help="mix: you speak French, Rocky replies in English; fr: all French; "
+    ap.add_argument("--mode", choices=["mix", "fr", "en"], default=None,
+                     help="default: ROCKY_LANGUAGE in settings.conf, else mix. mix: you speak French, Rocky replies in English; fr: all French; "
                           "en: all English (for videos)")
+    ap.add_argument("--default-mode", choices=["mix", "fr", "en"], default=None,
+                     help="for launchers: the mode when neither --mode nor ROCKY_LANGUAGE is set")
     ap.add_argument("--language", default=None, help="language of Rocky's voice (default follows --mode)")
     ap.add_argument("--user-language", default=None, help="language you speak to him in (default follows --mode)")
     ap.add_argument("--no-cam", action="store_true")
@@ -746,12 +751,13 @@ def main():
         raise SystemExit(0 if preflight.run(args, default_model(args)) else 1)
     if not args.no_launch_check:
         import preflight
-        preflight.launch_check()   # close everything before Rocky, and enough GPU memory
+        preflight.launch_check(model=default_model(args))   # close everything before Rocky, and enough GPU memory
 
     if not vc.voice_exists(args.speaker_wav):
         raise FileNotFoundError(f"reference voice not found: {args.speaker_wav} "
                                 "(see the setup of github.com/Kuberwastaken/rocky-tts)")
 
+    args.mode = brain_settings.language_mode(args.mode, args.language, args.default_mode)
     rocky_lang, user_lang = {"mix": ("en", "fr"), "fr": ("fr", "fr"), "en": ("en", "en")}[args.mode]
     args.language = args.language or rocky_lang
     args.user_language = args.user_language or user_lang
@@ -801,7 +807,7 @@ def main():
     options = {"num_ctx": args.num_ctx}
     # qwen3 and gemma4 "think" before answering unless told not to: seconds
     # lost, and sometimes an empty reply.
-    extra = {"think": False} if args.model.startswith(("qwen3", "gemma4")) else None
+    extra = {"think": False} if vc.llm.thinks(args.model) else None
 
     camera = None
     if not args.no_cam:
@@ -868,6 +874,8 @@ def main():
                     llm_boot["server"] = llm.LlamaServer(args.model, ctx=args.num_ctx)
                     atexit.register(llm_boot["server"].stop)
                 except Exception as e:  # noqa: BLE001 -- missing binaries, full VRAM...: Rocky starts anyway
+                    if llm.is_hf(args.model):
+                        raise   # a model Ollama does not have: nothing to fall back to
                     print(f"[llm] llama.cpp unavailable ({e}) -- falling back to Ollama")
                     llm.configure("ollama")
                     args.llm = "ollama"
@@ -889,7 +897,7 @@ def main():
     threading.Thread(target=boot_llm, daemon=True).start()
 
     print("[init] loading XTTS-v2 (GPU)...")
-    xtts = vc.load_xtts(half=not args.xtts_fp32)
+    xtts = vc.load_xtts(half=not args.xtts_fp32, device=args.tts_device)
     gpt, spk, _ = vc.load_voice(xtts, args.speaker_wav)
     voice = (gpt, spk)
     settings = vc.tts_settings(xtts, args)
@@ -897,7 +905,7 @@ def main():
     tick("XTTS")
 
     print("[init] loading whisper (GPU)...")
-    whisper = vc.WhisperModel(args.whisper_model, device="cuda", compute_type=args.whisper_compute)
+    whisper = vc.accel.load_whisper(args.whisper_model, args.whisper_compute)
     vad = vc.StreamingVAD()
     tick("whisper")
 
@@ -1267,7 +1275,7 @@ def main():
                 report["ram_now_mb"] = ram[0]
                 low = report["ram_min_mb"]
                 report["ram_min_mb"] = ram[0] if low is None else min(low, ram[0])
-                if ram[0] < RAM_LOW_MB and time.time() - last_warn["ram"] > 300:
+                if preflight.ram_low(ram[0], RAM_LOW_MB) and time.time() - last_warn["ram"] > 300:
                     last_warn["ram"] = time.time()
                     print(f"[ram] only {ram[0] / 1024:.1f} GB of free RAM on the PC -- close what eats it "
                           f"(browser, video...), or everything freezes")
@@ -1303,7 +1311,7 @@ def main():
         if report["ram_min_mb"] is not None:
             low = report["ram_min_mb"]
             lines.append(f"  PC RAM: lowest {low / 1024:.1f} GB free"
-                         + (" -- too tight" if low < RAM_LOW_MB else ""))
+                         + (" -- too tight" if low < RAM_LOW_MB and not vc.accel.IS_MAC else ""))
         pannes = ", ".join(f"{k} x{n}" for k, n in report["pannes"].items())
         lines.append(f"  faults: {pannes or 'none'}; unexpected errors: {report['erreurs']}"
                      + (" (details: logs/erreurs.log)" if report["erreurs"] else ""))

@@ -73,7 +73,6 @@ class Tee(io.TextIOBase):
 
 def synth(texts_langs, speaker_wav):
     import librosa
-    import torch
     xtts = vc.load_xtts()
     gpt, spk, _ = vc.load_voice(xtts, speaker_wav)
 
@@ -85,7 +84,7 @@ def synth(texts_langs, speaker_wav):
                             orig_sr=vc.TTS_RATE, target_sr=vc.MIC_RATE).astype(np.float32) * 0.5
            for t, lang in texts_langs]
     del xtts
-    torch.cuda.empty_cache()
+    vc.accel.empty_cache()
     return out
 
 
@@ -105,8 +104,8 @@ def synthetic_music(seconds):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="gemma4-12b-nodraft")
+    ap = argparse.ArgumentParser(allow_abbrev=False)   # otherwise --mode is read as --model
+    ap.add_argument("--model", default=vc.accel.MAC_LLM if vc.accel.IS_MAC else "gemma4-12b-nodraft")
     args, extra_args = ap.parse_known_args()   # the rest is passed to rocky_voice.py (e.g. --early-silence 0)
 
     import memory
@@ -115,9 +114,9 @@ def main():
     # Voice of the synthetic "you": your recorded voice if it exists. "Rocky"
     # is said in English lines: the French synthetic voice pronounces it too
     # badly for Whisper (measured), your real voice does not have that issue.
-    speaker = next(p for p in (
+    speaker = next((p for p in (
         os.path.join(SCRIPT_DIR, "my_voice.wav"),
-        rv.CLONED_VOICE) if os.path.exists(p))
+        rv.CLONED_VOICE) if os.path.exists(p)), rv.ROCKY_VOICE)
     lines = [("Il fait beau aujourd'hui, je pense aller courir.", "fr"), ("Hey Rocky, what do you see?", "en"),
              ("Hey Rocky, come to me.", "en"), ("Hey Rocky, stop.", "en")]
     print("[check] synthesizing the fake microphone lines (in memory, nothing is played)...")

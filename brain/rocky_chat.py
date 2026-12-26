@@ -25,6 +25,8 @@ import os
 
 import requests
 
+import accel
+
 try:
     import cv2
 except ImportError:
@@ -50,7 +52,7 @@ class Webcam:
         if cv2 is None:
             print("[cam] opencv-python not installed -- webcam disabled.")
             return False
-        self.cap = cv2.VideoCapture(self.index, cv2.CAP_DSHOW)
+        self.cap = accel.open_webcam(self.index)
         if not self.cap.isOpened():
             print(f"[cam] cannot open the webcam (index {self.index}).")
             self.cap = None

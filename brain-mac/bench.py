@@ -28,7 +28,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain"))
 
 import voice_core as vc  # noqa: E402
-from accel import MAC_LLM, empty_cache, has_mlx, load_whisper, memory_pressure, ram_mb  # noqa: E402
+from accel import MAC_LLM, default_whisper, empty_cache, has_mlx, load_whisper, memory_pressure, ram_mb  # noqa: E402
 from rocky_voice import ROCKY_VOICE  # noqa: E402
 
 SENTENCES = ("Bonjour ami ! Moi très content de te voir, question ?",
@@ -70,7 +70,7 @@ def bench_voice(xtts, voice, tries=2):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", default=MAC_LLM, help="LLM (default: Rocky's)")
-    ap.add_argument("--whisper-model", default="small")
+    ap.add_argument("--whisper-model", default=default_whisper(), help="Whisper (default: Rocky's)")
     ap.add_argument("--all-voices", action="store_true", help="also XTTS through PyTorch, on the GPU and on the CPU")
     ap.add_argument("--no-llm", action="store_true")
     args = ap.parse_args()

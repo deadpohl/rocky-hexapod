@@ -61,18 +61,24 @@ class RockyMemory:
         except (OSError, ValueError, KeyError):
             pass
 
-    def add(self, fact):
-        """Add a memory; False if empty or already known (roughly the same meaning)."""
+    def add(self, fact, asked=False):
+        """Add a memory; False if empty or already known (roughly the same
+        meaning). asked: you asked for it word for word (see understand.py),
+        only the exact same fact is refused."""
         fact = " ".join(fact.split()).strip(" .")
-        if len(fact) < 3 or only_now(fact):
+        if len(fact) < 3 or (not asked and only_now(fact)):
             return False
         low = fact.lower()
         for f in self.facts:
-            if difflib.SequenceMatcher(None, low, f["fact"].lower()).ratio() >= 0.85:
+            if difflib.SequenceMatcher(None, low, f["fact"].lower()).ratio() >= (1.0 if asked else 0.85):
                 return False
         self.facts.append({"fact": fact, "date": time.strftime("%Y-%m-%d", time.localtime(self.clock()))})
         self._save()
         return True
+
+    def remove(self, which):
+        """Drops the facts for which which(fact) is true (a corrected name)."""
+        self.facts = [f for f in self.facts if not which(f["fact"])]
 
     def _save(self):
         os.makedirs(os.path.dirname(self.path), exist_ok=True)

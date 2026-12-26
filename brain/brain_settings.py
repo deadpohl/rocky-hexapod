@@ -33,7 +33,7 @@ def get(key, default=None):
 
 def language_mode(mode=None, language=None, fallback=None):
     """Rocky's --mode when it is not on the command line: ROCKY_LANGUAGE (fr
-    or en, written by the simulator's language selector), else the launcher's
+    or en), else the launcher's
     `fallback`, else "mix". An explicit --mode, or --language alone, wins."""
     if mode:
         return mode

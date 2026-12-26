@@ -1,0 +1,15 @@
+[
+  {"who": "toi", "text": "Bonjour Rocky, moi c'est Camille.", "image": "pouce_2"},
+  {"who": "toi", "text": "Et toi, comment tu t'appelles ?", "image": "pouce_2"},
+  {"who": "toi", "text": "Est-ce que je peux te donner un autre nom ?", "image": "pouce_2"},
+  {"who": "toi", "text": "Je veux t'appeler Caillou.", "image": "pouce_2"},
+  {"who": "toi", "text": "Alors, comment tu t'appelles maintenant ?", "image": "pouce_2"},
+  {"who": "toi", "text": "Retiens que mon chat s'appelle Pixel.", "image": "pouce_2"},
+  {"who": "toi", "text": "Combien font sept plus cinq ?", "image": "pouce_2"},
+  {"who": "toi", "text": "Qu'est-ce que tu vois ?", "image": "pouce_2"},
+  {"who": "toi", "text": "Est-ce que je porte des lunettes ?", "image": "pouce_2"},
+  {"who": "toi", "text": "Raconte-moi d'où tu viens."},
+  {"who": "toi", "text": "Pourquoi il fait nuit le soir ?"},
+  {"who": "toi", "text": "Comment s'appelle mon chat ?", "image": "pouce_2"},
+  {"who": "toi", "text": "Et moi, comment je m'appelle ?", "image": "pouce_2"}
+]

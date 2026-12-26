@@ -236,7 +236,7 @@ def launch_check(need_mb=None, wait_s=LAUNCH_WAIT_S, model=None):
 
 
 def _enter_pressed(seconds):
-    """Waits `seconds`; True if Enter was pressed ."""
+    """Waits `seconds`; True if Enter was pressed."""
     if not accel.IS_WINDOWS:
         return accel.enter_pressed(seconds)
     try:

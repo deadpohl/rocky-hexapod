@@ -736,8 +736,8 @@ def record_utterance(vad, silence_seconds, max_seconds, interrupt=None, early=No
     return audio, t_end
 
 
-_WHISPER_HALLUCINATIONS = ("amara.org", "sous-titres réalisés", "sous-titrage", "merci d'avoir regardé",
-                           "thanks for watching", "thank you for watching")
+_WHISPER_HALLUCINATIONS = ("amara.org", "sous-titres réalisés", "sous-titres par", "sous-titrage", "merci d'avoir regardé",
+                           "thanks for watching", "thank you for watching", "abonnez-vous")
 
 
 def transcribe(whisper, audio, language="fr", hotwords=None):
@@ -1315,7 +1315,8 @@ def add_voice_args(ap, speed=1.1):
     ap.add_argument("--tts-device", default="auto", choices=["auto", "cuda", "mlx", "mps", "cpu"],
                     help="where XTTS runs: auto = NVIDIA GPU, else Mac GPU (mlx; mps: the same through PyTorch, "
                          "slower), else CPU")
-    ap.add_argument("--whisper-model", default="small")
+    ap.add_argument("--whisper-model", default=accel.default_whisper(),
+                    help="default: small; on a Mac with 24 GB or more, turbo")
     ap.add_argument("--whisper-compute", default="float16",
                     help="NVIDIA only: float16 or int8_float16 (frees ~0.4 GB of VRAM, useful with a 12b LLM)")
     ap.add_argument("--mic", default=None,

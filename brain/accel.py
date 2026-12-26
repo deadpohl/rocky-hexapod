@@ -45,6 +45,17 @@ MAC_LLM_BIG = "ggml-org/gemma-4-12B-it-GGUF:Q4_0"
 # context, and ~3 GB for Python, XTTS and Whisper).
 MAC_NEEDED_MB = {MAC_LLM: 8500, MAC_LLM_BIG: 11500}
 
+# Whisper: turbo (0.9 GB) makes half the mistakes of small on clean speech and
+# hears names better in noise, but takes 0.7 s a sentence instead of 0.17
+# (M1 Pro). On 16 GB, small.
+TURBO_FROM_GB = 24
+
+
+def default_whisper():
+    ram = ram_mb() if IS_MAC else None
+    return "turbo" if ram and ram[1] >= TURBO_FROM_GB * 1000 else "small"
+
+
 # ------------------------------------------------------------------- memory
 
 def ram_mb():

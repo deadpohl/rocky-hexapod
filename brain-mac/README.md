@@ -4,9 +4,9 @@
 
 *The Mac version of [guide 01](../docs/guides/brain/01-brain-on-pc.md).*
 
-> **State:** installed and measured on a real Mac (M1 Pro, figures below). A
-> conversation with the microphone, the camera and the speakers has not been
-> tried on a Mac yet, nor has a 16 GB Mac.
+> **State:** installed, measured and used for real conversations (microphone,
+> camera, speakers) on one MacBook Pro M1 Pro, 32 GB, macOS 26. Never tried
+> with the robot, nor on a 16 GB Mac.
 
 What only a Mac needs is in this folder. Rocky's behavior (conversation, memory,
 gestures, faces) is common to both computers, in [`brain/`](../brain/).
@@ -30,7 +30,7 @@ The CPU and the GPU of a Mac share one memory, and there is no CUDA.
 |---|---|---|
 | LLM | Gemma 4 12B, llama.cpp CUDA, file from Ollama | llama.cpp Metal (Homebrew), which downloads the model itself; no Ollama |
 | Voice | XTTS-v2 on CUDA | the same voice and weights, on MLX |
-| Hearing | faster-whisper on CUDA | the same Whisper size (small), on MLX |
+| Hearing | faster-whisper on CUDA | Whisper on MLX (turbo from 24 GB of memory, else small) |
 | Voice detector, faces, your voice | CPU | CPU |
 | Memory watch | `nvidia-smi` | free memory at launch, then macOS's memory pressure |
 
@@ -48,8 +48,19 @@ Measured on a MacBook Pro M1 Pro, 32 GB, on battery with other programs open:
 | Voice, MLX, while the E4B writes | 1.6x to 1.7x (about 1.3x is needed), first sound in 0.25 s |
 | Voice, PyTorch (MPS), for comparison | 0.6x to 1.0x, first sound in 0.30 to 0.47 s |
 | Whisper small, 2 s of speech | 0.18 to 0.31 s |
+| Whisper turbo, 2.5 s of speech | 0.7 s; 6.6% of wrong words against 12.9% (synthetic voices, no noise) |
 | E4B | 30 tokens/s, first word in 0.07 s, 11.1 GB of memory left |
 | 12B | 7 to 8 tokens/s, first word in 0.40 to 0.46 s, 8 GB left |
+
+Speech recognition is Whisper `turbo` from 24 GB of memory, `small` below
+(`--whisper-model` to choose).
+
+On a Mac, Rocky looks at the camera only when your words ask for it ("regarde",
+"de quelle couleur...", see `brain/understand.py`) or when he speaks up on his
+own. With an image on every sentence, the E4B described the person in front of
+it instead of answering: 16 good replies out of 33, against 30 without the
+image (one photo, `brain/chat_scenarios/comprehension.json`). `--vision auto`
+gives the author's behavior back.
 
 ## Install
 
@@ -73,7 +84,8 @@ Measured on a MacBook Pro M1 Pro, 32 GB, on battery with other programs open:
 .venv/bin/python bench.py
 ```
 
-No microphone, speaker or robot needed. The first run downloads the models.
+No microphone, speaker or robot needed. Close the programs that use the GPU
+(3D, slicer, video): one run beside them gave 1.1x instead of 1.7x. The first run downloads the models.
 It gives the delay before the first sound, the speed of the voice (it must
 stay above real time, about 1.3x, or there are gaps), the time to understand a
 sentence, the speed of the LLM, and the memory left with everything loaded.
@@ -89,14 +101,23 @@ Double-click them, or run them in the Terminal. Options go after the name.
 | `Rocky.command` | On the robot |
 | `Rocky_EN.command` | On the robot, always in English |
 
-The first two speak French, unless `settings.conf` holds `ROCKY_LANGUAGE=en`
-(the simulator's language selector writes it). It is read when Rocky starts.
+The first two speak French, unless `settings.conf` holds `ROCKY_LANGUAGE=en`.
+It is read when Rocky starts.
 
 Check first with `./Rocky_dry_run.command --check`: `OK` is good, `!!` needs an
 eye, `KO` must be fixed.
 
 macOS asks once for the microphone and the camera, on behalf of the Terminal.
 If you refused: System Settings > Privacy & Security > Microphone, and Camera.
+
+## Tests
+
+They need no microphone, model or robot:
+
+```bash
+.venv/bin/pip install pytest flask flask-sock
+.venv/bin/python -m pytest ../tests
+```
 
 ## If something is wrong
 

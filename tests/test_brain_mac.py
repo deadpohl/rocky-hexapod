@@ -45,7 +45,7 @@ def test_server_command(monkeypatch, tmp_path, mac):
     cmd = llm.LlamaServer(accel.MAC_LLM if mac else "gemma4-12b-nodraft").cmd
     if mac:
         assert cmd[1:3] == ["-hf", accel.MAC_LLM]
-        assert "--load-mode" not in cmd and cmd[cmd.index("--cache-ram") + 1] == "256"
+        assert "--load-mode" not in cmd and cmd[cmd.index("--cache-ram") + 1] == "512"
     else:
         assert cmd[1:3] == ["-m", "model.gguf"] and cmd[-2:] == ["--mmproj", "mmproj.gguf"]
         assert cmd[cmd.index("--load-mode") + 1] == "none" and "--cache-ram" not in cmd

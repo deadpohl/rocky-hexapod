@@ -105,7 +105,8 @@ def synthetic_music(seconds):
 
 def main():
     ap = argparse.ArgumentParser(allow_abbrev=False)   # otherwise --mode is read as --model
-    ap.add_argument("--model", default=vc.accel.MAC_LLM if vc.accel.IS_MAC else "gemma4-12b-nodraft")
+    ap.add_argument("--model", default=vc.accel.MAC_LLM if vc.accel.IS_MAC else "gemma4-12b-nodraft",
+                    type=lambda name: vc.accel.MAC_SIZES.get(name, name))
     args, extra_args = ap.parse_known_args()   # the rest is passed to rocky_voice.py (e.g. --early-silence 0)
 
     import memory

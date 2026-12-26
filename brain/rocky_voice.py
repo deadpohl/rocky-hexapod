@@ -569,8 +569,9 @@ def default_model(args):
     gemma4-12b-nodraft (measured: 32/32 right side when pointing vs 18/32;
     needs --whisper-compute int8_float16 to fit in 12 GB). On a Mac: see
     accel.MAC_LLM."""
-    if not args.model and vc.accel.IS_MAC and args.llm == "llamacpp":
-        return vc.accel.MAC_LLM
+    if vc.accel.IS_MAC and args.llm == "llamacpp":
+        name = args.model or args.size or "light"
+        return vc.accel.MAC_SIZES.get(name, name)
     return args.model or ("qwen3-vl:8b-instruct" if (args.body or args.robot) else "gemma3:4b")
 
 
@@ -598,6 +599,10 @@ def rotate_log(path, max_bytes=LOG_MAX_BYTES):
 
 def main():
     ap = argparse.ArgumentParser()
+    if vc.accel.IS_MAC:
+        ap.add_argument("size", nargs="?", choices=list(vc.accel.MAC_SIZES), default=None,
+                         help="the LLM on a Mac: light (Gemma 4 E4B, the default), standard (12B, fewer mistakes, slower) "
+                              "or large (26B, 32 GB Mac)")
     ap.add_argument("--model", default=None,
                      help="default: gemma3:4b; with a body, qwen3-vl:8b-instruct. Measured: gemma4-12b-nodraft "
                           "picks the right side 32/32 (qwen3-vl 18/32), with --whisper-compute int8_float16")

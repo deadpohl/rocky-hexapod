@@ -47,6 +47,8 @@ MAC_LLM_32GB = "ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0"
 # Free memory wanted at launch, in MB (estimates: LLM file + image module +
 # context, and ~3 GB for Python, XTTS and Whisper).
 MAC_NEEDED_MB = {MAC_LLM: 8500, MAC_LLM_BIG: 11500, MAC_LLM_32GB: 19000}
+# Words for the launchers and --model: "./Rocky.command standard"
+MAC_SIZES = {"light": MAC_LLM, "standard": MAC_LLM_BIG, "large": MAC_LLM_32GB}
 
 # Whisper: turbo (0.9 GB) makes half the mistakes of small on clean speech and
 # hears names better in noise, but takes 0.7 s a sentence instead of 0.17

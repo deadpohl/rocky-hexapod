@@ -218,3 +218,17 @@ def test_short_words_need_less_certainty(capsys):
     capsys.readouterr()
     assert not whisper_mlx._heard({"text": " ...", "avg_logprob": -1.3})
     assert not capsys.readouterr().out
+
+
+def test_llm_size(monkeypatch):
+    """"./Rocky.command standard": one word picks the LLM."""
+    pytest.importorskip("sounddevice")
+    pytest.importorskip("TTS")
+    import rocky_voice as rv
+    monkeypatch.setattr(accel, "IS_MAC", True)
+
+    def pick(model=None, size=None):
+        return rv.default_model(types.SimpleNamespace(model=model, size=size, llm="llamacpp", body=True, robot=None))
+    assert pick() == pick(size="light") == accel.MAC_LLM
+    assert pick(size="standard") == pick(model="standard") == accel.MAC_LLM_BIG
+    assert pick(model="owner/other:Q4_0", size="light") == "owner/other:Q4_0"

@@ -2,7 +2,8 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 # Starts Rocky on the robot, in English.
-# Double-click it, or run it in the Terminal; extra options go after it,
+# Double-click it, or run it in the Terminal; the LLM (light, standard or large) and
+# extra options go after it,
 # e.g.: ./Rocky_EN.command --mic MacBook --speaker JBL
 cd "$(dirname "$0")" || exit 1
 # caffeinate: the Mac does not go to sleep while Rocky is awake

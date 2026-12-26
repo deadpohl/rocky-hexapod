@@ -36,9 +36,16 @@ The CPU and the GPU of a Mac share one memory, and there is no CUDA.
 
 Rocky's LLM on a Mac is `ggml-org/gemma-4-E4B-it-GGUF:Q4_0` (4.6 GB), whatever
 the memory. The author's tests were made with the 12B (it points at the right
-side 32 times out of 32); the smaller one has not been through them. To try the
-12B (7.2 GB, 24 GB of memory advised):
-`--model ggml-org/gemma-4-12B-it-GGUF:Q4_0`.
+side 32 times out of 32); the smaller one has not been through them. One word
+after the launcher picks another one:
+
+| | LLM | For |
+|---|---|---|
+| `./Rocky.command light` | Gemma 4 E4B, 4.6 GB | the default, and 16 GB Macs |
+| `./Rocky.command standard` | Gemma 4 12B, 7.2 GB | fewer mistakes, about twice slower; 24 GB of memory advised |
+| `./Rocky.command large` | Gemma 4 26B, 15 GB | 32 GB Macs |
+
+Each one is downloaded the first time it is used. `--model` takes any other.
 
 Measured on a MacBook Pro M1 Pro, 32 GB, on battery with other programs open:
 
@@ -69,11 +76,11 @@ behavior back). Measured on the same Mac, on battery, text only, one run of 16
 questions each (`brain-mac/scenarios/reflexion.json`), median time to the first
 sentence:
 
-| LLM (`--model`) | Memory | Short replies | Longer | Silent plan first |
+| LLM | Memory | Short replies | Longer | Silent plan first |
 |---|---|---|---|---|
-| E4B (default) | 5.4 GB | 0.6 s | 0.9 s | 3.0 s |
-| `ggml-org/gemma-4-12B-it-GGUF:Q4_0` | 8.4 GB | 1.6 s | 2.8 s | 6.5 s |
-| `ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0` | 15.6 GB | 0.9 s | 1.3 s | 3.0 s |
+| `light` (E4B) | 5.4 GB | 0.6 s | 0.9 s | 3.0 s |
+| `standard` (12B) | 8.4 GB | 1.6 s | 2.8 s | 6.5 s |
+| `large` (26B) | 15.6 GB | 0.9 s | 1.3 s | 3.0 s |
 
 Four small problems (an age, eggs left, an arrival time, who is the smallest),
 a few tries each on another computer: straight away the E4B got 4 of 9 right,
@@ -112,7 +119,8 @@ sentence, the speed of the LLM, and the memory left with everything loaded.
 
 ## Launchers
 
-Double-click them, or run them in the Terminal. Options go after the name.
+Double-click them, or run them in the Terminal. Options go after the name,
+the LLM first if you want another one: `./Rocky_dry_run.command standard`.
 
 | Launcher | What |
 |---|---|

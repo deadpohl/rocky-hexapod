@@ -4,6 +4,7 @@
 as the robot, a body that stands on its feet, and the files of robot/emotes/."""
 import copy
 import json
+import os
 import shutil
 import time
 from math import hypot
@@ -27,7 +28,9 @@ REST = emotes.describe(studio.REST, HERE)
 @pytest.fixture(autouse=True)
 def folder(tmp_path, monkeypatch):
     path = tmp_path / "emotes"
-    shutil.copytree(emotes.DIR, path)
+    path.mkdir()
+    for name in emotes.ORIGINALS:            # not the ones you made yourself
+        shutil.copy(os.path.join(emotes.DIR, name + ".json"), path)
     monkeypatch.setattr(emotes, "DIR", str(path))
     return path
 

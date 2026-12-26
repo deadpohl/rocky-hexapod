@@ -18,7 +18,7 @@ import signal
 import threading
 import argparse
 
-from main import Hexapod, control_loop
+from main import Hexapod, MoveStopped, control_loop
 from server import HexapodServer
 from serial_driver import SerialServoDriver
 from config import CONTROL_LOOP_HZ
@@ -37,14 +37,18 @@ class SerialHexapod(Hexapod):
         # _did_output covers both walking AND holding a pose while stopped
         # (armed); after an estop (disarmed) nothing is sent, relax stays in
         # effect.
-        if self._did_output:
+        if not self._did_output:
+            return
+        try:
             if self.duration_mode:
                 # Mode "D" (bounded-duration interpolation, an anti-jitter
                 # test): REAL dt elapsed this tick, not a fixed nominal
                 # value (adapts to the Pi's actual timing).
-                self.driver.commit(duration_ms=max(1.0, dt * 1000.0))
+                self._tick_driver.commit(duration_ms=max(1.0, dt * 1000.0))
             else:
-                self.driver.commit()
+                self._tick_driver.commit()
+        except MoveStopped:
+            pass     # emergency stop during this tick: the servos stay relaxed
 
 
 def main():

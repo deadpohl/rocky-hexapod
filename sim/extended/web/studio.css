@@ -29,3 +29,12 @@ summary { cursor:pointer; } details[open] summary { margin-bottom:6px; }
 #player #scrub { flex:1; } #count { min-width:62px; text-align:right; font-variant-numeric:tabular-nums; color:var(--dim); }
 #run .pause, #run.on .go { display:none; } #run.on .pause { display:inline; }
 [hidden] { display:none !important; }
+/* "With his real weight" (weight.js): the test takes the place of the settings */
+#weigh { width:100%; margin-top:8px; }
+#weight { bottom:12px; left:0; right:0; margin:0 auto; width:min(620px, calc(100vw - 24px)); display:grid; gap:8px; }
+#weight .verdict { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:15px; } #w-close { padding:3px 9px; }
+#w-player { display:flex; gap:8px; align-items:center; } #w-player button { padding:7px 9px; } #w-player svg { width:12px; height:12px; display:block; fill:currentColor; } #w-scrub { flex:1; } #w-count { min-width:48px; text-align:right; font-variant-numeric:tabular-nums; color:var(--dim); }
+#w-run .pause, #w-run.on .go { display:none; } #w-run.on .pause { display:inline; }
+#w-values { display:grid; grid-template-columns:auto 1fr; gap:3px 14px; font-size:13px; } #w-values dt { color:var(--dim); }
+#w-missing { display:flex; gap:8px; align-items:center; } #w-missing code { flex:1; background:#2a2f38; border-radius:6px; padding:6px 8px; font:12px/1.4 ui-monospace, monospace; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+.weighing #right, .weighing #player, .weighing #dock { display:none !important; } .weighing #left { opacity:.4; }

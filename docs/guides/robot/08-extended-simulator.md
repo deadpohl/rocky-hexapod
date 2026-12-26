@@ -22,7 +22,7 @@ hardware is simulated.
 |---|---|---|
 | Tune a pose or a gait | **Extended**, leg and gait studio, or the original web simulator | `python sim/extended/run.py`, page `/sim/studio`, or `python sim/server.py` |
 | Create an emote | **Extended**, emote studio, or the original Emote Studio | `python sim/extended/run.py`, page `/sim/emote-studio`, or `python sim/server.py`, page `/emote` |
-| Know if a pose holds with real gravity and servos | Original, PyBullet | `python sim/physics/run_pybullet.py` |
+| Know if a pose, a gait or an emote holds with real gravity and servos | **Extended**, button "Test with his real weight" in both studios, or the original PyBullet scripts | the same pages, or `python sim/physics/run_pybullet.py` |
 | Test the remote, the brain, the camera, autonomy | **Extended** | `python sim/extended/run.py` |
 
 They use different ports and can run at the same time. An emote saved in the
@@ -30,16 +30,34 @@ original Emote Studio lands in `robot/emotes/`, where the extended simulator rea
 
 ## Start it
 
-Python 3.11 or later, on macOS, Linux or Windows. From the repo root:
+You need the repo on your computer (`git clone`, or **Code > Download ZIP** on
+GitHub, then unzip it) and [Python 3.13](https://www.python.org/downloads/)
+(3.11 or later works; on Windows, tick "Add python.exe to PATH"). No graphics
+card, model or robot is needed. Then open the folder `sim/extended` and
+double-click:
+
+| On | File |
+|---|---|
+| Windows | `Simulator.bat` |
+| macOS | `Simulator.command` |
+| Linux | `./Simulator.command`, in a terminal |
+
+The first start installs everything in `sim/extended/.venv` (a few minutes, about
+400 MB). The 3D page then opens: <http://localhost:8000/sim>. Press **Enter**: he
+stands up. To stop, close the terminal window.
+
+The system may warn about a file that comes from a ZIP. Windows: **More info**, then
+**Run anyway**. macOS: **System Settings > Privacy & Security > Open Anyway**.
+
+By hand, in an environment of your own, from the repo root:
 
 ```bash
-python3 -m venv .venv-extended
-source .venv-extended/bin/activate          # Windows: .venv-extended\Scripts\activate
 pip install -r sim/extended/requirements.txt
+pip install -r sim/extended/requirements-physics.txt      # optional: the test with his real weight
 python sim/extended/run.py
 ```
 
-The 3D page opens: <http://localhost:8000/sim>. Press **Enter**: he stands up.
+Options go after the name, in a terminal (`Simulator.bat --lan`):
 
 | Option | What |
 |---|---|
@@ -75,10 +93,15 @@ emote is played once, starting from the pose he is in.
 phone, start with `--lan` and open the address printed in the terminal. That
 page has no touch joysticks: on a phone, `/sim` held sideways has them.
 
-**The brain.** In `brain/settings.conf`, set `ROBOT_HOST=localhost`, then start
-the brain with `--robot`. To leave `settings.conf` alone, start it with
-`--robot ws://localhost:8000/ws --camera http://localhost:8080/stream` instead.
-Press Enter so that he stands up; when the page says "Brain: ready", press K.
+**The brain.** Install it first: [brain guide 01](../brain/01-brain-on-pc.md),
+which needs Windows and an NVIDIA GPU. Start the simulator, then double-click
+`Brain_simulator.bat` in `sim/extended`: it starts the brain with the camera and the
+body of the simulator, and the microphone and speakers of the PC. Your
+`settings.conf` does not change. When the page says "Brain: ready", press Enter
+so that he stands up, then K. In English: `Brain_simulator.bat --mode en`.
+
+Any other way to start the brain works too, with
+`--robot ws://localhost:8000/ws --camera http://localhost:8080/stream`.
 
 ## Leg and gait studio
 
@@ -162,6 +185,30 @@ Good to know:
   without load, from the data sheet).
 - A loop is played once each time, as on the robot.
 
+## With his real weight
+
+The studios place the body on its feet and the servos reach any angle. The button
+**Test with his real weight**, in both studios, plays what is on the screen with
+gravity, contacts, inertia and servos of limited force: he can sag, slide or fall.
+
+- **A pose** is held for 4 seconds. **A gait** starts from the standing pose, at the
+  pace the robot takes with the stick pushed all the way, often slower than in the
+  studio. **An emote** is played once, then its last pose is held.
+- The verdict comes first: he holds, sags (10 mm), tips over (8 degrees away from the
+  planned tilt) or falls, and when. Then the figures: tilt, height, slide of the feet or share of
+  the way really walked, and the servo that works the most, over a quarter of a second.
+- On the model, servos that work hard turn orange, then red. While he moves, a servo
+  at its limit for a moment is only catching up; in a pose that he holds, it is a
+  bad sign.
+
+It is the robot model of `sim/physics/run_pybullet.py`, with the same friction and
+the same limits (1.75 N.m, and 4 rad/s). Its masses and limits are estimates: use it to compare
+two poses, not to promise that the real robot will hold. Slopes and stairs are not
+simulated.
+
+It needs PyBullet, which the launchers install. If they could not (no version for
+your Python yet), everything else works, and the button gives the command.
+
 ## What he sees
 
 The 3D page makes the images of the robot's camera (port 8080). **Keep it
@@ -186,10 +233,10 @@ room, or an open studio, draws all the time: close them to measure the brain.
 | Web server, WebSocket, heartbeat, telemetry | Servos: exact, limited to 375 degrees/s, infinitely strong |
 | Eye skins (`robot/display/`) | Round screen, camera, speaker, distance sensor, gamepad |
 
-- **It is not a physics engine.** The body rests on the feet that carry it and
+- **The page `/sim` is not a physics engine.** The body rests on the feet that carry it and
   tips over when it is out of balance, but there is no inertia and no servo
-  torque: a pose that holds here can be too heavy for the real servos. Use
-  `sim/physics/run_pybullet.py` for that ([guide 07](07-simulators.md)).
+  torque: a pose that holds here can be too heavy for the real servos. Use the
+  [test with his real weight](#with-his-real-weight) in the studios for that.
 - "Foot slip" shows how much the feet on the ground slide. A few mm/s is normal.
 - Walls, furniture and the person stop the body, not the legs.
 - The lens has the brain's field of view (113 degrees) but no distortion.
@@ -198,11 +245,13 @@ room, or an open studio, draws all the time: close them to measure the brain.
 
 ## If something is wrong
 
+- **The launcher closes or stops during the installation**: start it again. If it
+  still fails, delete the folder `sim/extended/.venv` and start it once more.
 - **Port not available**: another program uses 8000, 8080 or 8091. The message
   gives the command that finds it. `--port`, `--camera-port` and `--audio-port`
   change them, but the remote and the brain expect the standard ones.
 - **The phone does not connect**: use `--lan`, the same wifi, and allow Python
-  to accept incoming connections when macOS asks.
+  to accept incoming connections when macOS or Windows asks.
 - **The page is black or slow**: it needs WebGL 2 (hardware acceleration on).
 
-Tests: `python -m pytest tests/test_sim_extended.py tests/test_sim_studio.py tests/test_sim_configurations.py tests/test_sim_emotes.py tests/test_sim_pages.py`.
+Tests: `python -m pytest tests/test_sim_extended.py tests/test_sim_studio.py tests/test_sim_configurations.py tests/test_sim_emotes.py tests/test_sim_physics.py tests/test_sim_pages.py`.

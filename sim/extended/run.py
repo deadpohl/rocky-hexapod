@@ -52,12 +52,14 @@ def main():
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     for name, port in (("robot", args.port), ("camera", args.camera_port), ("voice", args.audio_port)):
         with socket.socket() as s:
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            # On Windows, SO_REUSEADDR would let two programs share a port
+            s.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", socket.SO_REUSEADDR), 1)
             try:
                 s.bind((host, port))
             except OSError as e:
+                find = f"netstat -ano | findstr :{port}" if os.name == "nt" else f"lsof -nP -i :{port}"
                 sys.exit(f"Port {port} ({name}) is not available ({e.strerror}). Is another program, or another "
-                         f"extended simulator, using it?  lsof -nP -i :{port}")
+                         f"extended simulator, using it?  {find}")
 
     sim = Simulator(ROBOT_DIR, tof_fitted=args.tof, sound=not args.no_sound)
     sim.camera.serve(host, args.camera_port)

@@ -54,6 +54,12 @@
 >
 > Still here? Then have fun, and show me what you build!
 
+## Try Rocky without the robot
+
+| You want | On | Guide |
+|---|---|---|
+| Drive a 3D Rocky, make poses, gaits and emotes | Windows, macOS, Linux | Double-click `Simulator.bat` or `Simulator.command` in `sim/extended/`: [extended simulator](docs/guides/robot/08-extended-simulator.md#start-it) |
+
 ## Support the project
 
 If you'd like to support Rocky's development, buy me a beer 🍺
@@ -284,7 +290,7 @@ Do [guide 01, print and assemble](docs/guides/robot/01-print-and-assemble.md)
 5. [Calibration](docs/guides/robot/05-calibration.md)
 6. [First steps](docs/guides/robot/06-first-steps.md): gamepad, web pages, emotes
 7. [Simulators](docs/guides/robot/07-simulators.md) (no robot needed)
-8. [Extended simulator](docs/guides/robot/08-extended-simulator.md): the remote and the brain on a 3D robot (no robot needed, macOS included)
+8. [Extended simulator](docs/guides/robot/08-extended-simulator.md): the remote and the brain on a 3D robot (no robot needed; Windows, macOS, Linux)
 
 Reference: [hardware (bill of materials)](docs/hardware.md#part-2-the-electronics-and-the-robot),
 [wiring](docs/wiring.md), [architecture](docs/architecture.md#part-2-the-electronics-and-the-robot).

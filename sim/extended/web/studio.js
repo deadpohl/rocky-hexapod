@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { $, startLanguage, t, toast } from '/sim/web/language.js';
 import { bend, buildRobot, mat, mesh } from '/sim/web/rocky.js';
 import { BAD, flat, getJson, JOINTS, M, OK, requests, row, send, stage, supportArea, tidy, WARM } from '/sim/web/kit.js';
+import { weightTest, withWeight } from '/sim/web/weight.js';
 
 const TEXT = {
   en: { title: 'Leg and gait studio', back: '← Back to the simulation', language: 'Language', 
@@ -43,7 +44,8 @@ const TEXT = {
     previous: 'Image précédente (←)', play: 'Lire ou mettre en pause (Espace)', next: 'Image suivante (→)', speed: 'Vitesse', lost: 'Le simulateur ne répond plus. Tourne-t-il encore dans le terminal ?' },
 };
 let cur;                            // pose displayed, as studio.py describes it
-startLanguage(TEXT, () => refresh());
+let weight;                         // test with his real weight
+startLanguage(withWeight(TEXT), () => { refresh(); weight?.write(); });
 
 const compute = (what, data) => send(`/sim/studio/${what}`, data);
 const [info, meta, first] = await Promise.all(['/sim/scene', '/sim/studio/meta', '/sim/configurations'].map(getJson));
@@ -236,6 +238,10 @@ for (const name of meta.gait_names) { const o = document.createElement('option')
 $('name').onchange = $('motion').onchange = e => { makeGait(); e.target.blur(); };
 $('first').onchange = () => { draft().gait = $('name').value; makeGait(); };
 
+function gaitShown() {                                  // for studio.py
+  const name = $('name').value, v = settings(), motion = $('motion').value;
+  return { name, ...shown, lift: v.lift, step: motion === 'walk' || motion === 'both' ? v.step : 0, turn: motion === 'walk' ? 0 : motion === 'left' ? -v.turn : v.turn, feet: footprint(stand), height: stand.height };
+}
 function makeGait() {
   const name = $('name').value, original = configs.default.gaits[name], v = settings(), motion = $('motion').value;
   for (const [key, r] of Object.entries(walkRows)) { r.allow([0, original[key]]); r.set(v[key]); }
@@ -246,8 +252,7 @@ function makeGait() {
   arrow.rotation.z = -shown.direction * Math.PI / 180;
   shaft.scale.x = Math.max(0.001, length - 0.02); shaft.position.x = ARROW_FROM + shaft.scale.x / 2; tip.position.x = ARROW_FROM + length;
   refreshConfig();
-  ask('gait', () => ({ name, ...shown, lift: v.lift, step: walks ? v.step : 0, turn: motion === 'walk' ? 0 : motion === 'left' ? -v.turn : v.turn, feet: footprint(stand), height: stand.height }),
-    r => { if (mode === 'gait') load(r); });
+  ask('gait', gaitShown, r => { if (mode === 'gait') load(r); });
 }
 const trouble = f => f.short.length > 0 || f.over.length > 0;
 function load(r) {
@@ -359,7 +364,8 @@ $('see-stair').onchange = e => { stair.visible = e.target.checked; $('stair').hi
 function draw(now) {
   requestAnimationFrame(draw);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (playing && film) {
+  if (weight.open) weight.draw(dt);
+  else if (playing && film) {
     const n = film.frames.length;
     at = (at + dt * $('speed').value * n / film.cycle_s) % n;
     setFrame(Math.floor(at));
@@ -367,6 +373,19 @@ function draw(now) {
   }
   render();
 }
+
+// ------------------------------------------------------------------ with his real weight
+weight = weightTest({ camera, orbit, sun, body, joints, parts, ground }, () => {
+  arrow.visible = paths.visible = stair.visible = pull.enabled = pull.getHelper().visible = false; ground.group.visible = true;
+  if (mode === 'gait') return { kind: 'gait', ...gaitShown() };
+  return film ? { kind: 'poses', frames: film.frames.map(f => f.angles), cycle_s: film.cycle_s } : { kind: 'pose', ...only(cur) };
+}, () => {
+  body.position.set(0, 0, 0); body.quaternion.identity();
+  pull.enabled = pull.getHelper().visible = mode === 'pose';
+  arrow.visible = mode === 'gait' && !['left', 'right'].includes($('motion').value);
+  for (const [box, what] of [['see-support', ground.group], ['see-paths', paths], ['see-stair', stair]]) what.visible = $(box).checked;
+  place(cur); refresh();
+});
 
 // ------------------------------------------------------------------ configurations
 const label = name => name || t('default');

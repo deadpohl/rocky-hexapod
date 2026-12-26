@@ -86,7 +86,8 @@ Four small problems (an age, eggs left, an arrival time, who is the smallest),
 a few tries each on another computer: straight away the E4B got 4 of 9 right,
 with the plan 13 of 13. It still mixes up perspective and family links at
 times. The 26B writes the most natural
-French, and needs a 32 GB Mac.
+French; the voice keeps up with it (1.6x while it writes), but it left 2.7 GB of
+memory on a 32 GB Mac, which macOS calls tight: close the other programs.
 
 ## Install
 

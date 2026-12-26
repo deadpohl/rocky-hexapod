@@ -232,3 +232,32 @@ def test_llm_size(monkeypatch):
     assert pick() == pick(size="light") == accel.MAC_LLM
     assert pick(size="standard") == pick(model="standard") == accel.MAC_LLM_BIG
     assert pick(model="owner/other:Q4_0", size="light") == "owner/other:Q4_0"
+
+
+@pytest.mark.parametrize("check_s, order", [(0.0, "push first"), (0.7, "synthesis first")])
+def test_no_silence_in_a_short_checked_piece(monkeypatch, check_s, order):
+    """A slow check (Whisper turbo on a Mac): the start of a short piece waits
+    for the end of its synthesis, so that it still plays while its end is checked."""
+    pytest.importorskip("sounddevice")
+    pytest.importorskip("TTS")
+    torch = pytest.importorskip("torch")
+    import voice_core as vc
+    events = []
+
+    def stream(piece, *a, **k):
+        for _ in range(4):
+            events.append("synth")
+            yield torch.full((vc.TTS_RATE // 2,), 0.1)
+
+    def check(audio, piece):
+        events.append("check")
+        return audio
+    monkeypatch.setitem(vc.CHECK, "seconds", check_s)
+    player = types.SimpleNamespace(push=lambda audio: events.append("push") if len(audio) else None)
+    args = types.SimpleNamespace(max_pause=0.5, tts_max_piece=200, speed=1.0, stream_chunk=20, language="fr")
+    vc.speak_reply(types.SimpleNamespace(inference_stream=stream), (None, None), [vc.FinalPiece("Je m'arrête là, ami.")],
+                   player, args, {}, {"sentences": []}, check=check, check_final_only=True)
+    first = events.index("push")
+    assert events.index("check") > first
+    assert (first > events.index("synth", 0) and "synth" in events[first:]) == (order == "push first")
+    assert events.count("synth") == 4 and events[-1] == "push"

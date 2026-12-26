@@ -1170,6 +1170,10 @@ def trim_tail(whisper, audio, text, language):
     return out
 
 
+CHECK = {"seconds": 0.0}   # what the last check of a piece took (see trim_tail)
+SYNTH_SHARE = 0.4          # synthesis time over duration, at worst (2.5x real time)
+
+
 def speak_reply(model, voice, sentences, player, args, settings, stats, label="voix", transform=None, whole=None,
                 check=None, check_final_only=False):
     """For each sentence delivered by the LLM, streams the XTTS synthesis
@@ -1217,6 +1221,10 @@ def speak_reply(model, voice, sentences, player, args, settings, stats, label="v
             # expected duration) waits until the piece is done and checked (see trim_tail)
             hold_at = int(HOLD_FROM * EXPECT_S_PER_CHAR * len(piece) / max(args.speed, 0.1) * TTS_RATE) \
                 if check is not None else None
+            # Short piece and slow check (Whisper turbo on a Mac: 0.7 s): its start
+            # would be over before its end is checked, a silence mid-sentence (up
+            # to 1 s measured). Its start then waits for the end of the synthesis.
+            late = hold_at is not None and hold_at / TTS_RATE < CHECK["seconds"] + SYNTH_SHARE * hold_at / HOLD_FROM / TTS_RATE
             sent, held, n_sent = [], [], 0
             for chunk in model.inference_stream(piece, args.language, gpt, spk,
                                                 stream_chunk_size=chunk_size, **settings):
@@ -1237,7 +1245,8 @@ def speak_reply(model, voice, sentences, player, args, settings, stats, label="v
                         player.push(audio)
                     elif not held and n_sent < hold_at:
                         head, tail = audio[:hold_at - n_sent], audio[hold_at - n_sent:]
-                        player.push(head)
+                        if not late:
+                            player.push(head)
                         sent.append(head)
                         n_sent += len(head)
                         if len(tail):
@@ -1247,8 +1256,15 @@ def speak_reply(model, voice, sentences, player, args, settings, stats, label="v
                 if truncated:
                     stats["truncated"] = stats.get("truncated", 0) + 1
                     break
+            if late and sent:
+                if first:
+                    stats["t_first_audio"] = time.time()
+                for head in sent:
+                    player.push(head)
             if held:
+                t0 = time.time()
                 checked = check(np.concatenate(sent + held), piece)
+                CHECK["seconds"] = time.time() - t0
                 if len(checked) > n_sent:
                     player.push(checked[n_sent:])
     player.push(limiter.flush())

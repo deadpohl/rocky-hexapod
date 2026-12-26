@@ -6,6 +6,7 @@ whisper_mlx.py -- Speech recognition on the GPU of a Mac, through MLX.
 """
 import concurrent.futures
 import os
+import re
 import sys
 import types
 
@@ -29,6 +30,9 @@ SURE_ENOUGH = -0.9
 # One to three words score lower even heard right: "Continue" -0.96 to -1.31,
 # "Merci" -1.14 in a real conversation.
 SURE_ENOUGH_SHORT, SHORT_WORDS = -1.2, 3
+# An order to stop is always heard, however doubtful ("Rocky, stop" at -0.96):
+# stopping for nothing costs less than walking on. (moves.move_from_words, "stop")
+_STOP_RE = re.compile(r"\b(stop\w*|arr[êe]te\w*|ne bouge plus|reste là|stay)\b", re.IGNORECASE)
 
 
 def _heard(segment):
@@ -37,7 +41,7 @@ def _heard(segment):
     # ("not <": the score is sometimes NaN on a sentence heard right)
     text = segment["text"].strip()
     limit = SURE_ENOUGH_SHORT if len(text.split()) <= SHORT_WORDS else SURE_ENOUGH
-    kept = not score < limit and segment.get("compression_ratio", 0) <= LOOP_RATIO
+    kept = (not score < limit or _STOP_RE.search(text) is not None) and segment.get("compression_ratio", 0) <= LOOP_RATIO
     if not kept and any(c.isalnum() for c in text):   # ("...": silence)
         print(f"[whisper] not sure, ignored ({score:.2f}): {text[:60]}")
     return kept

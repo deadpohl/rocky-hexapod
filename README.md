@@ -54,6 +54,12 @@
 >
 > Still here? Then have fun, and show me what you build!
 
+## Try Rocky without the robot
+
+| You want | On | Guide |
+|---|---|---|
+| To talk to him: voice, hearing, camera, without the robot | Mac with Apple Silicon | [The brain on a Mac](brain-mac/README.md): one command installs everything, models included |
+
 ## Support the project
 
 If you'd like to support Rocky's development, buy me a beer 🍺

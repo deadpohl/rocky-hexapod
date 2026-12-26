@@ -261,3 +261,49 @@ def test_no_silence_in_a_short_checked_piece(monkeypatch, check_s, order):
     assert events.index("check") > first
     assert (first > events.index("synth", 0) and "synth" in events[first:]) == (order == "push first")
     assert events.count("synth") == 4 and events[-1] == "push"
+
+
+def test_two_whispers_take_turns(monkeypatch):
+    """turbo listens, small checks his voice: mlx-whisper holds one model, which
+    is not loaded again at every turn."""
+    loads = []
+
+    class ModelHolder:
+        model = model_path = None
+
+    def transcribe(audio, path_or_hf_repo, **kw):
+        if ModelHolder.model is None or ModelHolder.model_path != path_or_hf_repo:
+            loads.append(path_or_hf_repo)
+            ModelHolder.model, ModelHolder.model_path = object(), path_or_hf_repo
+        return {"segments": []}
+    names = ("mlx", "mlx.core", "mlx_whisper", "mlx_whisper.transcribe")
+    mods = {n: types.ModuleType(n) for n in names}
+    mods["mlx"].core = mods["mlx.core"]
+    mods["mlx.core"].set_cache_limit = lambda n: None
+    mods["mlx_whisper"].transcribe = transcribe
+    mods["mlx_whisper.transcribe"].ModelHolder = ModelHolder
+    for name, mod in mods.items():
+        monkeypatch.setitem(sys.modules, name, mod)
+    import whisper_mlx
+    monkeypatch.setattr(whisper_mlx, "_folder", lambda repo: repo)
+    turbo, small = whisper_mlx.MlxWhisper("turbo"), whisper_mlx.MlxWhisper("small")
+    for w in (turbo, small, turbo, small, small, turbo):
+        w.transcribe(np.zeros(16000, np.float32))
+    assert loads == [turbo.repo, small.repo]
+
+
+def test_models_list(monkeypatch, capsys):
+    import models
+    monkeypatch.setattr(models, "llm_there", lambda size: size == "light")
+    monkeypatch.setattr(models, "voice_there", lambda: True)
+    monkeypatch.setattr(models, "whisper_there", lambda name: True)
+    fetched = []
+    monkeypatch.setattr(models, "fetch_llm", lambda size, local_only=False: fetched.append(size))
+    monkeypatch.setattr(models.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=100e9))
+    monkeypatch.setattr(sys, "argv", ["models.py", "light", "standard"])
+    models.main()
+    assert fetched == ["standard"]
+    monkeypatch.setattr(models.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=8e9))
+    with pytest.raises(SystemExit, match="disk space"):
+        models.main()
+    assert models.llm_patterns(accel.MAC_LLM_BIG) == ["gemma*-Q4_0.gguf", "mmproj-*-Q8_0.gguf"]

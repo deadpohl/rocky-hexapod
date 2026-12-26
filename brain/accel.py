@@ -126,6 +126,15 @@ def load_whisper(name, compute_type):
     return WhisperModel(name, device="cpu", compute_type="int8")
 
 
+def tail_whisper(whisper, name):
+    """The Whisper that checks the end of his sentences (voice_core.trim_tail).
+    On a Mac, turbo takes 0.7 s for it, heard as a silence in the middle of a
+    sentence: small (0.17 s, 0.5 GB) does it."""
+    if IS_MAC and "turbo" in name and importlib.util.find_spec("mlx_whisper"):
+        return load_whisper("small", None)
+    return whisper
+
+
 def vad_session():
     """The Silero VAD shipped with faster-whisper. On a Mac its file is opened
     directly: importing faster-whisper would load a second OpenMP library next

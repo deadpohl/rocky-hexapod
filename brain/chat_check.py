@@ -165,6 +165,8 @@ def run(scenario, images, lang, model, out, asked_only=False, thought="none"):
             msg["content"] += deep
             out("  (deserves thought: " + ("plan" if deep == understand.PLAN_NOTE else "longer") + ")")
         max_chars, opts = (rv.LONG_CHARS, {**options, "num_predict": rv.LONG_TOKENS}) if deep else (200, options)
+        if deep == understand.PLAN_NOTE:
+            opts["temperature"] = understand.PLAN_TEMPERATURE
         messages.append(msg)
         rv.trim_history(messages)
         tags, accepted = [], []
@@ -266,7 +268,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("scenario", nargs="?", default=None)
     ap.add_argument("--mode", choices=["fr", "en", "both"], default="both", help="Rocky's language")
-    ap.add_argument("--model", default="gemma4-12b-nodraft")
+    ap.add_argument("--model", default=vc.accel.MAC_LLM if vc.accel.IS_MAC else "gemma4-12b-nodraft",
+                    type=lambda name: vc.accel.MAC_SIZES.get(name, name))
     ap.add_argument("--repeat", type=int, default=1, help="replay N times (the LLM varies from one run to the next)")
     ap.add_argument("--vision", choices=["asked", "always"], default="asked" if vc.accel.IS_MAC else "always",
                     help="asked: a line gets its image only if its words need it (like rocky_voice)")

@@ -923,6 +923,7 @@ def main():
 
     print("[init] loading whisper (GPU)...")
     whisper = vc.accel.load_whisper(args.whisper_model, args.whisper_compute)
+    tail_whisper = vc.accel.tail_whisper(whisper, args.whisper_model)
     vad = vc.StreamingVAD()
     tick("whisper")
 
@@ -937,6 +938,8 @@ def main():
     for _ in xtts.inference_stream("Warm up the voice now.", args.language, gpt, spk, **settings):
         pass
     vc.transcribe(whisper, np.zeros(vc.MIC_RATE, dtype=np.float32), args.user_language)
+    if tail_whisper is not whisper:
+        vc.transcribe(tail_whisper, np.zeros(vc.MIC_RATE, dtype=np.float32), args.language)
     tick("warm-ups")
 
     player = None
@@ -981,7 +984,7 @@ def main():
     def tail_check(audio, text):
         """His voice, cut after the last word of the text if XTTS made up more (vc.trim_tail)."""
         with stt_lock:
-            return vc.trim_tail(whisper, audio, text, args.language)
+            return vc.trim_tail(tail_whisper, audio, text, args.language)
 
     def early_transcribe(audio):
         """Early transcription (see voice_core.endpoint): the text, and whether
@@ -1080,6 +1083,8 @@ def main():
             time.sleep(2.0)
             if vc.SPEECH["active"]:
                 continue   # you are talking: the real transcription is coming, do not delay it
+            if tail_whisper is not whisper and state["talking"]:
+                continue   # nor the check of his voice (a big Whisper's pass is long)
             if stt_lock.acquire(blocking=False):
                 try:
                     vc.transcribe(whisper, blip, args.user_language, hotwords=args.hotwords)
@@ -2629,12 +2634,13 @@ def main():
         game_screen = False
         careful = state.pop("careful_voice", False)
         max_chars = state.pop("long_reply", None) or args.max_chars   # a reply allowed to be longer
-        num_predict = 240
+        num_predict, plan = 240, {}
         if args.thought != "none" and not content.startswith("("):
             thought = understand.thought_note(history_text(content), args.thought)
             if thought:
                 msg["content"] += thought
                 max_chars, num_predict = max(max_chars, LONG_CHARS), LONG_TOKENS
+                plan = {"temperature": understand.PLAN_TEMPERATURE} if thought == understand.PLAN_NOTE else {}
                 print("[rocky] deserves thought" + (" (silent plan)" if thought == understand.PLAN_NOTE else ""))
         if with_image and camera and not game_screen:
             frame, img = reply_frame()   # None: he answers without seeing
@@ -2684,7 +2690,7 @@ def main():
                 sentences = vc.stream_sentences(args.model, messages, args.max_sentences, max_chars,
                                                 min_chars=50, first_min_chars=FIRST_MIN_CHARS, extra=extra,
                                                 options=options if max_chars <= args.max_chars
-                                                else {**options, "num_predict": num_predict}, on_tag=on_tag)
+                                                else {**options, "num_predict": num_predict, **plan}, on_tag=on_tag)
                 talk = (voice, settings, (lambda a: a) if careful else None)
             state["talking"] = state["llm_busy"] = True
             try:

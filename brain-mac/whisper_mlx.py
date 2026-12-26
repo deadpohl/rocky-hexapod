@@ -6,6 +6,7 @@ whisper_mlx.py -- Speech recognition on the GPU of a Mac, through MLX.
 """
 import concurrent.futures
 import os
+import sys
 import types
 
 import accel
@@ -58,24 +59,27 @@ def _folder(repo):
     return folder
 
 
+_POOL = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="mlx-whisper")
+
+
 class MlxWhisper:
     """Whisper on the Mac's GPU (MLX), with the part of faster-whisper's
     interface the brain uses: transcribe() -> (segments, info).
 
     All calls go through one thread: MLX ties its GPU queue to the thread
     that created it, while the brain transcribes from several (early
-    transcription, keepwarm, end-of-voice check)."""
+    transcription, keepwarm, end-of-voice check). mlx-whisper keeps one model
+    in memory: each object keeps its own and puts it back before using it."""
 
     def __init__(self, name="small"):
         self.repo = MLX_WHISPER.get(name, name)
-        self.folder = None
-        self._pool = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="mlx-whisper")
+        self.folder = self.model = None
 
     def transcribe(self, audio, language=None, condition_on_previous_text=False, word_timestamps=False,
                    hotwords=None, beam_size=1, **_):
         # beam_size: MLX's Whisper only decodes with beam_size=1, the brain's setting.
         # hotwords: faster-whisper puts them where an initial prompt goes.
-        return self._pool.submit(self._run, audio, language, condition_on_previous_text, word_timestamps,
+        return _POOL.submit(self._run, audio, language, condition_on_previous_text, word_timestamps,
                                  hotwords).result()
 
     def _run(self, audio, language, condition, words, hotwords):
@@ -83,12 +87,16 @@ class MlxWhisper:
         import mlx_whisper
         self.folder = self.folder or _folder(self.repo)
         mx.set_cache_limit(accel.MLX_CACHE_MB * 2 ** 20)
+        held = getattr(sys.modules.get("mlx_whisper.transcribe"), "ModelHolder", None)
+        if held and self.model is not None:
+            held.model, held.model_path = self.model, self.folder
         r = mlx_whisper.transcribe(audio, path_or_hf_repo=self.folder, language=language, verbose=None,
                                    condition_on_previous_text=condition, word_timestamps=words,
                                    initial_prompt=hotwords,
                                    # By default, a doubtful sentence is read again up to 5 times, more
                                    # and more at random: 5 to 8 s with turbo, and no better text
                                    temperature=0.0)
+        self.model = held and held.model
         segments = [types.SimpleNamespace(
             text=s["text"], start=s["start"], end=s["end"],
             words=[types.SimpleNamespace(word=w["word"], start=w["start"], end=w["end"]) for w in s.get("words", [])])

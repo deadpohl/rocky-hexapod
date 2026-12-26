@@ -76,8 +76,10 @@ _FREE = ("3 to 5 complete sentences are allowed this time, simple words, still y
 LONGER_NOTE = " (This deserves a real answer. " + _FREE
 PLAN_NOTE = (" (This deserves a real answer. First think in silence, inside ONE command at the very start: [think: ...], never "
              "spoken: the numbers and facts you were given, then ONE operation per step with its result (\"3 bags of 5: "
-             "3 x 5 = 15; 4 eaten: 15 - 4 = 11\"; \"twice\" is x 2), then the answer. Then answer aloud, with that answer. "
+             "3 x 5 = 15; 4 eaten: 15 - 4 = 11\"; \"deux fois mon âge\" = my age x 2, never + 2), then the answer. Then answer aloud, with that answer. "
              + _FREE)
+# At 0.8, the usual one, the E4B sometimes added 2 for "deux fois" (1 try out of 12)
+PLAN_TEMPERATURE = 0.2
 # A calculation, ages, sizes, who is who: the small model gets them wrong when it
 # answers straight away, and right after a short plan (about 2 s more on an M1 Pro)
 _PLAN_RE = re.compile(

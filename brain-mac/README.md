@@ -17,10 +17,23 @@ gestures, faces) is common to both computers, in [`brain/`](../brain/).
 | `Rocky*.command` | launchers |
 | `xtts_mlx.py` | the voice (XTTS-v2) on the GPU, through MLX |
 | `whisper_mlx.py` | speech recognition on the GPU, through MLX |
+| `xtts_mps.py` | the same voice through PyTorch, if MLX is missing |
+| `mac_check.py` | the Mac's part of the check at launch |
+| `models.py` | downloads the models, says which ones are there |
+| `scenarios/` | test conversations, for `brain/chat_check.py` |
 | `bench.py` | measures this Mac |
 
 Target: a Mac with Apple Silicon, 16 GB of memory, macOS 15 or later.
-About 10 GB of free disk space.
+About 15 GB of free disk space (23 GB with the 12B).
+
+In short, with [Homebrew](https://brew.sh) installed:
+
+```bash
+git clone https://github.com/deadpohl/rocky-hexapod
+cd rocky-hexapod/brain-mac
+./install.sh                    # packages and models, 9 GB to download
+./Rocky_dry_run.command         # talk to him, without the robot
+```
 
 ## What changes from the PC
 
@@ -45,7 +58,8 @@ after the launcher picks another one:
 | `./Rocky.command standard` | Gemma 4 12B, 7.2 GB | fewer mistakes, about twice slower; 24 GB of memory advised |
 | `./Rocky.command large` | Gemma 4 26B, 15 GB | 32 GB Macs |
 
-Each one is downloaded the first time it is used. `--model` takes any other.
+Each one is downloaded by `./install.sh` or `models.py` with the same word, else
+the first time it is used. `--model` takes any other.
 
 Measured on a MacBook Pro M1 Pro, 32 GB, on battery with other programs open:
 
@@ -91,17 +105,26 @@ memory on a 32 GB Mac, which macOS calls tight: close the other programs.
 
 ## Install
 
-1. Install [Homebrew](https://brew.sh) if you do not have it.
-2. In the Terminal:
+1. Install [Homebrew](https://brew.sh) if you do not have it. macOS may first
+   offer to install Apple's command line tools (they hold `git`): accept.
+2. In the Terminal, the four lines at the top of this page. `install.sh` puts
+   llama.cpp and Python 3.13 (Homebrew), the Python packages in
+   `brain-mac/.venv`, the face and voice recognition models, then the big
+   models:
 
-   ```bash
-   git clone https://github.com/deadpohl/rocky-hexapod
-   cd rocky-hexapod/brain-mac
-   ./install.sh
-   ```
+   | | Download |
+   |---|---|
+   | `./install.sh` or `./install.sh light` | Gemma 4 E4B, voice, hearing: about 9 GB |
+   | `./install.sh standard` | Gemma 4 12B instead: about 11 GB |
+   | `./install.sh light standard` | both: about 16 GB |
+   | `./install.sh none` | none now, each one on the first start |
 
-   It installs llama.cpp and Python 3.13 (Homebrew), the Python packages in
-   `brain-mac/.venv`, and the face and voice recognition models.
+   Interrupted? Run it again: what is there is not downloaded twice.
+   `.venv/bin/python models.py --list` says what is there. The models live
+   outside this folder, in `~/.cache/huggingface/hub` and
+   `~/Library/Application Support/tts`: delete them there to get the space
+   back. The voice (XTTS-v2) is under Coqui's
+   [non-commercial license](https://coqui.ai/cpml); using it here accepts it.
 3. With a robot: put its address in `brain/settings.conf` (`ROBOT_HOST`).
    Photos go to `~/Movies/Rocky` (`VIDEOS_DIR`).
 

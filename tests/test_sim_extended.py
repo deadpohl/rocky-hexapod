@@ -1,6 +1,6 @@
 # Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_)
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-"""Extended simulator (sim/run_extended.py): the real robot code on the simulated body.
+"""Extended simulator (sim/extended/run.py): the real robot code on the simulated body.
 
 Most tests run on simulated time: the sleeps of the robot code advance the body.
 """

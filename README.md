@@ -419,7 +419,7 @@ The AI part is the more handmade one. Known rough edges:
 | `robot/` | Everything that runs on the Raspberry Pi: gait, IK, control modes, web server and pages, gamepad bridge, display, camera stream, autonomy, calibration and diagnostics tools, systemd services, `setup.sh`. |
 | `brain/` | The PC brain (Windows): wake word, speech to text, LLM, voice, vision, body moves, features, launchers (`.bat`). |
 | `firmware/` | The ESP32 Arduino sketch: real-time servo control over 2x PCA9685. |
-| `sim/` | 3D web simulator and emote editor (`sim/server.py`), physics simulation (`sim/physics/`, PyBullet; MuJoCo model package), extended simulator for the remote and the brain (`sim/run_extended.py`). |
+| `sim/` | 3D web simulator and emote editor (`sim/server.py`), physics simulation (`sim/physics/`, PyBullet; MuJoCo model package), extended simulator for the remote and the brain (`sim/extended/run.py`). |
 | `tests/` | pytest tests for the robot and brain code. |
 | `docs/` | The documentation: hardware, wiring, architecture, protocol (the border between the two parts), and the guides in `docs/guides/robot/` and `docs/guides/brain/`. |
 

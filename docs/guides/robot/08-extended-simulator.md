@@ -20,10 +20,10 @@ hardware is simulated.
 
 | You want to | Use | Start |
 |---|---|---|
-| Tune a pose or a gait | **Extended**, leg and gait studio, or the original web simulator | `python sim/run_extended.py`, page `/sim/studio`, or `python sim/server.py` |
-| Create an emote | **Extended**, emote studio, or the original Emote Studio | `python sim/run_extended.py`, page `/sim/emote-studio`, or `python sim/server.py`, page `/emote` |
+| Tune a pose or a gait | **Extended**, leg and gait studio, or the original web simulator | `python sim/extended/run.py`, page `/sim/studio`, or `python sim/server.py` |
+| Create an emote | **Extended**, emote studio, or the original Emote Studio | `python sim/extended/run.py`, page `/sim/emote-studio`, or `python sim/server.py`, page `/emote` |
 | Know if a pose holds with real gravity and servos | Original, PyBullet | `python sim/physics/run_pybullet.py` |
-| Test the remote, the brain, the camera, autonomy | **Extended** | `python sim/run_extended.py` |
+| Test the remote, the brain, the camera, autonomy | **Extended** | `python sim/extended/run.py` |
 
 They use different ports and can run at the same time. An emote saved in the
 original Emote Studio lands in `robot/emotes/`, where the extended simulator reads it, and the other way round.
@@ -35,8 +35,8 @@ Python 3.11 or later, on macOS, Linux or Windows. From the repo root:
 ```bash
 python3 -m venv .venv-extended
 source .venv-extended/bin/activate          # Windows: .venv-extended\Scripts\activate
-pip install -r sim/requirements-extended.txt
-python sim/run_extended.py
+pip install -r sim/extended/requirements.txt
+python sim/extended/run.py
 ```
 
 The 3D page opens: <http://localhost:8000/sim>. Press **Enter**: he stands up.

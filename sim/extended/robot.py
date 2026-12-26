@@ -233,9 +233,10 @@ class VirtualServer(robot_server.HexapodServer):
         @self.sock.route("/sim/watch")
         def sim_watch(ws):
             """The state only: this page neither drives nor films."""
-            while True:
-                ws.send(json.dumps(sim.state(ws)))
-                time.sleep(1.0 / STATE_HZ)
+            with contextlib.suppress(OSError):   # Windows, when the page is closed
+                while True:
+                    ws.send(json.dumps(sim.state(ws)))
+                    time.sleep(1.0 / STATE_HZ)
 
         @self.sock.route("/sim/ws")
         def sim_ws(ws):

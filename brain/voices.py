@@ -45,12 +45,11 @@ def main():
     ap.add_argument("--tts-temperature", type=float, default=0.65)
     args = ap.parse_args()
 
-    tts = vc.TTS("tts_models/multilingual/multi-dataset/xtts_v2")
-    names = list(tts.synthesizer.tts_model.speaker_manager.speakers)
+    model = vc.load_xtts()
+    names = list(model.speaker_manager.speakers)
     if args.list:
         print("\n".join(names))
         return
-    model = tts.to("cuda").synthesizer.tts_model
     settings = vc.tts_settings(model, args)
     wanted = [v.strip() for v in args.voices.split(",")] if args.voices else names
     os.makedirs(OUT_DIR, exist_ok=True)

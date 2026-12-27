@@ -11,6 +11,8 @@ import time
 import cv2
 import numpy as np
 
+import accel
+
 
 # Robustness against a weak robot WiFi link: an image older than STALE_S is
 # no longer served (Rocky should not judge, or walk, on a frozen image);
@@ -52,7 +54,7 @@ class Camera:
 
     def _open(self):
         if self.source.isdigit():
-            return cv2.VideoCapture(int(self.source), cv2.CAP_DSHOW)
+            return accel.open_webcam(self.source)
         return cv2.VideoCapture(self.source, cv2.CAP_FFMPEG,
                                 [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, TIMEOUT_MS])
 

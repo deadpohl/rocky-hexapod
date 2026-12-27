@@ -16,6 +16,8 @@ import numpy as np
 import requests
 import sounddevice as sd
 
+import accel
+import llm
 import voice_core as vc
 
 # 12b LLM (8.6 GB with an 8192 context, measured; going from 4096 to 8192
@@ -52,6 +54,8 @@ class Report:
 
 
 def _ollama(r, model):
+    if llm.is_hf(model):
+        return r.ok(f"model {model} (downloaded by llama.cpp on the first start)")
     base = vc.OLLAMA_URL.rsplit("/api/", 1)[0]
     try:
         names = [m["name"] for m in requests.get(f"{base}/api/tags", timeout=3).json()["models"]]
@@ -85,7 +89,9 @@ def vram_mb():
 
 
 def ram_mb():
-    """(available, total) PC RAM in MB, or None (Windows only)."""
+    """(available, total) RAM in MB, or None."""
+    if not accel.IS_WINDOWS:
+        return accel.ram_mb()
     try:
         import ctypes
 
@@ -103,6 +109,24 @@ def ram_mb():
         return st.ullAvailPhys // 2 ** 20, st.ullTotalPhys // 2 ** 20
     except (AttributeError, OSError):
         return None
+
+
+def ram_low(free_mb, limit_mb):
+    """Is the memory running out? A Mac keeps little free memory on purpose:
+    there, macOS's own verdict counts (see accel.memory_pressure)."""
+    level = accel.memory_pressure()
+    return free_mb < limit_mb if level is None else level >= 2
+
+
+def _room():
+    """(free memory in MB, programs to close): the Mac's shared memory, or the
+    graphics card's. None if unreadable."""
+    if accel.IS_MAC:
+        ram = ram_mb()
+        import mac_check
+        return ram and (ram[0], mac_check.mac_apps())
+    mb = vram_mb()
+    return mb and (mb[1] - mb[0], gpu_apps())
 
 
 def gpu_apps():
@@ -133,44 +157,51 @@ def stale_llama_servers():
     missing."""
     try:
         import psutil
+        if not accel.IS_WINDOWS:   # only Rocky's (his port): llama-server may serve something else on a Mac
+            port = str(llm.LLAMACPP_PORT)
+            return [p for p in psutil.process_iter(["name", "cmdline"])
+                    if p.info["name"] == "llama-server" and port in (p.info["cmdline"] or [])]
         return [p for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == "llama-server.exe"]
     except Exception:  # noqa: BLE001
         return []
 
 
-def launch_check(need_mb=GPU_NEEDED_MB, wait_s=LAUNCH_WAIT_S):
+def launch_check(need_mb=None, wait_s=LAUNCH_WAIT_S, model=None):
     """At every Rocky launch, before loading the models: reminder to close
     everything, free graphics card memory, memory-hungry programs open. Not
     enough memory: it waits for you to close programs (checks again every 3s,
     Enter to launch anyway). Returns the free VRAM (MB) or None."""
+    where = "memory" if accel.IS_MAC else "card"
+    if need_mb is None:
+        need_mb = accel.MAC_NEEDED_MB.get(model, 8500) if accel.IS_MAC else GPU_NEEDED_MB
     print("\n[lancement] Reminder: close the browser, Photoshop, Premiere, the slicer... before Rocky.")
     for p in stale_llama_servers():
         try:
             print(f"[lancement] an old model server is still running (pid {p.pid}): closing it")
             p.kill()
         except Exception as e:  # noqa: BLE001
-            print(f"[lancement] cannot close it ({e}): close llama-server.exe in the Task Manager")
+            print(f"[lancement] cannot close it ({e}): close llama-server in the Task Manager / Activity Monitor")
     if stale_llama_servers():
         time.sleep(2.0)
     until, warned = time.time() + wait_s, False
     while True:
-        mb = vram_mb()
-        if mb is None:
+        room = _room()
+        if room is None:
             print("[lancement] graphics card memory unreadable (nvidia-smi): launching anyway")
             return None
-        free = mb[1] - mb[0]
-        apps = gpu_apps()
+        free, apps = room
         if free >= need_mb:
             if apps:
-                print(f"[lancement] card: {free / 1024:.1f} GB free, enough for now. Still open: "
+                print(f"[lancement] {where}: {free / 1024:.1f} GB free, enough for now. Still open: "
                       f"{', '.join(apps)} (they may take some back during the session)")
             else:
-                print(f"[lancement] card: {free / 1024:.1f} GB free -- OK")
+                print(f"[lancement] {where}: {free / 1024:.1f} GB free -- OK")
             return free
         if not warned:
             print("\n" + "!" * 70)
-            print(f"[lancement] WARNING: {free / 1024:.1f} GB free on the graphics card, Rocky needs "
-                  f"~{need_mb / 1024:.1f} GB. Otherwise everything slows down (Windows spills over into PC memory).")
+            print(f"[lancement] WARNING: {free / 1024:.1f} GB free{'' if accel.IS_MAC else ' on the graphics card'}, "
+                  f"Rocky needs ~{need_mb / 1024:.1f} GB. Otherwise everything slows down "
+                  f"({'macOS starts swapping to disk' if accel.IS_MAC else 'Windows spills over into PC memory'}).")
             print(f"[lancement] To close: {', '.join(apps) if apps else 'the open programs (no known one found)'}")
             print("[lancement] Checking again every 3s. Enter: launch anyway.")
             print("!" * 70)
@@ -184,7 +215,9 @@ def launch_check(need_mb=GPU_NEEDED_MB, wait_s=LAUNCH_WAIT_S):
 
 
 def _enter_pressed(seconds):
-    """Waits `seconds`; True if Enter was pressed (Windows console)."""
+    """Waits `seconds`; True if Enter was pressed."""
+    if not accel.IS_WINDOWS:
+        return accel.enter_pressed(seconds)
     try:
         import msvcrt
     except ImportError:
@@ -219,8 +252,8 @@ def _audio(r, args):
     try:
         out, wasapi = vc.output_device()
         out = out if out is not None else sd.default.device[1]
-        r.ok(f"output: {sd.query_devices(out)['name']}" + ("" if args.speaker else " (Windows default)")
-             + (", via WASAPI" if wasapi is not None else ", via MME"))
+        r.ok(f"output: {sd.query_devices(out)['name']}" + ("" if args.speaker else " (system default)")
+             + (", via WASAPI" if wasapi is not None else ", via CoreAudio" if accel.IS_MAC else ", via MME"))
     except Exception as e:  # noqa: BLE001
         r.bad(f"audio output: {e}")
     try:
@@ -229,9 +262,11 @@ def _audio(r, args):
         rec = sd.rec(vc.MIC_RATE, samplerate=vc.MIC_RATE, channels=1, dtype="float32", device=vc.MIC_DEVICE)
         sd.wait()
         level = float(np.sqrt(np.mean(rec ** 2)))
-        msg = f"microphone: {name}" + ("" if args.mic else " (Windows default)") + f", level {level:.4f}"
+        msg = f"microphone: {name}" + ("" if args.mic else " (system default)") + f", level {level:.4f}"
         if level < 1e-5:
-            r.bad(msg + " -- total silence: microphone muted, or DJI receiver not paired?")
+            r.bad(msg + " -- total silence: microphone muted, or DJI receiver not paired?"
+                  + (" Or not allowed: System Settings > Privacy & Security > Microphone > Terminal"
+                     if accel.IS_MAC else ""))
         else:
             r.ok(msg)
     except Exception as e:  # noqa: BLE001
@@ -240,7 +275,7 @@ def _audio(r, args):
 
 def _camera(r, source):
     import cv2
-    cap = cv2.VideoCapture(int(source), cv2.CAP_DSHOW) if str(source).isdigit() else cv2.VideoCapture(str(source))
+    cap = accel.open_webcam(source) if str(source).isdigit() else cv2.VideoCapture(str(source))
     ok, frame = (cap.read() if cap.isOpened() else (False, None))
     cap.release()
     if ok and frame is not None:
@@ -249,7 +284,8 @@ def _camera(r, source):
         msg = f"camera {source}: {w}x{h}, brightness {light:.0f}/255"
         r.warn(msg + " -- quite dark, it will see poorly") if light < 40 else r.ok(msg)
     else:
-        r.bad(f"camera {source}: no image")
+        r.bad(f"camera {source}: no image" + (" (allowed? System Settings > Privacy & Security > Camera > Terminal)"
+                                              if accel.IS_MAC and str(source).isdigit() else ""))
 
 
 def _robot(r, url):
@@ -285,10 +321,14 @@ def run(args, model):
     print("\n=== Check before filming (no sound, no movement) ===")
     _ollama(r, model)   # with --llm llamacpp too: the model file comes from Ollama
     if getattr(args, "llm", "ollama") == "llamacpp":
-        import llm
-        exe = os.path.join(llm.LLAMACPP_DIR, "llama-server.exe")
-        r.ok("llama.cpp present") if os.path.exists(exe) else r.bad(f"llama.cpp missing: {exe} (see llm.py)")
-    _gpu(r)
+        r.ok("llama.cpp present") if llm.find_server() else r.bad(
+            "llama.cpp missing: brew install llama.cpp" if accel.IS_MAC
+            else f"llama.cpp missing: {llm.LLAMACPP_DIR} (see llm.py)")
+    if accel.IS_MAC:
+        import mac_check
+        mac_check.check(r, model)
+    else:
+        _gpu(r)
     _audio(r, args)
     if vc.voice_exists(args.speaker_wav):
         r.ok(f"reference voice: {os.path.basename(args.speaker_wav)}")

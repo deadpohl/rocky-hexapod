@@ -111,6 +111,7 @@ import numpy as np
 import features as features_mod
 import gaze as gaze_mod
 import rocky_moves as moves
+import understand
 import voice_core as vc
 import wake
 from camera import Camera, SceneWatch
@@ -269,6 +270,9 @@ POINT_ASK_NOTE = (" (Your friend asks you to point at it: start your reply with 
 POINT_DOING_NOTE = (" (Your front leg is pointing at it right now, as your friend asked: talk about it, no point "
                     "command needed.)")
 # ("another detail" used to make him describe the room instead of answering)
+# A reply that deserves thought (understand.needs_thought): longer, on 5 sentences
+LONG_CHARS = 420
+LONG_TOKENS = 300
 REPEAT_NOTE = (" (Your first answer only repeated what you had already said. Answer again with something NEW "
                "about what your friend just said: your opinion, a feeling, a comparison, a reason. Not a "
                "description of the room.)")
@@ -563,7 +567,11 @@ def log_step(log_dir, img_b64, prompt, tags, text, actions, seconds):
 def default_model(args):
     """With a body: qwen3-vl:8b-instruct, pending real-world validation of
     gemma4-12b-nodraft (measured: 32/32 right side when pointing vs 18/32;
-    needs --whisper-compute int8_float16 to fit in 12 GB)."""
+    needs --whisper-compute int8_float16 to fit in 12 GB). On a Mac: see
+    accel.MAC_LLM."""
+    if vc.accel.IS_MAC and args.llm == "llamacpp":
+        name = args.model or args.size or "light"
+        return vc.accel.MAC_SIZES.get(name, name)
     return args.model or ("qwen3-vl:8b-instruct" if (args.body or args.robot) else "gemma3:4b")
 
 
@@ -591,15 +599,21 @@ def rotate_log(path, max_bytes=LOG_MAX_BYTES):
 
 def main():
     ap = argparse.ArgumentParser()
+    if vc.accel.IS_MAC:
+        ap.add_argument("size", nargs="?", choices=list(vc.accel.MAC_SIZES), default=None,
+                         help="the LLM on a Mac: light (Gemma 4 E4B, the default), standard (12B, fewer mistakes, slower) "
+                              "or large (26B, 32 GB Mac)")
     ap.add_argument("--model", default=None,
                      help="default: gemma3:4b; with a body, qwen3-vl:8b-instruct. Measured: gemma4-12b-nodraft "
                           "picks the right side 32/32 (qwen3-vl 18/32), with --whisper-compute int8_float16")
-    ap.add_argument("--speaker-wav", default=ROCKY_VOICE,
+    ap.add_argument("--speaker-wav", default=brain_settings.voice(ROCKY_VOICE),
                      help=f"voice: .wav clip to clone, or a studio voice 'builtin:<name>' (see voices.py). "
-                          f"Default {ROCKY_VOICE}; cloned voice: {CLONED_VOICE}")
-    ap.add_argument("--mode", choices=["mix", "fr", "en"], default="mix",
-                     help="mix: you speak French, Rocky replies in English; fr: all French; "
+                          f"Default: ROCKY_VOICE in settings.conf, else {ROCKY_VOICE}; cloned voice: {CLONED_VOICE}")
+    ap.add_argument("--mode", choices=["mix", "fr", "en"], default=None,
+                     help="default: ROCKY_LANGUAGE in settings.conf, else mix. mix: you speak French, Rocky replies in English; fr: all French; "
                           "en: all English (for videos)")
+    ap.add_argument("--default-mode", choices=["mix", "fr", "en"], default=None,
+                     help="for launchers: the mode when neither --mode nor ROCKY_LANGUAGE is set")
     ap.add_argument("--language", default=None, help="language of Rocky's voice (default follows --mode)")
     ap.add_argument("--user-language", default=None, help="language you speak to him in (default follows --mode)")
     ap.add_argument("--no-cam", action="store_true")
@@ -645,9 +659,14 @@ def main():
     ap.add_argument("--bored-after", type=float, default=100.0,
                      help="seconds without you talking before he gets impatient (stomps his foot, calls out "
                           "to you), then again after this same delay each time (0 = never)")
-    ap.add_argument("--vision", choices=["auto", "always"], default="auto",
-                     help="auto: image sent only if the scene changed or you say 'look'... "
+    ap.add_argument("--vision", choices=["auto", "asked", "always"], default="asked" if vc.accel.IS_MAC else "auto",
+                     help="asked (default on a Mac): image sent only if your words need it (see understand.py) or "
+                          "when he speaks up on his own; auto: image sent only if the scene changed or you say 'look'... "
                           "(each image adds ~0.8s to the reply); always: on every turn")
+    ap.add_argument("--thought", choices=["none", "auto", "longer", "plan"], default="auto" if vc.accel.IS_MAC else "none",
+                     help="replies to the sentences that deserve thought (see understand.py). auto (default on a Mac): "
+                          "3 to 5 linked sentences, after a short silent plan for a calculation or a comparison; "
+                          "longer: never a plan; plan: always one; none: 1 to 3 short sentences, always")
     ap.add_argument("--scene-threshold", type=float, default=6.0,
                      help="scene change level above which Rocky looks again (a still scene: ~1.3; "
                           "the value is shown when Rocky reacts, to help tune it)")
@@ -746,12 +765,13 @@ def main():
         raise SystemExit(0 if preflight.run(args, default_model(args)) else 1)
     if not args.no_launch_check:
         import preflight
-        preflight.launch_check()   # close everything before Rocky, and enough GPU memory
+        preflight.launch_check(model=default_model(args))   # close everything before Rocky, and enough GPU memory
 
     if not vc.voice_exists(args.speaker_wav):
         raise FileNotFoundError(f"reference voice not found: {args.speaker_wav} "
                                 "(see the setup of github.com/Kuberwastaken/rocky-tts)")
 
+    args.mode = brain_settings.language_mode(args.mode, args.language, args.default_mode)
     rocky_lang, user_lang = {"mix": ("en", "fr"), "fr": ("fr", "fr"), "en": ("en", "en")}[args.mode]
     args.language = args.language or rocky_lang
     args.user_language = args.user_language or user_lang
@@ -801,7 +821,7 @@ def main():
     options = {"num_ctx": args.num_ctx}
     # qwen3 and gemma4 "think" before answering unless told not to: seconds
     # lost, and sometimes an empty reply.
-    extra = {"think": False} if args.model.startswith(("qwen3", "gemma4")) else None
+    extra = {"think": False} if vc.llm.thinks(args.model) else None
 
     camera = None
     if not args.no_cam:
@@ -841,6 +861,9 @@ def main():
         import re
         names = [m.group(1) for f in mem.facts for m in [re.search(r"Friend's name is (\w+)", f["fact"])] if m]
         friend_name = names[-1] if names else None
+    own_hotwords = args.hotwords   # then with the names he remembers
+    if own_hotwords:
+        args.hotwords = understand.hotwords(own_hotwords, mem)
     # Your voice (see voice_id.py): on the CPU, ~30 ms per sentence, during transcription
     voicebook = None
     if not args.no_memory and feat.on("known_voice"):
@@ -868,6 +891,8 @@ def main():
                     llm_boot["server"] = llm.LlamaServer(args.model, ctx=args.num_ctx)
                     atexit.register(llm_boot["server"].stop)
                 except Exception as e:  # noqa: BLE001 -- missing binaries, full VRAM...: Rocky starts anyway
+                    if llm.is_hf(args.model):
+                        raise   # a model Ollama does not have: nothing to fall back to
                     print(f"[llm] llama.cpp unavailable ({e}) -- falling back to Ollama")
                     llm.configure("ollama")
                     args.llm = "ollama"
@@ -889,7 +914,7 @@ def main():
     threading.Thread(target=boot_llm, daemon=True).start()
 
     print("[init] loading XTTS-v2 (GPU)...")
-    xtts = vc.load_xtts(half=not args.xtts_fp32)
+    xtts = vc.load_xtts(half=not args.xtts_fp32, device=args.tts_device)
     gpt, spk, _ = vc.load_voice(xtts, args.speaker_wav)
     voice = (gpt, spk)
     settings = vc.tts_settings(xtts, args)
@@ -897,7 +922,8 @@ def main():
     tick("XTTS")
 
     print("[init] loading whisper (GPU)...")
-    whisper = vc.WhisperModel(args.whisper_model, device="cuda", compute_type=args.whisper_compute)
+    whisper = vc.accel.load_whisper(args.whisper_model, args.whisper_compute)
+    tail_whisper = vc.accel.tail_whisper(whisper, args.whisper_model)
     vad = vc.StreamingVAD()
     tick("whisper")
 
@@ -912,6 +938,8 @@ def main():
     for _ in xtts.inference_stream("Warm up the voice now.", args.language, gpt, spk, **settings):
         pass
     vc.transcribe(whisper, np.zeros(vc.MIC_RATE, dtype=np.float32), args.user_language)
+    if tail_whisper is not whisper:
+        vc.transcribe(tail_whisper, np.zeros(vc.MIC_RATE, dtype=np.float32), args.language)
     tick("warm-ups")
 
     player = None
@@ -956,7 +984,7 @@ def main():
     def tail_check(audio, text):
         """His voice, cut after the last word of the text if XTTS made up more (vc.trim_tail)."""
         with stt_lock:
-            return vc.trim_tail(whisper, audio, text, args.language)
+            return vc.trim_tail(tail_whisper, audio, text, args.language)
 
     def early_transcribe(audio):
         """Early transcription (see voice_core.endpoint): the text, and whether
@@ -1055,6 +1083,8 @@ def main():
             time.sleep(2.0)
             if vc.SPEECH["active"]:
                 continue   # you are talking: the real transcription is coming, do not delay it
+            if tail_whisper is not whisper and state["talking"]:
+                continue   # nor the check of his voice (a big Whisper's pass is long)
             if stt_lock.acquire(blocking=False):
                 try:
                     vc.transcribe(whisper, blip, args.user_language, hotwords=args.hotwords)
@@ -1267,7 +1297,7 @@ def main():
                 report["ram_now_mb"] = ram[0]
                 low = report["ram_min_mb"]
                 report["ram_min_mb"] = ram[0] if low is None else min(low, ram[0])
-                if ram[0] < RAM_LOW_MB and time.time() - last_warn["ram"] > 300:
+                if preflight.ram_low(ram[0], RAM_LOW_MB) and time.time() - last_warn["ram"] > 300:
                     last_warn["ram"] = time.time()
                     print(f"[ram] only {ram[0] / 1024:.1f} GB of free RAM on the PC -- close what eats it "
                           f"(browser, video...), or everything freezes")
@@ -1303,7 +1333,7 @@ def main():
         if report["ram_min_mb"] is not None:
             low = report["ram_min_mb"]
             lines.append(f"  PC RAM: lowest {low / 1024:.1f} GB free"
-                         + (" -- too tight" if low < RAM_LOW_MB else ""))
+                         + (" -- too tight" if low < RAM_LOW_MB and not vc.accel.IS_MAC else ""))
         pannes = ", ".join(f"{k} x{n}" for k, n in report["pannes"].items())
         lines.append(f"  faults: {pannes or 'none'}; unexpected errors: {report['erreurs']}"
                      + (" (details: logs/erreurs.log)" if report["erreurs"] else ""))
@@ -1349,13 +1379,14 @@ def main():
                 express(e, 3.5, EXPR_WORDS)
         return sentence
 
-    def speech_filter(rewrite, allow_question=lambda: True, repeats=True):
+    def speech_filter(rewrite, allow_question=lambda: True, repeats=True, answering=False):
         """Chain applied to each sentence before the voice: Rocky rewrite,
         then removal of what he already said in his last replies (and earlier
         in this one), a single question that ends the reply (none if
         allow_question() is false), then the video overlay.
         repeats=False (you asked your question again, so the anti-repeat
-        filter must not kick in): only within this reply."""
+        filter must not kick in): only within this reply. answering=True (a
+        direct question): same, but emphasis stays rare."""
         said_now = []
         asked = [False]
 
@@ -1363,6 +1394,8 @@ def main():
             recent = list(state["recent"]) if repeats else []
             out = limit_emphasis(rewrite(sentence), recent, said_now,   # "bien bien bien" is rare,
                                  rhyme=rhymes_with_bien(friend_name))   # and never with a name rhyming with it
+            if answering:
+                recent = []   # "I am Rocky" is the answer, even if he said it a minute ago
             out = drop_repeats(out, recent + said_now)
             out = drop_stale(out, recent, said_now)   # details already said (the cat x6)
             out, asked[0] = one_question(out, asked[0], allow_question(), bool(said_now))
@@ -1745,6 +1778,8 @@ def main():
 
     def on_tag(name, value):
         if name == "remember":
+            if state.get("stored") and state.get("reply_to"):
+                return None   # already written, in your words (his version can add invented details)
             return remember(value)
         if name == "coin":
             return coin(value)
@@ -2444,6 +2479,8 @@ def main():
         prefill["snap"] = None
         if llama_server is None or camera is None or args.no_prefill or state["music"] or not awake():
             return
+        if args.vision == "asked":
+            return   # most replies have no image: the history is already read
         threading.Thread(target=prefill_loop, args=(prefill["gen"],), daemon=True).start()
 
     def prefill_loop(gen):
@@ -2474,11 +2511,12 @@ def main():
         return frame, (camera.jpeg_b64(frame) if frame is not None else None)
 
     summary = {"text": "", "job": None}   # rolling summary (see SUMMARY_*)
+    history_lock = threading.RLock()   # held during a reply: nobody else touches the messages
 
     def summarize_start():
         """End of reply, long history: summary of the oldest messages in the
-        background (applied at the start of the next reply, see
-        summarize_apply). Nothing if a summary is already running."""
+        background (applied as soon as it is ready, see summarize_ready, or
+        at the start of the next reply). Nothing if one is already running."""
         if len(messages) - 1 < SUMMARY_AFTER or summary["job"] is not None:
             return
         old = messages[1:len(messages) - SUMMARY_KEEP]
@@ -2513,9 +2551,30 @@ def main():
             print(f"[memory] conversation summary failed ({e})")
         finally:
             job["done"] = True
+            summarize_ready(job)
+
+    def summarize_ready(job):
+        """Summary finished: applied at once if nobody talks, and llama.cpp
+        reads the new history now. A summary changes the start of the prompt,
+        so everything is read again: at the start of a reply, that made you
+        wait 5 to 10 s (measured on an M1 Pro)."""
+        if not job["text"] or not history_lock.acquire(blocking=False):
+            return   # a reply is being made: the next one applies it
+        try:
+            if summary["job"] is not job or state["thinking"] or vc.SPEECH["active"]:
+                return
+            summarize_apply()
+            msgs = [dict(m) for m in messages] + [{"role": "user", "content": ""}]
+        finally:
+            history_lock.release()
+        if llama_server is not None and not args.no_prefill:
+            try:
+                llm.chat(args.model, msgs, {**options, "num_predict": 1}, extra, timeout=60)
+            except Exception:  # noqa: BLE001 -- only a head start
+                pass
 
     def summarize_apply():
-        """Start of reply: a ready summary replaces the old messages."""
+        """A ready summary replaces the old messages."""
         job = summary["job"]
         if job is None or not job["done"]:
             return
@@ -2527,7 +2586,10 @@ def main():
         if len(messages) > 1 and messages[1]["role"] != "user":
             del messages[1]   # the history always starts with you (the model expects alternation)
         summary["text"] = job["text"]
-        messages[0]["content"] = system_prompt + SUMMARY_NOTE.format(summary=summary["text"])
+        # Everything is read again anyway: with today's memories (your name...),
+        # that the summary may have lost
+        start = base_prompt + "\n\n" + mem.prompt_section() if mem else system_prompt
+        messages[0]["content"] = start + SUMMARY_NOTE.format(summary=summary["text"])
         print(f"[memory] {len(job['msgs'])} old messages summarized: {summary['text'][:120]}")
         moment("memoire", f"conversation resumee ({len(job['msgs'])} messages)")
 
@@ -2556,6 +2618,10 @@ def main():
         moment("relance", "a neuf (L1 + Y) : conversation et souvenirs oublies")
 
     def reply(content, with_image, may_ask=False):
+        with history_lock:
+            return reply_now(content, with_image, may_ask)
+
+    def reply_now(content, with_image, may_ask):
         state["gesture"], state["looked"], state["reply_image"], state["emoted"] = None, False, None, None
         state["faces_seen"] = []
         state["reply_to"] = None if content.startswith("(") else content   # your words (see moves.wait_plausible)
@@ -2568,6 +2634,14 @@ def main():
         game_screen = False
         careful = state.pop("careful_voice", False)
         max_chars = state.pop("long_reply", None) or args.max_chars   # a reply allowed to be longer
+        num_predict, plan = 240, {}
+        if args.thought != "none" and not content.startswith("("):
+            thought = understand.thought_note(history_text(content), args.thought)
+            if thought:
+                msg["content"] += thought
+                max_chars, num_predict = max(max_chars, LONG_CHARS), LONG_TOKENS
+                plan = {"temperature": understand.PLAN_TEMPERATURE} if thought == understand.PLAN_NOTE else {}
+                print("[rocky] deserves thought" + (" (silent plan)" if thought == understand.PLAN_NOTE else ""))
         if with_image and camera and not game_screen:
             frame, img = reply_frame()   # None: he answers without seeing
             state["reply_image"] = img
@@ -2611,11 +2685,12 @@ def main():
             if not alter_ego:
                 transform = speech_filter((lambda s: s) if args.no_transform else (
                     lambda s: rocky_line(s, True, args.language)),
-                    lambda: allow_question or (state["pointing"] and pointing_may_ask), repeats=not state.get("retake"))
+                    lambda: allow_question or (state["pointing"] and pointing_may_ask), repeats=not state.get("retake"),
+                    answering=not content.startswith("(") and state.get("question", False))
                 sentences = vc.stream_sentences(args.model, messages, args.max_sentences, max_chars,
                                                 min_chars=50, first_min_chars=FIRST_MIN_CHARS, extra=extra,
                                                 options=options if max_chars <= args.max_chars
-                                                else {**options, "num_predict": 240}, on_tag=on_tag)
+                                                else {**options, "num_predict": num_predict, **plan}, on_tag=on_tag)
                 talk = (voice, settings, (lambda a: a) if careful else None)
             state["talking"] = state["llm_busy"] = True
             try:
@@ -2959,8 +3034,9 @@ def main():
                 print(f"[erreur] {error}")
             if stats["sentences"]:
                 # Keep a trace of what he said, so you can talk to him about it.
-                messages.append({"role": "user", "content": "(You are exploring the room on your own.)"})
-                messages.append({"role": "assistant", "content": " ".join(stats["sentences"])})
+                with history_lock:
+                    messages.append({"role": "user", "content": "(You are exploring the room on your own.)"})
+                    messages.append({"role": "assistant", "content": " ".join(stats["sentences"])})
                 trim_history(messages)
             finish_turn(initiative=True, spoke=bool(stats["sentences"]))
         elif kind in ("music", "react"):   # the music just stopped, or a noise startled him
@@ -3283,9 +3359,25 @@ def main():
                 voice_note = voice_check(voice_job, user_text) if voice_job else ""
                 retake = is_retake(user_text, [history_text(m["content"]) for m in messages[-12:]
                                                if m["role"] == "user" and not m["content"].startswith("(")])
-                look = (args.vision == "always" or user_text == CALL_PROMPT
-                        or scene.change() > args.scene_threshold / 2
-                        or any(w in user_text.lower() for w in LOOK_WORDS))
+                if args.vision == "asked":
+                    look = user_text == CALL_PROMPT or understand.wants_view(user_text, state.get("looked", False))
+                    state["looked"] = look and user_text != CALL_PROMPT
+                else:
+                    look = (args.vision == "always" or user_text == CALL_PROMPT
+                            or scene.change() > args.scene_threshold / 2
+                            or any(w in user_text.lower() for w in LOOK_WORDS))
+                state["question"] = user_text != CALL_PROMPT and understand.is_question(user_text)
+                state["stored"] = []
+                if mem and user_text != CALL_PROMPT:
+                    # Your name, "remember that...": written by code, the LLM says it does it and forgets
+                    state["stored"] = understand.store(mem, user_text)
+                    for fact in state["stored"]:
+                        print(f"[memory] + {fact}")
+                        moment("souvenir", fact)
+                        if fact.startswith(understand.FRIEND_FACT):
+                            friend_name = fact[len(understand.FRIEND_FACT):]
+                    if own_hotwords and state["stored"]:
+                        args.hotwords = understand.hotwords(own_hotwords, mem)
                 state["move_request"] = None
                 state["last_user"] = time.time()   # no longer ignored: impatience restarts from zero
                 waited = end_wait("tu lui parles") if state["waiting"] else None

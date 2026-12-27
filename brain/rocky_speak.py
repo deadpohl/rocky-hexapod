@@ -131,10 +131,14 @@ def rocky_transform_fr(text):
         if not s:
             continue
         is_question = s.endswith("?")
+        # Emphasis is an exclamation ("Je suis content !"), not the middle of an
+        # explanation ("un robot ne peut pas être triste triste triste parce que")
+        exclaims = len(s.split()) <= 5
         words = []
         for w in s.split():
             lower = w.lower().rstrip(".,!?;:")
-            words.append(FR_EMPHASIS_MAP[lower] + w[len(lower):] if lower in FR_EMPHASIS_MAP else w)
+            to = FR_EMPHASIS_MAP.get(lower) if exclaims or lower in ("amaze", "amazing") else None
+            words.append(to + w[len(lower):] if to else w)
         s = " ".join(words)
         if is_question and "question" not in s.lower():
             s = s.rstrip("? ").strip() + ", question ?"

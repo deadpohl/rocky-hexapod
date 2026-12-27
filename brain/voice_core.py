@@ -38,6 +38,8 @@ import time
 
 os.environ.setdefault("COQUI_TOS_AGREED", "1")
 
+import accel  # before torch (see PYTORCH_ENABLE_MPS_FALLBACK)
+
 import numpy as np
 import requests
 import sounddevice as sd
@@ -48,8 +50,8 @@ import torch
 # in the process -- otherwise torch ends up with ctranslate2's cuDNN
 # (missing symbol, "Could not load symbol cudnnGetLibConfig").
 from TTS.api import TTS  # noqa: F401 -- re-exported for the character scripts
-from faster_whisper import WhisperModel  # noqa: F401
-from faster_whisper.vad import get_vad_model
+if not accel.IS_MAC:   # (Mac: Whisper runs on MLX, see accel.vad_session)
+    from faster_whisper import WhisperModel  # noqa: F401
 
 import llm
 
@@ -218,10 +220,11 @@ class Player:
                 return
             except Exception as e:  # noqa: BLE001 -- fall back to MME, the previous setting
                 print(f"[audio] WASAPI output failed ({e}) -- MME")
+        latency = OUT_LATENCY or (self.WASAPI_LATENCY_S if accel.IS_MAC else None)   # same margin on a Mac
         self.stream = sd.OutputStream(samplerate=self.rate, channels=1, dtype="float32", callback=self._callback,
-                                      device=SPEAKER_DEVICE, **({"latency": OUT_LATENCY} if OUT_LATENCY else {}))
+                                      device=SPEAKER_DEVICE, **({"latency": latency} if latency else {}))
         self.stream.start()
-        self.api = "MME"
+        self.api = "CoreAudio" if accel.IS_MAC else "MME"
         self.t_callback = time.time()
 
     def _alive(self):
@@ -522,7 +525,7 @@ class StreamingVAD:
     CONTEXT = 64
 
     def __init__(self):
-        self.session = get_vad_model().session
+        self.session = accel.vad_session()
         self.reset()
 
     def reset(self):
@@ -733,8 +736,8 @@ def record_utterance(vad, silence_seconds, max_seconds, interrupt=None, early=No
     return audio, t_end
 
 
-_WHISPER_HALLUCINATIONS = ("amara.org", "sous-titres réalisés", "sous-titrage", "merci d'avoir regardé",
-                           "thanks for watching", "thank you for watching")
+_WHISPER_HALLUCINATIONS = ("amara.org", "sous-titres réalisés", "sous-titres par", "sous-titrage", "merci d'avoir regardé",
+                           "thanks for watching", "thank you for watching", "abonnez-vous")
 
 
 def transcribe(whisper, audio, language="fr", hotwords=None):
@@ -775,6 +778,12 @@ _JUNK = re.compile(r"[*_#\"«»“”()\[\]]")
 # Silent commands slipped by the LLM into its reply, e.g. "[point: left]"
 # (brackets or parentheses): never spoken.
 _TAG = re.compile(r"[\[(]\s*([A-Za-z_]+)\s*:\s*([^\])]*?)\s*[\])]")
+# His silent plan (understand.PLAN_NOTE), with dots and parentheses inside, and
+# the same still being written: nothing is spoken until it is closed.
+_THINK = re.compile(r"\[\s*(think)\s*:\s*([^\]]*?)\s*\]", re.IGNORECASE)
+_OPEN_THINK = re.compile(r"\[\s*think\s*:[^\]]*$", re.IGNORECASE)
+# Written without its name ("[turn_left]", "turn_left."): not spoken either.
+_BARE_TAG = re.compile(r"\[\s*([a-z]+(?:_[a-z]+)*)\s*\]|\b([a-z]+(?:_[a-z]+)+)\b", re.IGNORECASE)
 
 
 def clean_for_tts(text):
@@ -786,9 +795,24 @@ def extract_tags(text, on_tag=None):
     """Removes the [name: value] commands from the text, calling
     on_tag(name, value) for each one (in order)."""
     if on_tag is not None:
+        for m in _THINK.finditer(text):
+            on_tag("think", m.group(2))
+    text = _THINK.sub(" ", text)
+    if on_tag is not None:
         for m in _TAG.finditer(text):
             on_tag(m.group(1).lower(), m.group(2).strip())
-    return _TAG.sub(" ", text)
+        for m in _BARE_TAG.finditer(_TAG.sub(" ", text)):
+            on_tag("move", (m.group(1) or m.group(2)).lower())   # (an unknown movement is ignored)
+    return _BARE_TAG.sub(" ", _TAG.sub(" ", text))
+
+
+def _sentence_end(text):
+    """End of the first sentence, or 0. A dot inside a command does not count."""
+    tags = [m.span() for tag in (_THINK, _TAG) for m in tag.finditer(text)]
+    for m in _SENTENCE_END.finditer(text):
+        if not any(a <= m.start() < b for a, b in tags):
+            return m.end()
+    return 0
 
 
 SHORT_PIECE_CHARS = 15   # below this, a sentence never goes to the voice alone
@@ -841,10 +865,14 @@ def stream_sentences(model, messages, max_sentences, max_chars, min_chars=60, ex
         for piece in itertools.chain(gen, [None]):
             done = piece is None
             buf += piece or ""
+            if _OPEN_THINK.search(buf):
+                if not done:
+                    continue
+                buf = _OPEN_THINK.sub("", buf)   # never closed: not spoken
             parts = []
-            while (m := _SENTENCE_END.search(buf)):
-                parts.append(buf[:m.end()])
-                buf = buf[m.end():]
+            while (end := _sentence_end(buf)):
+                parts.append(buf[:end])
+                buf = buf[end:]
             if done and buf.strip():
                 parts.append(buf)
                 buf = ""
@@ -908,15 +936,26 @@ def _zeros_half(ids, dim):
     return torch.zeros((ids.shape[0], ids.shape[1], dim), device=ids.device, dtype=torch.float16)
 
 
-def load_xtts(half=True):
+def load_xtts(half=True, device="auto"):
     """XTTS-v2 on the GPU. half: its GPT (441M of 467M parameters) in half
     precision: 588 MB less VRAM, same speed (1st sound 358ms vs 340, same
     2.7x real time), same voice (6 sentences: 6% word errors for Whisper in
     both cases, same 0.91 timbre match). The conditioning encoders stay in
     fp32 (computing a new voice, see load_voice); so does the HiFi-GAN
-    decoder (small, more sensitive)."""
-    model = TTS(XTTS_NAME).to("cuda").synthesizer.tts_model
-    if half:
+    decoder (small, more sensitive).
+    device: "auto" = NVIDIA GPU, else Mac GPU (MLX, see brain-mac/xtts_mlx.py;
+    "mps" is the same GPU through PyTorch, slower), else CPU."""
+    if device == "auto" and accel.has_mlx():
+        device = "mlx"
+    if device == "mlx":
+        import xtts_mlx
+        return xtts_mlx.install(TTS(XTTS_NAME).synthesizer.tts_model)
+    device = accel.torch_device(device)
+    model = TTS(XTTS_NAME).to(device).synthesizer.tts_model
+    if device == "mps":
+        import xtts_mps
+        xtts_mps.place_decoder(model)
+    if half and device != "cpu":   # (half precision is slow on a CPU)
         g = model.gpt
         g.half()
         for keep in ("conditioning_encoder", "conditioning_perceiver"):
@@ -945,6 +984,9 @@ def _load_voice(model, speaker_wav):
         # "Studio" voice shipped with XTTS-v2 (58 of them, see voices.py
         # --list): its latents are already computed in the model.
         name = speaker_wav[len(BUILTIN_PREFIX):]
+        if name not in model.speaker_manager.speakers:
+            raise SystemExit(f"[voice] no studio voice called \"{name}\": see brain/voices.py --list "
+                             "(ROCKY_VOICE in settings.conf, or --speaker-wav)")
         d = model.speaker_manager.speakers[name]
         return d["gpt_cond_latent"].to(model.device), d["speaker_embedding"].to(model.device), speaker_wav
     c = model.config
@@ -974,7 +1016,10 @@ def tts_settings(model, args):
 def render_full(model, voice, text, language, settings, max_pause):
     """Full synthesis (not streamed), for pre-rendered sentences."""
     gpt, spk = voice
-    wav = model.inference(text, language, gpt, spk, **settings)["wav"]
+    if hasattr(model, "mlx"):   # (Mac: only the streaming synthesis exists; 0 = in one block)
+        wav = torch.cat(list(model.inference_stream(text, language, gpt, spk, stream_chunk_size=0, **settings)))
+    else:
+        wav = model.inference(text, language, gpt, spk, **settings)["wav"]
     audio = (wav.cpu().numpy() if torch.is_tensor(wav) else np.asarray(wav)).astype(np.float32)
     lim = SilenceLimiter(TTS_RATE, max_pause)
     return fade_in(np.concatenate([lim.process(audio), lim.flush()]))
@@ -1128,6 +1173,10 @@ def trim_tail(whisper, audio, text, language):
     return out
 
 
+CHECK = {"seconds": 0.0}   # what the last check of a piece took (see trim_tail)
+SYNTH_SHARE = 0.4          # synthesis time over duration, at worst (2.5x real time)
+
+
 def speak_reply(model, voice, sentences, player, args, settings, stats, label="voix", transform=None, whole=None,
                 check=None, check_final_only=False):
     """For each sentence delivered by the LLM, streams the XTTS synthesis
@@ -1175,6 +1224,10 @@ def speak_reply(model, voice, sentences, player, args, settings, stats, label="v
             # expected duration) waits until the piece is done and checked (see trim_tail)
             hold_at = int(HOLD_FROM * EXPECT_S_PER_CHAR * len(piece) / max(args.speed, 0.1) * TTS_RATE) \
                 if check is not None else None
+            # Short piece and slow check (Whisper turbo on a Mac: 0.7 s): its start
+            # would be over before its end is checked, a silence mid-sentence (up
+            # to 1 s measured). Its start then waits for the end of the synthesis.
+            late = hold_at is not None and hold_at / TTS_RATE < CHECK["seconds"] + SYNTH_SHARE * hold_at / HOLD_FROM / TTS_RATE
             sent, held, n_sent = [], [], 0
             for chunk in model.inference_stream(piece, args.language, gpt, spk,
                                                 stream_chunk_size=chunk_size, **settings):
@@ -1195,7 +1248,8 @@ def speak_reply(model, voice, sentences, player, args, settings, stats, label="v
                         player.push(audio)
                     elif not held and n_sent < hold_at:
                         head, tail = audio[:hold_at - n_sent], audio[hold_at - n_sent:]
-                        player.push(head)
+                        if not late:
+                            player.push(head)
                         sent.append(head)
                         n_sent += len(head)
                         if len(tail):
@@ -1205,8 +1259,15 @@ def speak_reply(model, voice, sentences, player, args, settings, stats, label="v
                 if truncated:
                     stats["truncated"] = stats.get("truncated", 0) + 1
                     break
+            if late and sent:
+                if first:
+                    stats["t_first_audio"] = time.time()
+                for head in sent:
+                    player.push(head)
             if held:
+                t0 = time.time()
                 checked = check(np.concatenate(sent + held), piece)
+                CHECK["seconds"] = time.time() - t0
                 if len(checked) > n_sent:
                     player.push(checked[n_sent:])
     player.push(limiter.flush())
@@ -1234,7 +1295,7 @@ def run_reply(xtts, voice, player, args, settings, sentences, label, transform=N
     # measured). With a big vision model in Ollama we got close to 12 GB and
     # Windows spilled into (slow) shared memory: the next LLM request
     # sometimes took 2-3s longer. Release it right away.
-    torch.cuda.empty_cache()
+    accel.empty_cache()
     return stats, (error[0] if error else None)
 
 
@@ -1275,9 +1336,13 @@ def add_voice_args(ap, speed=1.1):
     ap.add_argument("--max-chars", type=int, default=240)
     ap.add_argument("--xtts-fp32", action="store_true",
                     help="whole XTTS in fp32 (588 MB more VRAM; default: its GPT in fp16, see load_xtts)")
-    ap.add_argument("--whisper-model", default="small")
+    ap.add_argument("--tts-device", default="auto", choices=["auto", "cuda", "mlx", "mps", "cpu"],
+                    help="where XTTS runs: auto = NVIDIA GPU, else Mac GPU (mlx; mps: the same through PyTorch, "
+                         "slower), else CPU")
+    ap.add_argument("--whisper-model", default=accel.default_whisper(),
+                    help="default: small; on a Mac with 24 GB or more, turbo")
     ap.add_argument("--whisper-compute", default="float16",
-                    help="float16 or int8_float16 (frees ~0.4 GB of VRAM, useful with a 12b LLM)")
+                    help="NVIDIA only: float16 or int8_float16 (frees ~0.4 GB of VRAM, useful with a 12b LLM)")
     ap.add_argument("--mic", default=None,
                     help="mic: number or part of the name (e.g. \"DJI\"); default = Windows default mic")
     ap.add_argument("--speaker", default=None,

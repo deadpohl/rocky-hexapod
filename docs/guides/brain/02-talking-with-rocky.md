@@ -39,7 +39,8 @@ speaker (the robot's, or the PC's).
 Rocky works very well in both French and English (wake word, prompts and
 voice in both languages). He speaks in his own broken style (rewritten
 by `brain/rocky_speak.py`), with a built-in XTTS-v2 studio voice
-(`--speaker-wav "builtin:<name>"` to change it; `brain/voices.py --page`
+(`ROCKY_VOICE=<name>` in `brain/settings.conf` to change it, or
+`--speaker-wav "builtin:<name>"` for one session; `brain/voices.py --page`
 renders samples of all of them).
 
 ## What he can do

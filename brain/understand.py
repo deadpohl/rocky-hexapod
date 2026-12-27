@@ -121,9 +121,20 @@ def thought_note(text, mode="auto"):
 _NAME = r"([A-ZÀ-ÖØ-Þ][\wà-öø-ÿ'-]+)\b(?! *\?)"   # (Whisper writes names with a capital)
 _FRIEND_RE = re.compile(r"\b(?i:je m'appelle|moi,? c'est|c'est moi,?|mon prénom,? (?:c'est|est)|mon nom,? (?:c'est|est)|"
                         r"my name is|my name's|call me|appelle-moi) " + _NAME)
-_KEEP_RE = re.compile(r"\b(?:retiens|retenir|souviens-toi|souviens toi|te souvenir|rappelle-toi|n'oublie pas|"
+_KEEP_RE = re.compile(r"\b(?P<verb>retiens|retenir|souviens-toi|souviens toi|te souvenir|rappelle-toi|n'oublie pas|"
                       r"mémorise|garde en mémoire|remember|don't forget)(?: bien)?(?:,| :)? "
-                      r"(?:que |qu'|that |de |to )?(.{4,})", re.IGNORECASE)
+                      r"(?P<that>que |qu'|that )?(?:de |to )?", re.IGNORECASE)
+# The verb alone is not a request ("I can't remember the word", "je retiens mal
+# les noms"): what comes just before it decides.
+# English: the start of a sentence, or words that ask it of him
+_ASKED_EN_RE = re.compile(
+    r"(?:(?:^|[,.;:!?]) *(?:(?:ok|okay|so|now|and|but|then|also|please|just|always|rocky|hey(?: \w+)?|try to|be sure to|make sure (?:to|you)),? +)*|"
+    r"\b(?:please|rocky|you to|you (?:must|should|have to|need to)|(?:can|could|will|would) you(?: please| also| always)?) +)$", re.IGNORECASE)
+# French: not with another subject, and an infinitive only when asked of him
+_OWN_FR_RE = re.compile(r"\b(?:je|on|nous|il|elle|ils|elles|qui|ça)(?: (?:ne|me|te|le|la|les|y))* *$|\bj'$", re.IGNORECASE)
+_ASKED_FR_RE = re.compile(r"\b(?:tu (?:peux|pourrais|dois|devrais|vas|veux bien)|(?:peux|pourrais|veux)-tu|il (?:faut|faudrait)(?: que tu)?|faut|"
+                          r"(?:essaie|essaye|tâche|te demande) (?:de|à)|pense à)"
+                          r"(?: (?:bien|aussi|me|le|la|te|s'il te plaît))* *$", re.IGNORECASE)
 _POLITE_RE = re.compile(r"\b(tu (peux|pourrais|veux bien)|(peux|pourrais|veux)-tu|(can|could|will) you)\b", re.IGNORECASE)
 _FIX_RE = re.compile(r"^(?:mais )?(non|pas|no|not)\b|\bpas\b.*\bmais\b|\b(corrige|en fait|actually)\b", re.IGNORECASE)
 _NOT_NAMES = ("rocky", "moi", "toi", "bien", "bon", "ok", "oui", "non", "pareil", "super", "bravo", "merci")
@@ -168,6 +179,25 @@ def hotwords(first, mem, limit=6):
     return ", ".join(names)
 
 
+def to_keep(text):
+    """What your words ask him to remember, word for word, or None."""
+    for m in _KEEP_RE.finditer(text):
+        verb, before, rest = m.group("verb").lower(), text[:m.start()], text[m.end():]
+        if len(rest) < 4:
+            continue
+        if verb in ("remember", "don't forget"):
+            asked = (_ASKED_EN_RE.search(before) or (m.group("that") and re.search(r"\b(?<!try )(and|but|so) $", before, re.IGNORECASE)))
+            if re.match(r"(when|the (time|day)s?)\b", rest, re.IGNORECASE) and not m.group("that"):
+                asked = None   # "Remember when we...": a memory shared, not a request
+        elif verb in ("retenir", "te souvenir"):
+            asked = _ASKED_FR_RE.search(before)
+        else:
+            asked = not _OWN_FR_RE.search(before)
+        if asked:
+            return rest
+    return None
+
+
 def store(mem, text):
     """Writes to memory what your words ask to keep. Returns the facts added.
     A question ("tu te souviens que... ?") writes nothing, a polite request
@@ -189,9 +219,9 @@ def store(mem, text):
         else:
             mem.remove(lambda fact: fact.startswith(FRIEND_FACT))   # misheard the first time
             add(FRIEND_FACT + name)
-    m = _KEEP_RE.search(t)
-    if m and (not is_question(t) or _POLITE_RE.search(t)) and not friend_name(m.group(1)):
-        add(f"Friend asked to remember: {m.group(1).strip(' .!?')}")
+    keep = to_keep(t)
+    if keep and (not is_question(t) or _POLITE_RE.search(t)) and not friend_name(keep):
+        add(f"Friend asked to remember: {keep.strip(' .!?')}")
     else:
         for fact in others(t):
             add(fact)

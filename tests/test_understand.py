@@ -82,6 +82,30 @@ def test_remember_word_for_word(mem):
                           "Friend asked to remember: je tiens un magasin"]
 
 
+@pytest.mark.parametrize("text", [
+    "I can't remember the word.", "I remember when we went to Paris.", "I don't remember that day.", "I'll try to remember the word.",
+    "Sorry, I never remember names.", "We remember that trip.", "Remember when we went to Paris?", "Remember when we went to Paris.",
+    "Do you remember my cat?", "I don't forget my friends.", "I try and remember the names.",
+    "Je retiens mal les noms.", "Je ne retiens pas les prénoms.", "J'ai du mal à retenir les prénoms.",
+    "Je n'arrive pas à retenir le mot.", "Je n'oublie pas mes amis.", "On garde en mémoire les vacances."])
+def test_talking_about_memory_is_not_a_request(mem, text):
+    assert understand.store(mem, text) == []
+
+
+@pytest.mark.parametrize("text,kept", [
+    ("Remember that my cat is called Pixel.", "my cat is called Pixel"), ("Rocky, please remember my birthday is in May.", "my birthday is in May"),
+    ("Can you remember that I run a shop?", "I run a shop"), ("I want you to remember that I like tea.", "I like tea"),
+    ("Don't forget that I like tea.", "I like tea"), ("Hey Rocky remember to water the plants.", "water the plants"),
+    ("My cat is hungry and remember that he is old.", "he is old"),
+    ("I can't remember the word. Remember that I like tea.", "I like tea"),
+    ("Souviens-toi que j'aime le thé.", "j'aime le thé"), ("Il faut retenir que j'aime le thé.", "j'aime le thé"),
+    ("N'oublie pas que j'aime le thé.", "j'aime le thé"), ("Rocky, retiens bien que j'aime le thé.", "j'aime le thé"),
+    ("Je retiens mal, alors retiens que j'aime le thé.", "j'aime le thé")])
+def test_request_to_remember(mem, text, kept):
+    understand.store(mem, text)
+    assert facts(mem) == [f"Friend asked to remember: {kept}"]
+
+
 def test_names_for_whisper(mem):
     assert understand.hotwords("Rocky", mem) == understand.hotwords("Rocky", None) == "Rocky"
     understand.store(mem, "Moi c'est Camille.")

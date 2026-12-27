@@ -17,7 +17,12 @@ import wake  # noqa: E402
     ("Rocky, maintenant tu t'appelles Caillou.", "Caillou"), ("Je veux t'appeler Zoé.", "Zoé"),
     ("Est-ce que je peux t'appeler Caillou ?", "Caillou"), ("Tu peux t'appeler Max ?", "Max"),
     ("Tu t'appelles comment ?", None), ("Tu t'appelles Rocky ?", None), ("Tu ne t'appelles pas Max.", None),
-    ("Tu t'appelles Rocky.", "Rocky"), ("Ton nouveau nom est Jean-Luc.", "Jean-Luc"), ("Your new name is Bob.", "Bob")])
+    ("Tu t'appelles Rocky.", "Rocky"), ("Ton nouveau nom est Jean-Luc.", "Jean-Luc"), ("Your new name is Bob.", "Bob"),
+    ("I'll call you Monday.", None), ("I'll call you Monday morning.", None), ("Can I call you Friday?", None),
+    ("I'll call you May 3rd.", None), ("Je vais t'appeler Lundi.", None), ("Je peux t'appeler Mardi ?", None),
+    ("I'll call you Max.", "Max"), ("Can I call you Max?", "Max"), ("I'll call you Max from now on.", "Max"),
+    ("I'll call you Friday from now on.", "Friday"), ("Désormais, je vais t'appeler Mardi.", "Mardi"),
+    ("Your new name is April.", "April")])
 def test_new_name(text, name):
     assert naming.new_name(text) == name
 

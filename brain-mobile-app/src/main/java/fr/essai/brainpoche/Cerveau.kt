@@ -1,0 +1,95 @@
+package fr.essai.brainpoche
+
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.SamplerConfig
+import java.io.File
+import java.util.concurrent.CountDownLatch
+
+/**
+ * Le modèle de langage, sur le processeur : sur les Pixel 8, LiteRT-LM a des pannes connues
+ * avec la puce graphique (tickets 1850 et 1860). À utiliser depuis un seul fil, sauf annule().
+ */
+class Cerveau(modele: File, cache: File, private val consigne: String) : AutoCloseable {
+    private val moteur = Engine(EngineConfig(
+        modelPath = modele.path,
+        backend = Backend.CPU(threadCount = 4),
+        maxNumTokens = CONTEXTE,
+        cacheDir = cache.path,
+    ))
+    private val verrou = Any()
+    private var conversation: Conversation? = null
+    @Volatile private var annule = false
+
+    init {
+        moteur.initialize()
+        try { ouvre(emptyList()) } catch (e: Throwable) { moteur.close(); throw e }
+    }
+
+    private fun ouvre(debut: List<Message>) {
+        val nouvelle = moteur.createConversation(ConversationConfig(
+            systemInstruction = Contents.of(consigne),
+            initialMessages = debut,
+            samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
+            prefillPrefaceOnInit = true,   // la consigne est lue maintenant, pas à la première question
+            maxOutputToken = 160,
+        ))
+        synchronized(verrou) { conversation = nouvelle }
+    }
+
+    private fun ferme() = synchronized(verrou) {
+        conversation?.close()
+        conversation = null
+    }
+
+    fun prepare() { annule = false }
+
+    /** Bloque jusqu'à la fin de la réponse ; morceau est appelé au fil de l'eau. Rend le texte complet. */
+    fun repond(question: String, morceau: (String) -> Unit): String {
+        val c = conversation ?: error("conversation fermée")
+        val fin = CountDownLatch(1)
+        val texte = StringBuilder()
+        var erreur: Throwable? = null
+        if (annule) return ""
+        c.sendMessageStream(question, object : MessageCallback {
+            override fun onMessage(message: Message) {
+                val t = message.toString()
+                if (t.isNotEmpty() && !annule) { texte.append(t); morceau(t) }
+            }
+            override fun onDone() = fin.countDown()
+            override fun onError(throwable: Throwable) { erreur = throwable; fin.countDown() }
+        })
+        if (annule) annule()   // annulé entre le test et le départ
+        fin.await()
+        if (annule) { ferme(); ouvre(emptyList()); return texte.toString() }
+        erreur?.let { ferme(); ouvre(emptyList()); throw it }
+        return texte.toString()
+    }
+
+    /** Après une réponse : si la mémoire est presque pleine, repart avec le dernier échange seulement. */
+    fun range(question: String, reponse: String) {
+        val c = conversation ?: return
+        if (c.getTokenCount() < CONTEXTE - 350) return
+        ferme()
+        ouvre(listOf(Message.user(question), Message.model(reponse)))
+    }
+
+    /** Depuis n'importe quel fil. */
+    fun annule() {
+        annule = true
+        synchronized(verrou) { conversation?.let { runCatching { it.cancelProcess() } } }
+    }
+
+    override fun close() {
+        ferme()
+        moteur.close()
+    }
+
+    private companion object { const val CONTEXTE = 1024 }
+}

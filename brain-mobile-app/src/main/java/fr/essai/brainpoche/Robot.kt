@@ -208,7 +208,7 @@ class Robot(private val change: () -> Unit) {
     fun tourne(degres: Double) = (++geste).let { g -> lance(g) {
         roule(g, ((abs(degres) - ELAN_DEGRES) / DEGRES_PAR_S * 1000).toLong().coerceIn(150, 7500), rx = if (degres > 0) 1.0 else -1.0)
     } }
-    fun marche(metres: Double) = (++geste).let { g -> lance(g) { roule(g, (metres / METRES_PAR_S * 1000).toLong().coerceIn(400, 3000), ly = -0.6) } }
+    fun marche(metres: Double) = (++geste).let { g -> lance(g) { roule(g, (metres / METRES_PAR_S * 1000).toLong().coerceIn(400, 6000), ly = -0.6) } }
 
     private fun bouge(o: Ordre, g: Int) {
         when (o) {
@@ -232,8 +232,8 @@ class Robot(private val change: () -> Unit) {
             Ordre.VERS_GAUCHE -> regarde(-0.8, g)
             Ordre.VERS_DROITE -> regarde(0.8, g)
             Ordre.BAS -> nezDroit()
-            Ordre.AVANCE -> roule(g, 1500, ly = -0.6)
-            Ordre.RECULE -> roule(g, 1500, ly = 0.6)
+            Ordre.AVANCE -> roule(g, 3000, ly = -0.6)
+            Ordre.RECULE -> roule(g, 2500, ly = 0.6)
             Ordre.GAUCHE -> roule(g, 1600, rx = -1.0)
             Ordre.DROITE -> roule(g, 1600, rx = 1.0)
             Ordre.DEMI_TOUR -> roule(g, 4700, rx = -1.0)

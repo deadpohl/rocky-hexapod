@@ -68,6 +68,8 @@ class MainActivity : Activity() {
     private val curiosite = Curiosite()
     @Volatile private var regarde = false
     private var refuse = false                 // le dernier plan n'a pas pu se faire (utilisé par le fil de travail)
+    private var dernierBut: Dernier? = null    // pour « va vers elle », « oui », « recommence »
+    private val trajet = StringBuilder()       // ces deux-là : seulement le fil de travail
     private var dernierGeste = 0L
     private var arret: String? = null          // pourquoi le gardien a tout coupé
     private var message = ""                   // dernière erreur à montrer
@@ -340,7 +342,14 @@ class MainActivity : Activity() {
             var premier = 0L
             var dernier = 0L
             // Les ordres et les calculs se font sans le modèle
-            val plan = Plans.lis(question, memoire.nom)
+            trajet.clear()
+            val deja = dernierBut
+            var plan = Plans.lis(question, memoire.nom, deja)
+            // Il s'agit peut-être de bouger, dit autrement : le modèle traduit
+            val traduit = plan == null && robot.etat.relie && Plans.douteux(question, deja)
+            if (traduit) plan = Plans.traduit(c.seul(Plans.demande(question, deja), null, 24, Plans.CONSIGNE), question, deja)
+            if (t != tour) return
+            if (plan == null || plan.actions.none { it is But }) dernierBut = deja?.copy(propose = false)
             val ordre = (plan?.actions?.singleOrNull() as? Geste)?.ordre?.takeIf { !plan.suite }
             var direct = if (ordre != null) obeis(ordre) else if (plan != null) null else Calcul.reponse(question) ?: memoire.apprend(question)?.also { rappelle() }
             fun parle(phrase: String) {
@@ -366,8 +375,12 @@ class MainActivity : Activity() {
                     voir -> "Ta caméra n'est pas reliée : tu ne vois rien en ce moment."
                     else -> ""
                 }
-                val phrases = Phrases { parle(it) }
-                val r = c.repond(question, listOf(rappel, if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
+                var promesse = false
+                val phrases = Phrases {
+                    if (!Plans.pretend(it)) parle(it)
+                    else if (!promesse) { promesse = true; parle(Plans.PAS_BOUGE) }
+                }
+                val r = c.repond(question, listOf(rappel, if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
                     dernier = SystemClock.elapsedRealtime()
                     if (morceaux++ == 0) premier = dernier
                     if (t == tour) phrases.ajoute(m)
@@ -376,7 +389,7 @@ class MainActivity : Activity() {
                 r
             }
             if (t == tour) {
-                runOnUiThread { ecris("Lui : $reponse") }
+                runOnUiThread { ecris("Lui : ${if (direct == null) Plans.honnete(reponse) else reponse}") }
                 v.attends()
                 if (v.repli) runOnUiThread { message = "Le robot n'a pas pris le son : j'ai parlé par le téléphone." }
             }
@@ -386,7 +399,7 @@ class MainActivity : Activity() {
             val chaleur = gardien.etat().temperature
             runOnUiThread {
                 bilan.append("[${choix.nom}] %s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
-                    question, son, if (ordre != null || (plan != null && direct != null)) "ordre" else if (direct != null) "calcul" else "%.1f jetons/s".format(vitesse) + if (image != null) " | image, réponse en %.1f s".format((premier - relache) / 1000.0) else "",
+                    question + (if (traduit) " (traduit)" else "") + " → ${if (direct == null) Plans.honnete(reponse) else reponse}" + (if (trajet.isEmpty()) "" else " {${trajet}}"), son, if (ordre != null || (plan != null && direct != null)) "ordre" else if (direct != null) "calcul" else "%.1f jetons/s".format(vitesse) + if (image != null) " | image, réponse en %.1f s".format((premier - relache) / 1000.0) else "",
                     secondes, joules, 100 * joules / Gardien.BATTERIE_JOULES, chaleur, if (t != tour) " | coupé" else ""))
             }
             if (t == tour && direct == null) c.range(question, reponse)
@@ -424,10 +437,15 @@ class MainActivity : Activity() {
                     val non = robot.empeche(Ordre.AVANCE)
                     if (non != null) { dis(non); refuse = true; break }
                     dis("D'accord, je cherche.")
-                    val fin = Pilote(robot, c::situe, { p -> runOnUiThread { if (t == tour) montreImage(p) } }) { t == tour }.va(a)
+                    dernierBut = Dernier(a)
+                    trajet.append("${a.objet} :")
+                    val fin = Pilote(robot, c::situe, { p -> runOnUiThread { if (t == tour) montreImage(p) } },
+                        note = { trajet.append(" $it,") }, apercu = { if (t == tour) dis("Je le vois, j'y vais !") }) { t == tour }.va(a)
+                    trajet.append(" ${fin.name.lowercase()}")
+                    dernierBut = Dernier(a, propose = fin == Pilote.Fin.FACE)
                     if (t == tour) dis(when (fin) {
                         Pilote.Fin.ARRIVE -> "Voilà, j'y suis !"
-                        Pilote.Fin.FACE -> "Trouvé ! C'est juste devant moi."
+                        Pilote.Fin.FACE -> if (i < plan.actions.lastIndex || plan.suite) "Trouvé !" else "Trouvé ! C'est devant moi. Tu veux que j'y aille ?"
                         Pilote.Fin.INTROUVABLE -> "J'ai fait un tour complet, mais je n'ai rien trouvé."
                         Pilote.Fin.PERDU -> "Je l'ai vu, puis je l'ai perdu."
                         Pilote.Fin.SANS_CAMERA -> "Ma caméra ne répond pas."
@@ -446,15 +464,20 @@ class MainActivity : Activity() {
     private fun coupDOeil(t: Int) {
         val c = cerveau ?: return
         val v = voix ?: return
-        val photo = robot.photo() ?: return
-        val reduite = BitmapFactory.decodeByteArray(photo, 0, photo.size)?.let { Bitmap.createScaledBitmap(it, 16, 12, true) } ?: return
-        val gris = IntArray(16 * 12) { i -> reduite.getPixel(i % 16, i / 16).let { (Color.red(it) + Color.green(it) + Color.blue(it)) / 3 } }
-        if (!curiosite.aChange(gris)) return
+        var photo = robot.photo() ?: return
+        if (!curiosite.aChange(gris(photo) ?: return)) {
+            // Rien de neuf : il tourne un peu la tête, sans quitter sa place
+            if (t != tour || robot.fais(curiosite.ailleurs()) != null) return
+            Thread.sleep(1800)
+            if (t != tour) return
+            photo = robot.photo() ?: return
+            if (!curiosite.aChange(gris(photo) ?: return)) return
+        }
         c.prepare()
         if (t != tour) return
         val mesure = gardien.Mesure()
         try {
-            val texte = c.seul(Curiosite.DEMANDE, photo, 45).trim()
+            val texte = c.seul(curiosite.demande(), photo, 45).trim()
             val (joules, secondes) = mesure.termine()
             if (t != tour || texte.isEmpty()) return
             val dire = curiosite.note(texte, SystemClock.elapsedRealtime())
@@ -472,6 +495,11 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             android.util.Log.w("brain", "coup d'œil manqué", e)
         } finally { if (mesure.isAlive) mesure.termine() }
+    }
+
+    private fun gris(photo: ByteArray): IntArray? {
+        val reduite = BitmapFactory.decodeByteArray(photo, 0, photo.size)?.let { Bitmap.createScaledBitmap(it, 16, 12, true) } ?: return null
+        return IntArray(16 * 12) { i -> reduite.getPixel(i % 16, i / 16).let { (Color.red(it) + Color.green(it) + Color.blue(it)) / 3 } }
     }
 
     // ------------------------------------------------------------ la mémoire

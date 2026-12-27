@@ -102,6 +102,30 @@ class EssaisTest {
             "Le dragon avance, puis il dort", "Cherche la réponse", "Ne danse pas", "Tu as combien de pattes ?", "On va travailler ensemble",
             "Ah ouais j’oublie que tu ne sais pas encore bien marcher par toi-même.")) assertNull(q, Plans.lis(q))
     }
+    /** Des phrases dites au robot, telles que la reconnaissance les a écrites. */
+    @Test fun deplacements() {
+        val balle = Dernier(But("balle jaune", true))
+        fun b(o: String, marcher: Boolean = true) = Plan(listOf(But(o, marcher)), false)
+        for ((q, p) in mapOf("Recherche la balle jaune" to b("balle jaune", false), "Trouve la balle jaune et" to b("balle jaune", false),
+            "Aller va vers la balle jaune." to b("balle jaune"), "Déplace-toi vers la balle jaune." to b("balle jaune"),
+            "C’est un peu laborieux. Recherche la balle jaune et va vers elle." to b("balle jaune"),
+            "Ou là cette réponse elle est très étrange, recherche le tabouret rouge." to b("tabouret rouge", false),
+            "Va vers le cube bleu s'il te plaît." to b("cube bleu"), "Rejoins la porte" to b("porte"))) assertEquals(q, p, Plans.lis(q))
+        for ((q, p) in mapOf("Oui, va vers elle." to b("balle jaune"), "Tu n’avances pas là." to b("balle jaune"), "Recommence !" to b("balle jaune"),
+            "J’ai l’impression que tu ne recherches pas." to b("balle jaune"), "va vers lui, vers le tabouret jaune." to b("tabouret jaune"),
+            "Cherche-la" to b("balle jaune", false), "Vas-y" to b("balle jaune"))) assertEquals(q, p, Plans.lis(q, "", balle))
+        assertNull(Plans.lis("Oui", "", balle)); assertEquals(b("balle jaune"), Plans.lis("Oui, d'accord.", "", balle.copy(propose = true)))
+        assertNull(Plans.lis("va vers elle"))
+        for (q in listOf("Le tabouret rouge pardon.", "Non, il est quelque part autour de toi.", "Tu pourrais avancer jusqu'au mur")) assertTrue(q, Plans.douteux(q, balle))
+        for (q in listOf("Pourquoi le ciel est bleu ?", "Raconte-moi une histoire de dragon qui marche", "On va aller vers le parc demain.")) assertTrue(q, !Plans.douteux(q, null))
+        assertEquals(b("cube bleu"), Plans.traduit("CHERCHER cube bleu, ALLER cube bleu", "Trouve ce cube bleu", null))
+        assertEquals(b("tabouret rouge"), Plans.traduit("ALLER tabouret rouge, CHERCHER balle jaune", "Le tabouret rouge pardon.", balle))
+        assertEquals(b("balle jaune"), Plans.lis("Elle est juste devant toi, vas-y fonce dedans", "", balle))
+        assertNull("inventé", Plans.traduit("ALLER porte", "Tu te souviens ?", null)); assertNull(Plans.traduit("RIEN", "Tu sais marcher ?", null))
+        for (q in listOf("D'accord, je cherche la balle !", "J'avance vers toi.", "Je vais aller vers la porte.")) assertTrue(q, Plans.pretend(q))
+        for (q in listOf("Je vais bien, merci !", "Je marche sur six pattes.", "Je ne bouge pas.")) assertTrue(q, !Plans.pretend(q))
+        assertEquals("Oui ! ${Plans.PAS_BOUGE}", Plans.honnete("Oui ! Je cherche la balle. J'avance."))
+    }
     @Test fun pilote() {
         assertEquals(0.0, Pilote.angle(floatArrayOf(0.4f, 0.4f, 0.6f, 0.6f)), 0.01)
         assertTrue(Pilote.angle(floatArrayOf(0.7f, 0.4f, 0.8f, 0.6f)) in 35.0..40.0)
@@ -112,12 +136,13 @@ class EssaisTest {
     }
     @Test fun curiosite() {
         val c = Curiosite()
-        assertTrue(c.moment(1000, false)); assertTrue(!c.moment(30_000, false)); assertTrue(!c.moment(31_000, true))
-        assertTrue(!c.moment(32_000, false)); assertTrue("à l'arrêt", c.moment(33_100, false)); assertTrue(!c.moment(60_000, false))
+        assertTrue(c.moment(1000, false)); assertTrue(!c.moment(20_000, false)); assertTrue(!c.moment(20_500, true))
+        assertTrue(!c.moment(20_600, false)); assertTrue("à l'arrêt", c.moment(21_700, false)); assertTrue(!c.moment(40_000, false))
+        c.ailleurs(); assertTrue(!c.moment(40_100, true)); assertTrue("pas en boucle", !c.moment(41_600, false)); assertTrue(c.moment(41_800, false))
         val a = IntArray(192) { 100 }
-        assertTrue(c.aChange(a)); assertTrue(!c.aChange(IntArray(192) { 104 })); assertTrue(c.aChange(IntArray(192) { if (it < 40) 180 else 100 }))
-        assertTrue(c.note("Je vois un chat.", 100_000)); assertTrue(!c.note("Je vois une tasse.", 200_000))
-        assertTrue("tasse" in c.souvenir(320_000)); assertEquals("", c.souvenir(320_000)); assertTrue(c.note("Je vois un lit.", 290_000))
+        assertTrue(c.aChange(a)); assertTrue(!c.aChange(IntArray(192) { 104 })); assertTrue(c.aChange(IntArray(192) { if (it < 40) 180 else 100 })); assertTrue("déjà vu", !c.aChange(a))
+        assertTrue(c.note("Je vois un chat.", 100_000)); assertTrue(!c.note("Je vois une tasse.", 150_000)); assertTrue("tasse" in c.demande())
+        assertTrue("tasse" in c.souvenir(270_000)); assertEquals("", c.souvenir(270_000)); assertTrue(c.note("Je vois un lit.", 290_000))
     }
     @Test fun voir() {
         for (q in listOf("Qu'est-ce que tu vois ?", "Alors est-ce que tu me vois là ?", "Est-ce que tu vois quelque chose avec la caméra ?",

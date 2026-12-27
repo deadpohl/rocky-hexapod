@@ -90,14 +90,14 @@ class Cerveau(modele: File, cache: File, private val consigne: () -> String) : A
         return floatArrayOf(x1, y1, x2, y2).takeIf { x2 > x1 && y2 > y1 }
     }
 
-    /** Une question sur une image, sans rien laisser dans la conversation. */
-    fun seul(demande: String, image: ByteArray, longueur: Int): String {
+    /** Une question à part, avec ou sans image, sans rien laisser dans la conversation. */
+    fun seul(demande: String, image: ByteArray?, longueur: Int, consigne: String? = null): String {
         if (annule) return ""
-        val c = moteur.createConversation(ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0),
+        val c = moteur.createConversation(ConversationConfig(systemInstruction = consigne?.let { Contents.of(it) }, samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0),
             maxOutputToken = longueur))
         val principale = synchronized(verrou) { conversation.also { conversation = c } }   // pour qu'annule() la coupe
         try {
-            return c.sendMessage(Contents.of(Content.ImageBytes(image), Content.Text(demande))).toString()
+            return c.sendMessage(if (image == null) Contents.of(demande) else Contents.of(Content.ImageBytes(image), Content.Text(demande))).toString()
         } catch (e: Exception) {
             if (annule) return "" else throw e
         } finally {

@@ -14,6 +14,8 @@ class Pilote(
     private val situe: (String, ByteArray) -> FloatArray?,
     private val vu: (ByteArray) -> Unit,
     private val reposMs: Long = 400,   // l'image de la caméra a un peu de retard sur le corps
+    private val note: (String) -> Unit = {},      // le trajet, pour le bilan
+    private val apercu: () -> Unit = {},          // la première fois qu'il voit l'objet
     private val encore: () -> Boolean,
 ) {
     enum class Fin { ARRIVE, FACE, INTROUVABLE, PERDU, SANS_CAMERA, COUPE }
@@ -30,19 +32,21 @@ class Pilote(
             val boite = situe(but.objet, photo)
             if (!encore()) return Fin.COUPE
             if (boite == null) {
+                note("rien")
                 if (++tours > TOURS) return if (trouve) Fin.PERDU else Fin.INTROUVABLE
                 robot.tourne(cote * PAS_DE_RECHERCHE)
             } else {
                 tours = 0
-                trouve = true
                 val angle = angle(boite)
                 cote = if (angle < 0) -1.0 else 1.0
                 val distance = distance(boite)
+                note("%.0f° %.1f m".format(angle, distance))
+                if (!trouve) { trouve = true; if (but.marcher && distance >= ARRET_M) apercu() }
                 when {
                     abs(angle) > PRECISION -> robot.tourne(angle)
                     !but.marcher -> return Fin.FACE
                     distance < ARRET_M -> return Fin.ARRIVE
-                    else -> robot.marche((distance - ARRET_M + 0.05).coerceIn(0.05, 0.4))
+                    else -> robot.marche(pas(distance))
                 }
             }
             if (!robot.attends(encore)) return Fin.COUPE
@@ -59,6 +63,9 @@ class Pilote(
         private const val CHAMP = 113.0        // champ de vision horizontal de la caméra du robot, en degrés
         private const val HAUTEUR_M = 0.13     // de la caméra au sol, debout
         private val LARGE = tan(CHAMP / 2 * PI / 180)
+
+        /** Loin, de grands pas ; près, de petits, car la distance est alors bien mesurée. */
+        fun pas(distance: Double) = if (distance > 1.5) 0.8 else (distance - ARRET_M + 0.05).coerceIn(0.05, 0.5)
 
         /** Degrés à tourner pour avoir l'objet en face, à droite si positif. */
         fun angle(b: FloatArray): Double = atan(((b[0] + b[2]) / 2 - 0.5) * 2 * LARGE) * 180 / PI

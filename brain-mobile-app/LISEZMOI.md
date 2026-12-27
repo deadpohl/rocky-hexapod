@@ -32,6 +32,9 @@ Les gestes se lancent par les boutons, même sans réveiller le modèle, ou à l
 bonjour », « tape du pied », « montre tes muscles », « lève-toi », « stop »... Ils sont reconnus par le code (`Ordres.kt`).
 « Stop » arrête la marche et la danse ; une emote commencée va jusqu'au bout. « Urgence » coupe les moteurs : il tombe.
 
+Dit autrement, un déplacement est traduit en ordre par le modèle (`Plans.CONSIGNE`). « Va vers elle », « oui » ou « recommence »
+reprennent le dernier objet. S'il prétend bouger sans le faire, l'app remplace sa phrase. Le bilan note ses réponses et ses trajets.
+
 Les ordres s'enchaînent : « tourne à gauche, avance et décris ce que tu vois ». Pour « va vers la balle jaune », « viens vers moi »
 ou « cherche la porte » (sans avancer), il prend une image, demande au modèle où est l'objet, tourne ou avance un peu, et
 recommence jusqu'à 35 cm (`Pilote.kt`, deux minutes au plus). Toucher le gros bouton l'arrête. **Il ne voit ni les marches ni les
@@ -49,9 +52,10 @@ Dans le simulateur, la page `/sim` doit être ouverte : c'est elle qui filme, da
 L'image compte pour 70 jetons, le plus petit budget du modèle. Sur le Pixel 8, il commence à répondre en 2,1 s en
 moyenne (six images), pour environ 50 J par échange.
 
-« Plus », puis « Curiosité » (éteinte au départ) : il regarde de lui-même après un déplacement, puis chaque minute. L'image est
-d'abord comparée à la précédente, sans le modèle, qui ne sert que si elle a changé. Il s'en souvient pour la question suivante et
-en parle au plus toutes les trois minutes. Dix minutes sans lui parler l'endorment, au lieu de deux.
+« Plus », puis « Curiosité » (éteinte au départ) : il regarde de lui-même après un déplacement, puis toutes les vingt secondes.
+L'image est d'abord comparée aux six dernières, sans le modèle, qui ne sert que si elle est nouvelle. Quand rien n'a changé et
+qu'il a la main, il tourne la tête d'un côté puis de l'autre, sans quitter sa place. Il s'en souvient pour la question suivante et
+en parle au plus une fois par minute. Dix minutes sans lui parler l'endorment, au lieu de deux.
 
 ## Ce qu'il retient
 

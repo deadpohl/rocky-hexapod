@@ -188,6 +188,8 @@ class Robot(private val change: () -> Unit) {
             Ordre.BALANCE -> danse("sway", g)
             Ordre.RIT -> { immobile(g); if (va(g)) { envoie("rocky_laugh"); occupe(2000) } }
             Ordre.HAUT -> { immobile(g); if (va(g)) { envoie("rocky_look", "tilt" to 1.0); nezLeve = true } }
+            Ordre.VERS_GAUCHE -> regarde(-0.8, g)
+            Ordre.VERS_DROITE -> regarde(0.8, g)
             Ordre.BAS -> nezDroit()
             Ordre.AVANCE -> roule(g, 1500, ly = -0.6)
             Ordre.RECULE -> roule(g, 1500, ly = 0.6)
@@ -229,6 +231,17 @@ class Robot(private val change: () -> Unit) {
         nezDroit()
         immobile(g)
         if (va(g)) { envoie("rocky_emote", "name" to nom); occupe(duree) }
+    }
+
+    /** Le corps pivote sur ses pattes, puis revient seul. */
+    private fun regarde(cote: Double, g: Int) {
+        immobile(g)
+        if (!va(g)) return
+        envoie("rocky_look", "tilt" to 0.0, "yaw" to cote)
+        nezLeve = true
+        val fin = maintenant() + REGARD_MS
+        while (maintenant() < fin && va(g)) Thread.sleep(50)
+        nezDroit()
     }
 
     private fun nezDroit() {
@@ -281,6 +294,7 @@ class Robot(private val change: () -> Unit) {
         const val BATTEMENT_MS = 1000L
         const val SILENCE_MS = 8000L     // comme le robot : au-delà, il reprend la main
         const val DANSE_MS = 12_000L
+        const val REGARD_MS = 4000L
         const val RETOUR_MS = 2500L      // pour revenir en douceur à la pose neutre
         private fun maintenant() = System.nanoTime() / 1_000_000
 

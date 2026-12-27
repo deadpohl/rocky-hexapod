@@ -16,7 +16,7 @@ import java.util.concurrent.CountDownLatch
  * Le modèle de langage, sur le processeur : sur les Pixel 8, LiteRT-LM a des pannes connues
  * avec la puce graphique (tickets 1850 et 1860). À utiliser depuis un seul fil, sauf annule().
  */
-class Cerveau(modele: File, cache: File, private val consigne: String) : AutoCloseable {
+class Cerveau(modele: File, cache: File, private val consigne: () -> String) : AutoCloseable {
     private val moteur = Engine(EngineConfig(
         modelPath = modele.path,
         backend = Backend.CPU(threadCount = 4),
@@ -26,6 +26,7 @@ class Cerveau(modele: File, cache: File, private val consigne: String) : AutoClo
     private val verrou = Any()
     private var conversation: Conversation? = null
     @Volatile private var annule = false
+    private var dernier = emptyList<Message>()   // le dernier échange complet, pour repartir avec
 
     init {
         moteur.initialize()
@@ -34,7 +35,7 @@ class Cerveau(modele: File, cache: File, private val consigne: String) : AutoClo
 
     private fun ouvre(debut: List<Message>) {
         val nouvelle = moteur.createConversation(ConversationConfig(
-            systemInstruction = Contents.of(consigne),
+            systemInstruction = Contents.of(consigne()),
             initialMessages = debut,
             samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
             prefillPrefaceOnInit = true,   // la consigne est lue maintenant, pas à la première question
@@ -50,14 +51,14 @@ class Cerveau(modele: File, cache: File, private val consigne: String) : AutoClo
 
     fun prepare() { annule = false }
 
-    /** Bloque jusqu'à la fin de la réponse ; morceau est appelé au fil de l'eau. Rend le texte complet. */
-    fun repond(question: String, morceau: (String) -> Unit): String {
+    /** rappel : ce qui a changé depuis la consigne, ou vide. Bloque jusqu'à la fin de la réponse ; morceau est appelé au fil de l'eau. Rend le texte complet. */
+    fun repond(question: String, rappel: String, morceau: (String) -> Unit): String {
         val c = conversation ?: error("conversation fermée")
         val fin = CountDownLatch(1)
         val texte = StringBuilder()
         var erreur: Throwable? = null
         if (annule) return ""
-        c.sendMessageStream(question, object : MessageCallback {
+        c.sendMessageStream(if (rappel.isEmpty()) question else "($rappel) $question", object : MessageCallback {
             override fun onMessage(message: Message) {
                 val t = message.toString()
                 if (t.isNotEmpty() && !annule) { texte.append(t); morceau(t) }
@@ -67,7 +68,7 @@ class Cerveau(modele: File, cache: File, private val consigne: String) : AutoClo
         })
         if (annule) annule()   // annulé entre le test et le départ
         fin.await()
-        if (annule) { ferme(); ouvre(emptyList()); return texte.toString() }
+        if (annule) { ferme(); ouvre(dernier); return texte.toString() }
         erreur?.let { ferme(); ouvre(emptyList()); throw it }
         return texte.toString()
     }
@@ -75,9 +76,10 @@ class Cerveau(modele: File, cache: File, private val consigne: String) : AutoClo
     /** Après une réponse : si la mémoire est presque pleine, repart avec le dernier échange seulement. */
     fun range(question: String, reponse: String) {
         val c = conversation ?: return
+        dernier = listOf(Message.user(question), Message.model(reponse))
         if (c.getTokenCount() < CONTEXTE - 350) return
         ferme()
-        ouvre(listOf(Message.user(question), Message.model(reponse)))
+        ouvre(dernier)
     }
 
     /** Depuis n'importe quel fil. */
@@ -91,5 +93,5 @@ class Cerveau(modele: File, cache: File, private val consigne: String) : AutoClo
         moteur.close()
     }
 
-    private companion object { const val CONTEXTE = 1024 }
+    private companion object { const val CONTEXTE = 1536 }
 }

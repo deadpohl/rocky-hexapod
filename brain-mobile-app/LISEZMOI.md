@@ -4,9 +4,9 @@ App Android d'essai : on parle au téléphone en français, il répond, sans int
 simulateur étendu par le Wi-Fi. Prévue pour un Pixel 8.
 Code écrit de zéro, sans rien reprendre du code de Rocky.
 
-**État : expérimental.** Essayée sur un Pixel 8 le 27 décembre 2026 : conversation jugée assez fluide et phrases bien
-comprises. Vitesse, chauffe et consommation n'ont pas encore été relevées. Le lien (0.4) a été essayé avec le simulateur
-étendu depuis un ordinateur, pas encore depuis un téléphone ni avec un vrai robot.
+**État : expérimental.** Essayée sur un Pixel 8 le 27 décembre 2026, reliée au simulateur étendu, avec la 0.4.x : 44 échanges,
+premier son en 1,9 s en moyenne (2,3 au plus), 18,5 jetons/s, 32 J par échange, soit 2,2 % de batterie en tout.
+La batterie est passée de 31,8 à 35,1 °C. Mémoire : 2,1 Go. Pas encore essayée avec un vrai robot.
 
 ## Installer
 
@@ -36,6 +36,12 @@ Le bouton « Son » choisit où sort la voix : le robot (port 8091) ou le télé
 téléphone. L'œil montre s'il écoute, réfléchit ou parle. Le micro est encore celui du téléphone : le protocole actuel
 ([docs/protocol.md](https://github.com/fbizot/macrocky/blob/full-test/docs/protocol.md)) n'a pas de micro côté robot.
 
+## Ce qu'il retient
+
+Son nom (« tu t'appelles... »), les prénoms (« je m'appelle... ») et quelques faits (« mon chat s'appelle... », « j'aime... »,
+« retiens que... »), repérés par le code (`Memoire.kt`). « Plus », puis « Ce qu'il retient » les montre, les corrige ou les efface.
+Tout reste dans un fichier privé de l'app, sur le téléphone : 5 prénoms et 8 faits au plus, les plus récents.
+
 ## Ce qui protège la batterie
 
 - Le micro n'est ouvert que pendant l'appui, ou jusqu'au silence après un appui bref (six secondes au plus si on ne dit rien). Écran noir, rien en arrière-plan.
@@ -48,7 +54,7 @@ téléphone. L'œil montre s'il écoute, réfléchit ou parle. Le micro est enco
 
 Le gros bouton dit pourquoi l'app est en pause. Les gestes du robot restent utilisables.
 
-« Copier le bilan » donne la vitesse, la mémoire, l'énergie et la température de chaque échange, avec vos questions.
+« Plus », puis « Copier le bilan » donne la vitesse, la mémoire, l'énergie et la température de chaque échange, avec vos questions.
 
 ## Ce qu'il y a dedans
 

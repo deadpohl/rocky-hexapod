@@ -3,6 +3,7 @@ package fr.essai.brainpoche
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EssaisTest {
@@ -50,11 +51,37 @@ class EssaisTest {
             "Fais-nous une petite danse" to Ordre.DANSE, "Arrête de danser" to Ordre.STOP, "Stop !" to Ordre.STOP,
             "Dis bonjour" to Ordre.SALUE, "Fais coucou avec la patte" to Ordre.SALUE, "Tape du pied" to Ordre.TAPE, "Est-ce que tu pourrais bouger ta patte ?" to Ordre.SALUE,
             "Montre-moi tes muscles" to Ordre.FORT, "Défends-toi" to Ordre.DEFEND, "Recule encore" to Ordre.RECULE,
+            "Eh bien danse alors." to Ordre.DANSE, "Arrêtons maintenant." to Ordre.STOP,
+            "Non mais tu es connecté au simulateur, regarde à gauche" to Ordre.VERS_GAUCHE, "Regarde vers la droite" to Ordre.VERS_DROITE,
             "Je veux que tu rigoles" to Ordre.RIT, "Regarde en haut" to Ordre.HAUT, "Fais un pas en avant" to Ordre.AVANCE)
         attendus.forEach { (q, o) -> assertEquals(q, o, Ordres.lis(q)) }
         for (q in listOf("Bonjour", "Ne danse pas", "J'aime la danse", "Pourquoi tu danses ?", "Raconte-moi une histoire de danse",
             "Comment on marche sur la Lune ?", "Qui a la main gauche ?", "Je me lève à sept heures", "", "Rocky", "Tu sais nager ?"))
             assertNull(q, Ordres.lis(q))
+    }
+    @Test fun memoire() {
+        val f = java.io.File.createTempFile("memoire", ".json").apply { delete() }
+        val m = Memoire(f)
+        // Des phrases telles que la reconnaissance les écrit
+        assertEquals("D'accord, maintenant je m'appelle Choupy !", m.apprend("Non, tu t’appelles Choupy."))
+        assertEquals("D'accord, maintenant je m'appelle Choupi !", m.apprend("Je veux que tu t’appelles choupi maintenant."))
+        assertEquals("Enchanté, Camille ! Je m'en souviendrai.", m.apprend("I, je m’appelle Camille."))
+        assertEquals("Enchanté, Léo ! Je m'en souviendrai.", m.apprend("Moi c'est Léo"))
+        assertEquals("Oui, tu es Camille, je m'en souviens !", m.apprend("je m'appelle camille"))
+        for (q in listOf("Comment tu t'appelles ?", "Tu ne t'appelles pas Bob", "tu t'appelles comment", "Tu te souviens de mon prénom?",
+            "Est-ce que j'ai un nez ?", "J'ai une question", "J'ai faim", "Pourquoi le ciel est bleu ?")) assertNull(q, m.apprend(q))
+        assertEquals("Choupi", m.nom); assertEquals(listOf("Léo", "Camille"), m.prenoms); assertEquals(emptyList<String>(), m.faits)
+        for (q in listOf("Tu te souviens que j’ai un chat", "Mon chat s’appelle Moustache en fait j’ai deux chats.",
+            "Donc mes chats, c’est moustache et neige.", "Retiens que Neige est toute blanche.")) assertNull(q, m.apprend(q))
+        assertEquals(listOf("j'ai un chat", "Mon chat s'appelle Moustache en fait j'ai deux chats", "mes chats, c'est moustache et neige",
+            "Neige est toute blanche"), m.faits)
+        assertTrue(m.consigne(), "ton ami a un chat ; son chat s'appelle Moustache en fait ton ami a deux chats ; ses chats, c'est moustache et neige" in m.consigne())
+        val relu = Memoire(f)
+        assertEquals(listOf(m.nom, m.prenoms, m.faits), listOf(relu.nom, relu.prenoms, relu.faits))
+        repeat(20) { m.apprend("Retiens que le numéro $it compte") }
+        assertEquals(Memoire.FAITS, m.faits.size)
+        assertEquals(Ordre.DANSE, Ordres.lis("Choupi, danse !", "Choupi"))
+        f.delete()
     }
     @Test fun adresses() {
         assertEquals(Adresse("192.168.1.20"), Adresse.lis(" 192.168.1.20 "))

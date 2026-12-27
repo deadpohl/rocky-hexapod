@@ -27,6 +27,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -49,6 +50,8 @@ class MainActivity : Activity() {
     private lateinit var voixBouton: Button
     private lateinit var choix: Choix
     private lateinit var robot: Robot
+    private lateinit var memoire: Memoire
+    @Volatile private var rappel = ""         // ce qu'il vient d'apprendre, à glisser dans la prochaine question
     private lateinit var robotBouton: Button
     private lateinit var sonBouton: Button
     private lateinit var urgence: Button
@@ -70,6 +73,7 @@ class MainActivity : Activity() {
         super.onCreate(etat)
         gardien = Gardien(this)
         modele = Modele(this)
+        memoire = Memoire(File(filesDir, "memoire.json"))
         bilan.append("${Build.MODEL}, Android ${Build.VERSION.RELEASE}, processeur 4 fils\n")
         val voix = Choix.presentes(assets)
         choix = voix.firstOrNull { it.name == reglages.getString("voix", null) } ?: voix.firstOrNull() ?: Choix.JEUNE
@@ -184,8 +188,12 @@ class MainActivity : Activity() {
                 try {
                     if (oreille == null) oreille = Oreille(assets)
                     if (voix == null) voix = Voix(applicationContext, choisie, sonVers)
-                    if (cerveau == null) cerveau = Cerveau(modele.fichier, cacheDir,
-                        assets.open("consigne.txt").bufferedReader().use { it.readText().trim() })
+                    if (cerveau == null) {
+                        val base = assets.open("consigne.txt").bufferedReader().use { it.readText().trim() }
+                        val m = memoire
+                        cerveau = Cerveau(modele.fichier, cacheDir) { base + "\n" + m.consigne().trim() }
+                        rappel = ""
+                    }
                 } catch (e: Throwable) { mesure.termine(); throw e }
                 val (joules, secondes) = mesure.termine()
                 val memoire = Debug.getPss() / 1024
@@ -315,8 +323,8 @@ class MainActivity : Activity() {
             var premier = 0L
             var dernier = 0L
             // Les ordres et les calculs se font sans le modèle
-            val ordre = Ordres.lis(question)
-            val direct = if (ordre != null) obeis(ordre) else Calcul.reponse(question)
+            val ordre = Ordres.lis(question, memoire.nom)
+            val direct = if (ordre != null) obeis(ordre) else Calcul.reponse(question) ?: memoire.apprend(question)?.also { rappelle() }
             fun parle(phrase: String) {
                 if (t != tour) return
                 robot.humeur("speaking") { v.niveau() }
@@ -324,12 +332,12 @@ class MainActivity : Activity() {
             }
             val reponse = if (direct != null) { parle(direct); direct } else {
                 val phrases = Phrases { parle(it) }
-                val r = c.repond(question) { m ->
+                val r = c.repond(question, rappel) { m ->
                     dernier = SystemClock.elapsedRealtime()
                     if (morceaux++ == 0) premier = dernier
                     if (t == tour) phrases.ajoute(m)
                 }
-                if (t == tour) phrases.termine()
+                if (t == tour) { phrases.termine(); rappel = "" }
                 r
             }
             if (t == tour) {
@@ -357,6 +365,49 @@ class MainActivity : Activity() {
                 montre()
             }
         }
+    }
+
+    // ------------------------------------------------------------ la mémoire
+
+    private fun rappelle() {
+        rappel = listOfNotNull(memoire.nom.ifEmpty { null }?.let { "tu t'appelles $it" },
+            memoire.prenoms.lastOrNull()?.let { "je m'appelle $it" }).joinToString(" et ")
+    }
+
+    private fun montreMemoire() {
+        fun champ(indice: String, texte: String, lignes: Int = 1) = EditText(this).apply {
+            hint = indice
+            setText(texte)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                (if (lignes > 1) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
+            maxLines = lignes
+        }
+        val nom = champ("Son nom", memoire.nom)
+        val prenoms = champ("Prénoms, celui qui parle en dernier", memoire.prenoms.joinToString(", "))
+        val faits = champ("Ce qu'on lui a raconté, une chose par ligne", memoire.faits.joinToString("\n"), 8)
+        val bord = (20 * resources.displayMetrics.density).toInt()
+        fun garde(n: String, p: String, f: String) {
+            memoire.change(n, p.split(','), f.split('\n'))
+            rappelle()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Ce qu'il retient")
+            .setMessage("Son nom, les prénoms et vos histoires restent sur ce téléphone. Corrigez ce qu'il a mal entendu.")
+            .setView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(bord, 0, bord, 0)
+                addView(nom); addView(prenoms); addView(faits)
+            })
+            .setPositiveButton("Garder") { _, _ -> garde(nom.text.toString(), prenoms.text.toString(), faits.text.toString()) }
+            .setNeutralButton("Tout oublier") { _, _ ->
+                garde("", "", "")
+                dialogue.text = ""
+                bilan.clear()
+                coupe()   // la conversation en cours contient encore ce qu'il doit oublier
+                montre()
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
     }
 
     // ------------------------------------------------------------ le robot
@@ -552,10 +603,13 @@ class MainActivity : Activity() {
             setOnClickListener { proposeVoix() }
         }
         bilanBouton = Button(this).apply {
-            text = "Bilan"
+            text = "Plus"
             isAllCaps = false
             setOnClickListener {
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("bilan", bilan))
+                AlertDialog.Builder(context).setItems(arrayOf("Ce qu'il retient", "Copier le bilan")) { _, i ->
+                    if (i == 0) montreMemoire()
+                    else getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("bilan", bilan))
+                }.show()
             }
         }
         robotBouton = Button(this).apply { isAllCaps = false; setOnClickListener { proposeRobot() } }

@@ -4,6 +4,9 @@
 
 *Robot guide: part 2, the electronics and the robot. It works on its own, no PC needed.*
 
+> These are the original simulators. To test the remote and the brain on a virtual
+> robot, see [guide 08, extended simulator](08-extended-simulator.md).
+
 Goal: try gaits, poses and emotes without the robot. Both simulators reuse
 the real robot code (`robot/config.py`, `ik.py`, `gait.py`, `fk.py`), so a
 change in `config.py` shows up in the simulation.

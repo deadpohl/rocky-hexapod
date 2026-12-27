@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!-- Rocky hexapod -- by DeadPohl (https://www.instagram.com/_deadpohl_) -->
+<!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rocky, extended simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/sim/web/base.css">
+<style>
+  #status { top:12px; left:12px; width:288px; }
+  #status h1 { font-size:15px; font-weight:650; margin-bottom:6px; }
+  #name-field { background:#2a2f38; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font:inherit; width:112px; margin:4px 0; user-select:text; -webkit-user-select:text; }
+  #name-field:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 12px; }
+  dt { color:var(--dim); } dt, dd { white-space:nowrap; } dd { overflow:hidden; text-overflow:ellipsis; text-align:right; font-variant-numeric:tabular-nums; }
+  #studios { display:grid; gap:4px; margin-top:8px; padding-top:8px; border-top:1px solid var(--line); }
+  #senses { top:12px; right:12px; width:280px; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+  #senses figure { position:relative; }
+  #cam { width:100%; aspect-ratio:4/3; background:#000; border-radius:6px; display:block; }
+  #eye { width:76px; height:76px; border-radius:50%; background:#000; position:absolute; right:6px; bottom:6px; border:2px solid var(--line); }
+  #controls { left:12px; right:12px; bottom:12px; margin:0 auto; width:fit-content; display:flex; gap:16px; align-items:center; }
+  .stick { width:112px; height:112px; border-radius:50%; background:#262b34; border:1px solid var(--line); position:relative; touch-action:none; flex:none; cursor:grab; }
+  .stick i { position:absolute; width:44px; height:44px; left:33px; top:33px; border-radius:50%; background:#566070; pointer-events:none; }
+  .stick span { position:absolute; left:0; right:0; bottom:-1px; text-align:center; color:var(--dim); font-size:11px; pointer-events:none; }
+  #buttons { display:grid; gap:6px; }
+  .pick { display:flex; gap:6px; min-width:0; } .pick select { min-width:0; flex:1; max-width:none; }
+  #play { padding:0 9px; } #play svg { width:12px; height:12px; display:block; fill:currentColor; }
+  #play .busy, #play:disabled .go { display:none; } #play:disabled .busy { display:inline; }
+  #lost { inset:0; border:0; border-radius:0; display:none; place-content:center; text-align:center; background:#14161ad9; font-size:18px; z-index:5; }
+  @media (max-width:1000px) { #controls { flex-wrap:wrap; justify-content:center; } }
+  @media (max-width:680px) { #senses { width:196px; } #status { width:250px; font-size:12px; } #buttons { order:3; } button { padding:5px 7px; font-size:12px; } kbd { display:none; } }
+  /* Phone held sideways: a stick under each thumb, the essential buttons between them */
+  @media (max-height:520px) {
+    #status { display:none; } #senses { width:128px; padding:6px; } #senses .row, #senses .group { display:none; } #eye { width:42px; height:42px; }
+    #controls { width:auto; flex-wrap:nowrap; justify-content:space-between; background:none; border:0; padding:0; align-items:flex-end; }
+    #buttons { order:0; } #buttons .group { justify-content:center; } #buttons .group:nth-child(n+2) { display:none; } kbd { display:none; }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "/sim/web/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<section class="panel" id="status">
+  <h1 data-t="title"></h1>
+  <label class="row"><span data-t="language"></span>
+    <select id="lang"><option value="fr">🇫🇷 Français</option><option value="en">🇬🇧 English</option></select></label>
+  <label class="row" data-title="name_help"><span data-t="name"></span><input id="name-field" maxlength="24" autocomplete="off" spellcheck="false"></label>
+  <label class="row" data-title="config_help"><span data-t="config"></span><select id="config"></select></label>
+  <dl>
+    <dt data-t="body"></dt><dd id="s-body"></dd>
+    <dt data-t="brain"></dt><dd id="s-brain"></dd>
+    <dt data-t="gait"></dt><dd id="s-gait"></dd>
+    <dt data-t="height"></dt><dd id="s-height"></dd>
+    <dt data-t="tilt"></dt><dd id="s-tilt"></dd>
+    <dt data-t="slip"></dt><dd id="s-slip"></dd>
+    <dt data-t="travel"></dt><dd id="s-travel"></dd>
+    <dt data-t="tof" class="tof" hidden></dt><dd id="s-tof" class="tof" hidden></dd>
+    <dt data-t="pad"></dt><dd id="s-pad"></dd>
+  </dl>
+  <div id="studios"><a href="/sim/studio" data-t="studio"></a><a href="/sim/emote-studio" data-t="emote_studio"></a></div>
+</section>
+
+<section class="panel" id="senses">
+  <figure><canvas id="cam" width="640" height="480"></canvas><img id="eye" alt=""></figure>
+  <label class="row"><span data-t="camera"></span>
+    <select id="source"><option value="room" data-t="cam_room"></option><option value="webcam" data-t="cam_webcam"></option></select></label>
+  <label class="row"><span data-t="person"></span>
+    <select id="person"><option value="none" data-t="p_none"></option><option value="figure" data-t="p_figure"></option><option value="webcam" data-t="p_webcam"></option></select></label>
+  <div class="row"><label for="emote" data-t="emote"></label>
+    <span class="pick"><select id="emote"></select><button id="play" class="main"><svg viewBox="0 0 12 12" aria-hidden="true"><path class="go" d="M2.5 1v10l8-5z"/><path class="busy" d="M2 1h3v10H2zM7 1h3v10H7z"/></svg></button></span></div>
+  <div class="group"><button id="follow" class="on" data-t="follow"></button><button id="reset" data-t="reset"></button></div>
+</section>
+
+<section class="panel" id="controls">
+  <div class="stick" id="left"><i></i><span data-t="walk"></span></div>
+  <div id="buttons"></div>
+  <div class="stick" id="right"><i></i><span data-t="turn"></span></div>
+</section>
+
+<div class="panel" id="toast" role="status"></div>
+<div class="panel" id="lost" data-t="lost"></div>
+<script type="module" src="/sim/web/app.js"></script>
+</body>
+</html>

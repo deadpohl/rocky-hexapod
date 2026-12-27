@@ -70,18 +70,23 @@ object Ordres {
     fun veutVoir(phrase: String) = VOIR.containsMatchIn(simplifie(phrase))
 
     /** nom : celui qu'on lui a donné, pour « Choupi, danse ». */
-    fun lis(phrase: String, nom: String = ""): Ordre? = forme(phrase, nom)
-        // « Tu es relié au simulateur, regarde à gauche » : l'ordre est souvent à la fin
-        ?: phrase.split(',', '.', '!', '?', ';').lastOrNull { it.isNotBlank() }?.let { forme(it, nom) }
-
-    private fun forme(phrase: String, nom: String): Ordre? {
-        var t = simplifie(phrase)
+    fun lis(phrase: String, nom: String = ""): Ordre? {
+        var t = simplifie(phrase).replace(" un peu", "")
         val n = simplifie(nom)
         if (n.isNotEmpty()) t = t.removePrefix("$n ").removeSuffix(" $n")
         for (essai in 0..1) {
-            FORMES.firstOrNull { (_, f) -> f.matches(t) }?.let { return it.first }
+            exact(t)?.let { return it }
             t = "$t ".replace(AVANT, "").trim().replace(APRES, "")
         }
+        // « ça marche va à gauche » : la reconnaissance oublie souvent la virgule. Deux mots au moins, et pas « il va à gauche »
+        val mots = t.split(" ")
+        for (i in 1..mots.size - 2)
+            if (mots[i] in DEBUTS && mots[i - 1] !in SUJETS) exact(mots.drop(i).joinToString(" "))?.let { return it }
         return null
     }
+
+    private fun exact(t: String) = FORMES.firstOrNull { (_, f) -> f.matches(t) }?.first
+
+    private val DEBUTS = setOf("va", "tourne", "leve", "couche", "regarde", "fais", "dis", "tape", "balance", "defends", "retourne", "arrete")
+    private val SUJETS = setOf("ne", "n", "il", "elle", "on", "je", "j", "tu", "qui", "se", "me", "m", "ca", "nous", "vous", "que", "lui", "te", "t")
 }

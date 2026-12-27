@@ -53,6 +53,13 @@ class Memoire(private val fichier: File) {
             change(nom, prenoms.filterNot { it.equals(n, true) } + n, faits)
             return if (connu) "Oui, tu es $n, je m'en souviens !" else "Enchanté, $n ! Je m'en souviendrai."
         }
+        (CEST_MOI.find(p) ?: MOI_CEST.find(p))?.let { m ->
+            val n = m.groupValues[1]
+            if (simplifie(n) !in PAS_UN_NOM) {
+                change(nom, prenoms.filterNot { it.equals(n, true) } + n, faits)
+                return "Bien sûr, tu es $n !"
+            }
+        }
         val fait = RETIENS.find(p)?.groupValues?.get(1) ?: FAIT.find(p)?.value ?: return null
         change(nom, prenoms, faits.filterNot { it.equals(fait, true) } + fait.trimEnd('.', '!', ' '))
         return null
@@ -78,15 +85,19 @@ class Memoire(private val fichier: File) {
             Regex("(?i)(?<![\\p{L}'])$a" + if (a.endsWith("'")) "" else "(?!\\p{L})") to b }
         const val PRENOMS = 5
         const val FAITS = 8
-        const val LONGUEUR = 80
+        const val LONGUEUR = 140
         private const val MOT = "([\\p{L}-]{2,20})"
         private val QUESTION = Regex("(?i)\\b(?:comment|est-ce que|quel(?:le)?s?|qui est|pourquoi|combien)\\b")
         private val LUI = Regex("(?i)\\b(?:tu t'appelles?|tu t'appelleras|je t'appelle|(?:je vais|on va) t'appeler|ton (?:nom|prénom),? (?:c'est|est|sera))(?: maintenant| désormais)? $MOT")
         private val MOI = Regex("(?i)\\b(?:je m'appelle|moi,? c'est|mon (?:nom|prénom),? (?:c'est|est))(?: maintenant)? $MOT")
+        // La reconnaissance met une majuscule aux prénoms : « c'est moi Léo », « Léo c'est moi »
+        private val CEST_MOI = Regex("\\b[Cc]'est moi,? (\\p{Lu}[\\p{L}-]{1,19})\\b")
+        private val MOI_CEST = Regex("(?:^|[ ,])(\\p{Lu}[\\p{L}-]{1,19}),? c'est moi\\b")
         private val RETIENS = Regex("(?i)\\b(?:retiens|souviens-toi|n'oublie pas|rappelle-toi)(?: bien)? que (.{3,})")
         private val FAIT = Regex("(?i)(?:\\b(?:mon|ma|mes|le|la|les|il|elle|ils|elles)\\b[^.?!]*\\bs'appell(?:e|ent)\\b.*" +
             "|\\bj'ai (?:un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|\\d+) (?!question|idée|problème|peu|truc|doute|secret).*" +
             "|\\bj'habite .*|\\bj'(?:aime|adore|déteste) .*|\\bje n'aime pas .*|\\bmes? (?:chats?|chiens?|amis?|copains?|copines?),? (?:c'est|est|sont) .*" +
+            "|\\b(?:il y a )?\\p{L}+,? (?:qui )?a (?:\\d+|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize) ans\\b.*" +
             "|\\bmon anniversaire .*|\\bc'est (?:bien )?moi qui .*)")
         private val PAS_UN_NOM = setOf("pas", "comme", "plus", "bien", "aussi", "encore", "maintenant", "desormais", "le", "la", "un", "une",
             "moi", "toi", "lui", "mon", "ma", "vraiment", "juste", "qui", "que", "quand", "si", "ca", "tout", "tres")

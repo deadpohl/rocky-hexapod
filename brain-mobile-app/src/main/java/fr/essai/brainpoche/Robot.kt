@@ -16,6 +16,8 @@ import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 
 /** Où est le robot : « 192.168.1.20 », avec ou sans port (8000 par défaut). */
 data class Adresse(val hote: String, val port: Int = 8000) {
@@ -49,6 +51,7 @@ class Robot(private val change: () -> Unit) {
     private val rythme = Executors.newSingleThreadScheduledExecutor { Thread(it, "robot").apply { isDaemon = true } }
     private val gestes = Executors.newSingleThreadExecutor { Thread(it, "gestes").apply { isDaemon = true } }
     @Volatile private var prise: WebSocket? = null
+    private val enCours = AtomicInteger()
     @Volatile private var geste = 0            // change à chaque nouvel ordre : l'ancien s'arrête
     @Volatile private var marche = false       // lu dans la télémétrie, seulement pendant qu'un geste attend
     @Volatile private var attendImmobile = false
@@ -158,20 +161,54 @@ class Robot(private val change: () -> Unit) {
 
     /** Lance l'ordre, sans attendre. Rend null, ou ce qui l'empêche. */
     fun fais(o: Ordre): String? {
+        empeche(o)?.let { return it }
+        if (o == Ordre.STOP) { stop(); return null }
+        val g = ++geste
+        lance(g) { bouge(o, g) }
+        return null
+    }
+
+    /** Ce qui empêche ce geste maintenant, ou null. */
+    fun empeche(o: Ordre): String? {
         val e = etat
         when {
             !e.relie -> return "Je ne suis pas relié à mon corps."
-            o == Ordre.STOP -> { stop(); return null }
+            o == Ordre.STOP -> return null
             !e.arme -> return "L'arrêt d'urgence est mis. Il faut d'abord me réarmer."
             o == Ordre.LEVE && e.debout -> return "Je suis déjà debout."
             o == Ordre.COUCHE && !e.debout -> return "Je suis déjà couché."
             !o.libre && !e.debout -> return "Je suis couché. Demande-moi d'abord de me lever."
             !o.libre && !e.autonome -> return "Donne-moi d'abord la main, sur la manette ou dans le simulateur."
         }
-        val g = ++geste
-        gestes.execute { if (g == geste) runCatching { bouge(o, g) } }
         return null
     }
+
+    /** Vrai tant qu'un geste n'est pas fini. */
+    val occupe get() = enCours.get() > 0 || maintenant() < calmeA
+
+    private fun lance(g: Int, action: () -> Unit) {
+        enCours.incrementAndGet()
+        gestes.execute {
+            try { if (g == geste) action() } catch (_: Exception) { } finally { enCours.decrementAndGet() }
+        }
+    }
+
+    /** Attend la fin du geste en cours. Si encore() devient faux, l'arrête. Rend vrai s'il est allé au bout. */
+    fun attends(encore: () -> Boolean): Boolean {
+        val g = geste
+        val fini = gestes.submit { immobile(g) }
+        while (!fini.isDone) {
+            if (!encore()) { stop(); return false }
+            Thread.sleep(50)
+        }
+        return g == geste
+    }
+
+    /** Tourne de tant de degrés (à droite si positif), ou marche. Sans attendre : voir attends(). */
+    fun tourne(degres: Double) = (++geste).let { g -> lance(g) {
+        roule(g, ((abs(degres) - ELAN_DEGRES) / DEGRES_PAR_S * 1000).toLong().coerceIn(150, 7500), rx = if (degres > 0) 1.0 else -1.0)
+    } }
+    fun marche(metres: Double) = (++geste).let { g -> lance(g) { roule(g, (metres / METRES_PAR_S * 1000).toLong().coerceIn(400, 3000), ly = -0.6) } }
 
     private fun bouge(o: Ordre, g: Int) {
         when (o) {
@@ -190,7 +227,7 @@ class Robot(private val change: () -> Unit) {
             Ordre.DEFEND -> emote("defensive_aggressive", 6600, g)
             Ordre.DANSE -> danse("hula", g)
             Ordre.BALANCE -> danse("sway", g)
-            Ordre.RIT -> { immobile(g); if (va(g)) { envoie("rocky_laugh"); occupe(2000) } }
+            Ordre.RIT -> { immobile(g); if (va(g)) { envoie("rocky_laugh"); retient(2000) } }
             Ordre.HAUT -> { immobile(g); if (va(g)) { envoie("rocky_look", "tilt" to 1.0); nezLeve = true } }
             Ordre.VERS_GAUCHE -> regarde(-0.8, g)
             Ordre.VERS_DROITE -> regarde(0.8, g)
@@ -224,17 +261,17 @@ class Robot(private val change: () -> Unit) {
         if (!va(g)) return
         envoie("rocky_dance", "style" to style, "period" to 2.0, "amp" to 1.0)
         val fin = maintenant() + DANSE_MS
-        occupe(DANSE_MS)
+        retient(DANSE_MS)
         while (maintenant() < fin && va(g)) Thread.sleep(50)
         envoie("rocky_dance")
-        occupe(RETOUR_MS)
+        retient(RETOUR_MS)
     }
 
     /** duree : mesurée dans le simulateur, avec un peu de marge. */
     private fun emote(nom: String, duree: Long, g: Int) {
         nezDroit()
         immobile(g)
-        if (va(g)) { envoie("rocky_emote", "name" to nom); occupe(duree) }
+        if (va(g)) { envoie("rocky_emote", "name" to nom); retient(duree) }
     }
 
     /** Le corps pivote sur ses pattes, puis revient seul. */
@@ -252,10 +289,10 @@ class Robot(private val change: () -> Unit) {
         if (!nezLeve) return
         nezLeve = false
         envoie("rocky_look", "tilt" to 0.0)
-        occupe(RETOUR_MS)
+        retient(RETOUR_MS)
     }
 
-    private fun occupe(duree: Long) { calmeA = maintenant() + duree }
+    private fun retient(duree: Long) { calmeA = maintenant() + duree }
 
     /** Attend la fin du geste précédent : le robot ignore ce qu'on lui demande en marchant ou hors de sa pose neutre. */
     private fun immobile(g: Int) {
@@ -327,6 +364,10 @@ class Robot(private val change: () -> Unit) {
 
         const val BATTEMENT_MS = 1000L
         const val SILENCE_MS = 8000L     // comme le robot : au-delà, il reprend la main
+        // Mesurés dans le simulateur ; il finit son pas après le dernier ordre, d'où l'élan
+        const val DEGRES_PAR_S = 47.0
+        const val ELAN_DEGRES = 11.0
+        const val METRES_PAR_S = 0.14
         const val DANSE_MS = 12_000L
         const val REGARD_MS = 4000L
         const val RETOUR_MS = 2500L      // pour revenir en douceur à la pose neutre

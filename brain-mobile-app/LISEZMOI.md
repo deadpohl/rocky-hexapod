@@ -32,6 +32,11 @@ Les gestes se lancent par les boutons, même sans réveiller le modèle, ou à l
 bonjour », « tape du pied », « montre tes muscles », « lève-toi », « stop »... Ils sont reconnus par le code (`Ordres.kt`).
 « Stop » arrête la marche et la danse ; une emote commencée va jusqu'au bout. « Urgence » coupe les moteurs : il tombe.
 
+Les ordres s'enchaînent : « tourne à gauche, avance et décris ce que tu vois ». Pour « va vers la balle jaune », « viens vers moi »
+ou « cherche la porte » (sans avancer), il prend une image, demande au modèle où est l'objet, tourne ou avance un peu, et
+recommence jusqu'à 35 cm (`Pilote.kt`, deux minutes au plus). Toucher le gros bouton l'arrête. **Il ne voit ni les marches ni les
+petits obstacles : à n'essayer qu'au sol, sous surveillance.** Réglé dans le simulateur ; un vrai robot demandera un réglage.
+
 Le bouton « Son » choisit où sort la voix : le robot (port 8091) ou le téléphone. Si le robot ne la prend pas, elle sort du
 téléphone. L'œil montre s'il écoute, réfléchit ou parle. Le micro est encore celui du téléphone : le protocole actuel
 ([docs/protocol.md](https://github.com/fbizot/macrocky/blob/full-test/docs/protocol.md)) n'a pas de micro côté robot.
@@ -41,7 +46,12 @@ téléphone. L'œil montre s'il écoute, réfléchit ou parle. Le micro est enco
 « Qu'est-ce que tu vois ? », « regarde mon dessin », « c'est quoi ça ? » : l'app prend une seule image de la caméra du robot
 (port 8080), la montre dans la conversation et la donne au modèle. Rien n'est filmé en continu, et l'image n'est pas enregistrée.
 Dans le simulateur, la page `/sim` doit être ouverte : c'est elle qui filme, dans la pièce virtuelle ou avec la webcam.
-L'image compte pour 70 jetons, le plus petit budget du modèle. Essayé sur ordinateur, pas encore sur le téléphone.
+L'image compte pour 70 jetons, le plus petit budget du modèle. Sur le Pixel 8, il commence à répondre en 2,1 s en
+moyenne (six images), pour environ 50 J par échange.
+
+« Plus », puis « Curiosité » (éteinte au départ) : il regarde de lui-même après un déplacement, puis chaque minute. L'image est
+d'abord comparée à la précédente, sans le modèle, qui ne sert que si elle a changé. Il s'en souvient pour la question suivante et
+en parle au plus toutes les trois minutes. Dix minutes sans lui parler l'endorment, au lieu de deux.
 
 ## Ce qu'il retient
 

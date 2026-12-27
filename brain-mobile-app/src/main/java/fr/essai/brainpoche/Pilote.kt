@@ -1,0 +1,73 @@
+package fr.essai.brainpoche
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.tan
+
+/**
+ * Va vers un objet : une image, un petit déplacement, et on recommence. Sans Android ici, pour l'essayer avec le simulateur.
+ * Il ne voit pas les marches ni les petits obstacles : à n'utiliser qu'au sol, sous surveillance.
+ */
+class Pilote(
+    private val robot: Robot,
+    private val situe: (String, ByteArray) -> FloatArray?,
+    private val vu: (ByteArray) -> Unit,
+    private val reposMs: Long = 400,   // l'image de la caméra a un peu de retard sur le corps
+    private val encore: () -> Boolean,
+) {
+    enum class Fin { ARRIVE, FACE, INTROUVABLE, PERDU, SANS_CAMERA, COUPE }
+
+    fun va(but: But): Fin {
+        val debut = System.nanoTime()
+        var tours = 0          // regards sans le trouver, de suite
+        var cote = 1.0         // de quel côté chercher
+        var trouve = false
+        while (encore() && robot.etat.autonome && (System.nanoTime() - debut) / 1e9 < DUREE_S) {
+            Thread.sleep(reposMs)
+            val photo = robot.photo() ?: return Fin.SANS_CAMERA
+            vu(photo)
+            val boite = situe(but.objet, photo)
+            if (!encore()) return Fin.COUPE
+            if (boite == null) {
+                if (++tours > TOURS) return if (trouve) Fin.PERDU else Fin.INTROUVABLE
+                robot.tourne(cote * PAS_DE_RECHERCHE)
+            } else {
+                tours = 0
+                trouve = true
+                val angle = angle(boite)
+                cote = if (angle < 0) -1.0 else 1.0
+                val distance = distance(boite)
+                when {
+                    abs(angle) > PRECISION -> robot.tourne(angle)
+                    !but.marcher -> return Fin.FACE
+                    distance < ARRET_M -> return Fin.ARRIVE
+                    else -> robot.marche((distance - ARRET_M + 0.05).coerceIn(0.05, 0.4))
+                }
+            }
+            if (!robot.attends(encore)) return Fin.COUPE
+        }
+        return Fin.COUPE
+    }
+
+    companion object {
+        const val DUREE_S = 120.0
+        const val TOURS = 7                    // un tour complet
+        const val PAS_DE_RECHERCHE = 50.0
+        const val PRECISION = 14.0
+        const val ARRET_M = 0.35
+        private const val CHAMP = 113.0        // champ de vision horizontal de la caméra du robot, en degrés
+        private const val HAUTEUR_M = 0.13     // de la caméra au sol, debout
+        private val LARGE = tan(CHAMP / 2 * PI / 180)
+
+        /** Degrés à tourner pour avoir l'objet en face, à droite si positif. */
+        fun angle(b: FloatArray): Double = atan(((b[0] + b[2]) / 2 - 0.5) * 2 * LARGE) * 180 / PI
+
+        /** D'après l'endroit où il touche le sol ; un objet qui remplit l'image est tout près. */
+        fun distance(b: FloatArray): Double {
+            if (b[2] - b[0] > 0.6f || b[3] > 0.97f) return 0.0
+            val sous = (b[3] - 0.5) * 2 * LARGE * 0.75
+            return if (sous <= 0.03) 4.0 else HAUTEUR_M / sous
+        }
+    }
+}

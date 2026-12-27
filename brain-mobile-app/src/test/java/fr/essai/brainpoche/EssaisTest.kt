@@ -68,6 +68,8 @@ class EssaisTest {
         assertEquals("Enchanté, Camille ! Je m'en souviendrai.", m.apprend("I, je m’appelle Camille."))
         assertEquals("Enchanté, Léo ! Je m'en souviendrai.", m.apprend("Moi c'est Léo"))
         assertEquals("Oui, tu es Camille, je m'en souviens !", m.apprend("je m'appelle camille"))
+        assertEquals("Bien sûr, tu es Léo !", m.apprend("C’est moi Léo."))
+        assertEquals("Bien sûr, tu es Camille !", m.apprend("Camille c’est moi."))
         for (q in listOf("Comment tu t'appelles ?", "Tu ne t'appelles pas Bob", "tu t'appelles comment", "Tu te souviens de mon prénom?",
             "Est-ce que j'ai un nez ?", "J'ai une question", "J'ai faim", "Pourquoi le ciel est bleu ?")) assertNull(q, m.apprend(q))
         assertEquals("Choupi", m.nom); assertEquals(listOf("Léo", "Camille"), m.prenoms); assertEquals(emptyList<String>(), m.faits)
@@ -83,10 +85,44 @@ class EssaisTest {
         assertEquals(Ordre.DANSE, Ordres.lis("Choupi, danse !", "Choupi"))
         f.delete()
     }
+    @Test fun plans() {
+        fun g(vararg o: Ordre, suite: Boolean = false) = Plan(o.map { Geste(it) }, suite)
+        fun b(o: String, marcher: Boolean = true) = Plan(listOf(But(o, marcher)), false)
+        val attendus = mapOf(
+            "Regarde un peu sur la gauche et dis-moi ce que tu vois." to g(Ordre.VERS_GAUCHE, suite = true),
+            "Tourne sur la gauche et avance un peu et puis décris-moi ce que tu vois." to g(Ordre.GAUCHE, Ordre.AVANCE, suite = true),
+            "Ok, ça marche va à gauche." to g(Ordre.GAUCHE), "Alors avance," to g(Ordre.AVANCE),
+            "C’est parfait, allez maintenant, danse." to g(Ordre.DANSE), "Lève-toi, avance et danse !" to g(Ordre.LEVE, Ordre.AVANCE, Ordre.DANSE),
+            "Avance vers la balle jaune." to b("balle jaune"), "Est-ce que tu peux aller vers la porte ?" to b("porte"),
+            "Cherche la poubelle rouge" to b("poubelle rouge", false), "Approche-toi du carton" to b("carton"),
+            "Viens vers moi" to b("personne"), "Va jusqu’à la table s'il te plaît" to b("table"),
+            "Va vers la porte et danse" to Plan(listOf(But("porte", true), Geste(Ordre.DANSE)), false))
+        attendus.forEach { (q, p) -> assertEquals(q, p, Plans.lis(q)) }
+        for (q in listOf("Tu ne peux pas te déplacer encore.", "Elle va à gauche", "Raconte l'histoire d'un chat qui danse, et chante",
+            "Le dragon avance, puis il dort", "Cherche la réponse", "Ne danse pas", "Tu as combien de pattes ?", "On va travailler ensemble",
+            "Ah ouais j’oublie que tu ne sais pas encore bien marcher par toi-même.")) assertNull(q, Plans.lis(q))
+    }
+    @Test fun pilote() {
+        assertEquals(0.0, Pilote.angle(floatArrayOf(0.4f, 0.4f, 0.6f, 0.6f)), 0.01)
+        assertTrue(Pilote.angle(floatArrayOf(0.7f, 0.4f, 0.8f, 0.6f)) in 35.0..40.0)
+        val loin = Pilote.distance(floatArrayOf(0.48f, 0.4f, 0.52f, 0.53f))
+        val pres = Pilote.distance(floatArrayOf(0.4f, 0.3f, 0.6f, 0.7f))
+        assertTrue("$loin $pres", loin > 1.5 && pres < Pilote.ARRET_M)
+        assertEquals(0.0, Pilote.distance(floatArrayOf(0.1f, 0.2f, 0.9f, 0.6f)), 0.0)
+    }
+    @Test fun curiosite() {
+        val c = Curiosite()
+        assertTrue(c.moment(1000, false)); assertTrue(!c.moment(30_000, false)); assertTrue(!c.moment(31_000, true))
+        assertTrue(!c.moment(32_000, false)); assertTrue("à l'arrêt", c.moment(33_100, false)); assertTrue(!c.moment(60_000, false))
+        val a = IntArray(192) { 100 }
+        assertTrue(c.aChange(a)); assertTrue(!c.aChange(IntArray(192) { 104 })); assertTrue(c.aChange(IntArray(192) { if (it < 40) 180 else 100 }))
+        assertTrue(c.note("Je vois un chat.", 100_000)); assertTrue(!c.note("Je vois une tasse.", 200_000))
+        assertTrue("tasse" in c.souvenir(320_000)); assertEquals("", c.souvenir(320_000)); assertTrue(c.note("Je vois un lit.", 290_000))
+    }
     @Test fun voir() {
         for (q in listOf("Qu'est-ce que tu vois ?", "Alors est-ce que tu me vois là ?", "Est-ce que tu vois quelque chose avec la caméra ?",
             "Est-ce que tu peux me décrire ?", "Regarde mon dessin", "Combien de doigts ?", "C'est quoi ça ?")) {
-            assertNull(q, Ordres.lis(q)); assertTrue(q, Ordres.veutVoir(q))
+            assertNull(q, Plans.lis(q)); assertTrue(q, Ordres.veutVoir(q))
         }
         for (q in listOf("Au revoir !", "Pourquoi le ciel est bleu ?", "Raconte une histoire")) assertTrue(q, !Ordres.veutVoir(q))
         val image = byteArrayOf(-1, -40, 1, -1, 0, 2, -1, -39)

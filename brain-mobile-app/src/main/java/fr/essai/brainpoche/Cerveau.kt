@@ -83,6 +83,29 @@ class Cerveau(modele: File, cache: File, private val consigne: () -> String) : A
         return texte.toString()
     }
 
+    /** Où est l'objet dans l'image : gauche, haut, droite, bas, de 0 à 1 ; null s'il n'y est pas. Hors de la conversation. */
+    fun situe(objet: String, image: ByteArray): FloatArray? {
+        val r = seul("Détecte : $objet. Réponds seulement par le JSON [{\"box_2d\": [y1, x1, y2, x2]}], ou [] si ce n'est pas dans l'image.", image, 45)
+        val (y1, x1, y2, x2) = BOITE.find(r)?.groupValues?.drop(1)?.map { it.toInt() / 1000f } ?: return null
+        return floatArrayOf(x1, y1, x2, y2).takeIf { x2 > x1 && y2 > y1 }
+    }
+
+    /** Une question sur une image, sans rien laisser dans la conversation. */
+    fun seul(demande: String, image: ByteArray, longueur: Int): String {
+        if (annule) return ""
+        val c = moteur.createConversation(ConversationConfig(samplerConfig = SamplerConfig(topK = 1, topP = 1.0, temperature = 0.0),
+            maxOutputToken = longueur))
+        val principale = synchronized(verrou) { conversation.also { conversation = c } }   // pour qu'annule() la coupe
+        try {
+            return c.sendMessage(Contents.of(Content.ImageBytes(image), Content.Text(demande))).toString()
+        } catch (e: Exception) {
+            if (annule) return "" else throw e
+        } finally {
+            synchronized(verrou) { conversation = principale }
+            c.close()
+        }
+    }
+
     /** Après une réponse : si la mémoire est presque pleine, repart avec le dernier échange seulement. */
     fun range(question: String, reponse: String) {
         val c = conversation ?: return
@@ -103,5 +126,8 @@ class Cerveau(modele: File, cache: File, private val consigne: () -> String) : A
         moteur.close()
     }
 
-    private companion object { const val CONTEXTE = 1536 }
+    private companion object {
+        const val CONTEXTE = 1536
+        val BOITE = Regex("\\[\\s*(\\d{1,4})\\s*,\\s*(\\d{1,4})\\s*,\\s*(\\d{1,4})\\s*,\\s*(\\d{1,4})\\s*]")
+    }
 }

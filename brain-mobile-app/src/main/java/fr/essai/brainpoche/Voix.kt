@@ -5,17 +5,27 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.SystemClock
+import com.k2fsa.sherpa.onnx.GeneratedAudio
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
+/** Les voix proposées. Pierre est un modèle Piper ; les autres partagent un seul modèle, Supertonic 3. */
+enum class Choix(val nom: String, val numero: Int) {
+    PIERRE("Pierre (la plus légère)", 1),
+    F1("Femme 1", 0), F2("Femme 2", 1), F3("Femme 3", 2), F4("Femme 4", 3), F5("Femme 5", 4),
+    M1("Homme 1", 5), M2("Homme 2", 6), M3("Homme 3", 7), M4("Homme 4", 8), M5("Homme 5", 9),
+}
+
 /** La voix : une phrase est préparée pendant que la précédente se dit. */
-class Voix(contexte: Context) : AutoCloseable {
+class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
     private val synthese: OfflineTts
     private val piste: AudioTrack
     private val attente = LinkedBlockingQueue<Triple<Int, String, CountDownLatch?>>()
@@ -27,12 +37,21 @@ class Voix(contexte: Context) : AutoCloseable {
     private var ecrits = 0L   // échantillons confiés à la piste depuis le dernier vidage
 
     init {
-        val donnees = File(contexte.filesDir, "espeak-ng-data")
-        copie(contexte, "voix/espeak-ng-data", donnees)
-        synthese = OfflineTts(contexte.assets, OfflineTtsConfig(model = OfflineTtsModelConfig(
-            vits = OfflineTtsVitsModelConfig(model = "voix/voix.onnx", tokens = "voix/tokens.txt", dataDir = donnees.path),
-            numThreads = 2,
-        )))
+        val modele = if (choix == Choix.PIERRE) {
+            val donnees = File(contexte.filesDir, "espeak-ng-data")
+            copie(contexte, "voix/espeak-ng-data", donnees)
+            OfflineTtsModelConfig(vits = OfflineTtsVitsModelConfig(model = "voix/voix.onnx", tokens = "voix/tokens.txt",
+                dataDir = donnees.path), numThreads = 2)
+        } else OfflineTtsModelConfig(supertonic = OfflineTtsSupertonicModelConfig(
+            durationPredictor = "voix10/duration_predictor.int8.onnx",
+            textEncoder = "voix10/text_encoder.int8.onnx",
+            vectorEstimator = "voix10/vector_estimator.int8.onnx",
+            vocoder = "voix10/vocoder.int8.onnx",
+            ttsJson = "voix10/tts.json",
+            unicodeIndexer = "voix10/unicode_indexer.bin",
+            voiceStyle = "voix10/voice.bin",
+        ), numThreads = 2)
+        synthese = OfflineTts(contexte.assets, OfflineTtsConfig(model = modele))
         val taux = synthese.sampleRate()
         piste = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -78,7 +97,7 @@ class Voix(contexte: Context) : AutoCloseable {
             }
             if (t != tour) continue
             try {
-                val son = synthese.generate(phrase, sid = 1, speed = 1.12f)   // le narrateur « Pierre »
+                val son = fabrique(Lettres.dis(phrase))
                 joue(t, son.samples)
                 joue(t, FloatArray(son.sampleRate / 7))
             } catch (e: Exception) {
@@ -86,6 +105,11 @@ class Voix(contexte: Context) : AutoCloseable {
             }
         }
     }
+
+    private fun fabrique(texte: String): GeneratedAudio =
+        if (choix == Choix.PIERRE) synthese.generate(texte, sid = choix.numero, speed = 1.12f)
+        else synthese.generateWithConfig(texte, GenerationConfig(sid = choix.numero, speed = 1.05f, numSteps = 8,
+            extra = mapOf("lang" to "fr")))
 
     private fun joue(t: Int, son: FloatArray) {
         if (t != tour) return

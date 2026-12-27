@@ -2,6 +2,7 @@ package fr.essai.brainpoche
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -41,6 +42,8 @@ class MainActivity : Activity() {
     private lateinit var bouton: Button
     private lateinit var secondaire: Button
     private lateinit var bilanBouton: Button
+    private lateinit var voixBouton: Button
+    private var choix = Choix.PIERRE
 
     private var phase = Phase.DORT
     private var arret: String? = null          // pourquoi le gardien a tout coupé
@@ -56,6 +59,7 @@ class MainActivity : Activity() {
         gardien = Gardien(this)
         modele = Modele(this)
         bilan.append("${Build.MODEL}, Android ${Build.VERSION.RELEASE}, processeur 4 fils\n")
+        choix = Choix.entries.firstOrNull { it.name == getPreferences(MODE_PRIVATE).getString("voix", null) } ?: Choix.F1
         dessine()
     }
 
@@ -141,13 +145,14 @@ class MainActivity : Activity() {
         message = ""
         dernierUsage = SystemClock.elapsedRealtime()
         val t = tour
+        val choisie = choix
         travail.execute {
             try {
                 if (t != tour) return@execute
                 val mesure = gardien.Mesure()
                 try {
                     if (oreille == null) oreille = Oreille(assets)
-                    if (voix == null) voix = Voix(applicationContext)
+                    if (voix == null) voix = Voix(applicationContext, choisie)
                     if (cerveau == null) cerveau = Cerveau(modele.fichier, cacheDir,
                         assets.open("consigne.txt").bufferedReader().use { it.readText().trim() })
                 } catch (e: Throwable) { mesure.termine(); throw e }
@@ -174,6 +179,46 @@ class MainActivity : Activity() {
                 phase = if (cerveau == null) Phase.DORT else Phase.PRET
             }
             montre()
+        }
+    }
+
+    // ------------------------------------------------------------ la voix
+
+    private fun proposeVoix() {
+        AlertDialog.Builder(this)
+            .setTitle("Choisir la voix")
+            .setSingleChoiceItems(Choix.entries.map { it.nom }.toTypedArray(), choix.ordinal) { fenetre, i ->
+                fenetre.dismiss()
+                changeVoix(Choix.entries[i])
+            }
+            .show()
+    }
+
+    private fun changeVoix(nouvelle: Choix) {
+        if (phase != Phase.PRET && phase != Phase.DORT) return   // l'état a pu changer pendant le choix
+        choix = nouvelle
+        getPreferences(MODE_PRIVATE).edit().putString("voix", nouvelle.name).apply()
+        bilan.append("voix : ${nouvelle.nom}\n")
+        if (phase == Phase.DORT) { montre(); return }   // elle servira au prochain réveil
+        phase = Phase.REVEIL
+        montre()
+        val t = tour
+        travail.execute {
+            try {
+                if (t != tour) return@execute
+                voix?.let { voix = null; it.close() }
+                val v = Voix(applicationContext, nouvelle)
+                voix = v
+                v.dis("Bonjour ! Voilà ma nouvelle voix. Est-ce qu'elle te plaît ?")
+                v.attends()
+                runOnUiThread {
+                    if (t == tour) { phase = Phase.PRET; dernierUsage = SystemClock.elapsedRealtime() }
+                    montre()
+                }
+            } catch (e: Throwable) {
+                libere()
+                panne("La voix n'a pas pu changer", e, t)
+            }
         }
     }
 
@@ -294,6 +339,8 @@ class MainActivity : Activity() {
                 else -> ""
             }
         }
+        voixBouton.text = "Voix : ${choix.nom.substringBefore(" (")}"
+        voixBouton.isEnabled = phase == Phase.PRET || phase == Phase.DORT
         val finie = modele.present() && gardien.limites.seanceFinie(gardien.etat())
         secondaire.visibility = if (finie || phase == Phase.TELECHARGE) View.VISIBLE else View.GONE
         secondaire.text = if (finie) "Nouvelle séance" else "Annuler"
@@ -336,6 +383,10 @@ class MainActivity : Activity() {
                 surveille(); montre()
             }
         }
+        voixBouton = Button(this).apply {
+            isAllCaps = false
+            setOnClickListener { proposeVoix() }
+        }
         bilanBouton = Button(this).apply {
             text = "Copier le bilan"
             isAllCaps = false
@@ -359,7 +410,8 @@ class MainActivity : Activity() {
             addView(info, LinearLayout.LayoutParams(large, juste))
             addView(bouton, LinearLayout.LayoutParams((190 * d).toInt(), (190 * d).toInt()).apply { setMargins(0, marge, 0, marge) })
             addView(secondaire, LinearLayout.LayoutParams(juste, juste))
-            addView(bilanBouton, LinearLayout.LayoutParams(juste, juste))
+            addView(LinearLayout(context).apply { addView(voixBouton); addView(bilanBouton) },
+                LinearLayout.LayoutParams(juste, juste))
         })
     }
 

@@ -15,11 +15,12 @@ class Phrases(private val dire: (String) -> Unit) {
 
     fun termine() = sors(tampon.length)
 
+    // Une phrase très courte (« Oui ! ») attend la suivante : seule, elle est mal prononcée.
     private fun coupe(): Int? {
         for (i in 0 until tampon.length - 1) {
             if (!tampon[i + 1].isWhitespace()) continue
             val c = tampon[i]
-            if (c in ".!?…" && i >= 2) return i + 1
+            if (c in ".!?…" && i >= COURT) return i + 1
             // La toute première phrase peut partir à une virgule : on entend la voix plus tôt.
             if (premiere && c in ",;:" && i >= 30) return i + 1
         }
@@ -34,4 +35,6 @@ class Phrases(private val dire: (String) -> Unit) {
             dire(phrase)
         }
     }
+
+    private companion object { const val COURT = 12 }
 }

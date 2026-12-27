@@ -8,13 +8,15 @@ comprises. Vitesse, chauffe et consommation n'ont pas encore été relevées. Pa
 
 ## Installer
 
-1. Construisez l'app (plus bas), mettez l'APK (220 Mo) sur le téléphone et ouvrez-le. Android demande d'autoriser
+1. Construisez l'app (plus bas), mettez l'APK (360 Mo) sur le téléphone et ouvrez-le. Android demande d'autoriser
    l'installation depuis cette source : acceptez, puis retirez l'autorisation ensuite si vous voulez.
 2. En Wi-Fi, appuyez sur « Télécharger le modèle » (2,5 Go, prévoir 3,5 Go libres). Le téléphone peut être branché.
 3. Débranchez-le. « Réveiller », puis gardez le bouton appuyé en parlant.
 
 Le premier réveil est plus long : un fichier de travail (0,8 Go) est préparé, une seule fois.
 Permissions : le micro (au premier appui) et internet (pour ce téléchargement). Désinstaller l'app efface tout.
+
+Le bouton « Voix » change la voix. Les nombres sont écrits en lettres avant d'être lus (`Lettres.kt`).
 
 ## Ce qui protège la batterie
 
@@ -32,8 +34,9 @@ Permissions : le micro (au premier appui) et internet (pour ce téléchargement)
 |---|---|---|
 | Réflexion | Gemma 4 E2B, avec LiteRT-LM 0.21.0, sur le processeur | Apache 2.0 |
 | Écoute | Kroko français, avec sherpa-onnx 1.13.8 (Apache 2.0) | voir https://huggingface.co/Banafo/Kroko-ASR |
-| Voix | Piper, « Pierre » (UPMC) | CC BY-SA 4.0 |
-| Prononciation | espeak-ng, inclus dans sherpa-onnx | GPL 3 : à revoir avant de distribuer l'app |
+| Voix 1 | Piper, « Pierre » (UPMC), la plus légère | CC BY-SA 4.0 |
+| Voix 2 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), cinq femmes et cinq hommes, environ trois fois plus de calcul | OpenRAIL-M |
+| Prononciation de Pierre | espeak-ng, inclus dans sherpa-onnx | GPL 3 : à revoir avant de distribuer l'app |
 | Calculs simples | `Calcul.kt` : le modèle se trompe sur 7 fois 8 | |
 
 Le processeur, car LiteRT-LM a des pannes signalées avec la puce graphique des Pixel 8

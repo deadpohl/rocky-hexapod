@@ -51,10 +51,17 @@ enum class Choix(val nom: String, val famille: Famille, val numero: Int = 0, val
     }
 
     companion object {
-        /** Les voix que cette construction contient : les timbres de Rocky ne sont pas dans le dépôt public. */
+        /** Les voix que cette construction contient (Supertonic et les timbres de Rocky sont facultatifs). */
         fun presentes(assets: AssetManager): List<Choix> {
             val timbres = assets.list("voixk/timbres").orEmpty().toSet()
-            return entries.filter { it.famille != Famille.KYUTAI || "${it.timbre}.pcm" in timbres }
+            val supertonic = assets.list("voix10").orEmpty().isNotEmpty()
+            return entries.filter {
+                when (it.famille) {
+                    Famille.KYUTAI -> "${it.timbre}.pcm" in timbres
+                    Famille.SUPERTONIC -> supertonic
+                    Famille.PIPER -> true
+                }
+            }
         }
     }
 }

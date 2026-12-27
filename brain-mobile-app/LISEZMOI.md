@@ -8,7 +8,7 @@ comprises. Vitesse, chauffe et consommation n'ont pas encore été relevées. Pa
 
 ## Installer
 
-1. Construisez l'app (plus bas), mettez l'APK (530 Mo) sur le téléphone et ouvrez-le. Android demande d'autoriser
+1. Construisez l'app (plus bas), mettez l'APK (390 Mo) sur le téléphone et ouvrez-le. Android demande d'autoriser
    l'installation depuis cette source : acceptez, puis retirez l'autorisation ensuite si vous voulez.
 2. En Wi-Fi, appuyez sur « Télécharger le modèle » (2,5 Go, prévoir 3,5 Go libres). Le téléphone peut être branché.
 3. Débranchez-le. « Réveiller », puis gardez le bouton appuyé en parlant.
@@ -35,7 +35,7 @@ Le bouton « Voix » change la voix. Les nombres sont écrits en lettres avant d
 | Réflexion | Gemma 4 E2B, avec LiteRT-LM 0.21.0, sur le processeur | Apache 2.0 |
 | Écoute | Kroko français, avec sherpa-onnx 1.13.8 (Apache 2.0) | voir https://huggingface.co/Banafo/Kroko-ASR |
 | Voix 1 | Piper, « Pierre » (UPMC), la plus légère | CC BY-SA 4.0 |
-| Voix 2 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), cinq femmes et cinq hommes, environ trois fois plus de calcul | OpenRAIL-M |
+| Voix 2 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), cinq femmes et cinq hommes, environ trois fois plus de calcul. Facultatif : sans le dossier `voix10`, l'app fait 145 Mo de moins | OpenRAIL-M |
 | Voix 3 | [Pocket TTS français](https://huggingface.co/kyutai/pocket-tts) de Kyutai, export ONNX de [stephvax](https://huggingface.co/stephvax/pocket-tts-onnx), environ huit fois plus de calcul que Pierre | CC BY 4.0 |
 | Timbres de la voix 3 | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices), voix d'adultes, rendues plus aiguës pour les voix jeunes | Estelle : CC0 ; autres : CC BY 4.0 (CML-TTS) |
 | Voix « Rocky » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Ces timbres ne sont pas dans le dépôt ; sans eux, l'app se construit sans ces deux voix | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |

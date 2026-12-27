@@ -1,6 +1,7 @@
 package fr.essai.brainpoche
 
 import android.content.Context
+import android.content.res.AssetManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -10,24 +11,59 @@ import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsPocketModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** Les voix proposées. Pierre est un modèle Piper ; les autres partagent un seul modèle, Supertonic 3. */
-enum class Choix(val nom: String, val numero: Int) {
-    PIERRE("Pierre (la plus légère)", 1),
-    F1("Femme 1", 0), F2("Femme 2", 1), F3("Femme 3", 2), F4("Femme 4", 3), F5("Femme 5", 4),
-    M1("Homme 1", 5), M2("Homme 2", 6), M3("Homme 3", 7), M4("Homme 4", 8), M5("Homme 5", 9),
+enum class Famille { PIPER, SUPERTONIC, KYUTAI }
+
+/** Les voix proposées. numero : dans le modèle ; timbre : l'enregistrement que les voix Kyutai imitent. */
+enum class Choix(val nom: String, val famille: Famille, val numero: Int = 0, val timbre: String = "") {
+    ESTELLE("Estelle", Famille.KYUTAI, timbre = "estelle"),
+    JEUNE("Estelle jeune", Famille.KYUTAI, timbre = "estelle_jeune"),
+    ENFANT1("Enfant 1", Famille.KYUTAI, timbre = "enfant1"),
+    ENFANT2("Enfant 2", Famille.KYUTAI, timbre = "enfant2"),
+    CLAIRE("Très aiguë", Famille.KYUTAI, timbre = "claire"),
+    GARCON1("Garçon 1", Famille.KYUTAI, timbre = "garcon1"),
+    GARCON2("Garçon 2", Famille.KYUTAI, timbre = "garcon2"),
+    VIVE("Vive", Famille.KYUTAI, timbre = "vive"),
+    DOUCE("Douce", Famille.KYUTAI, timbre = "douce"),
+    POSEE("Posée", Famille.KYUTAI, timbre = "posee"),
+    ROCKY("Rocky d'origine", Famille.KYUTAI, timbre = "rocky"),
+    ROCKY_JEUNE("Rocky jeune", Famille.KYUTAI, timbre = "rocky_jeune"),
+    F1("Femme F1", Famille.SUPERTONIC, 0), F2("Femme F2", Famille.SUPERTONIC, 1), F3("Femme F3", Famille.SUPERTONIC, 2),
+    F4("Femme F4", Famille.SUPERTONIC, 3), F5("Femme F5", Famille.SUPERTONIC, 4),
+    M1("Homme M1", Famille.SUPERTONIC, 5), M2("Homme M2", Famille.SUPERTONIC, 6), M3("Homme M3", Famille.SUPERTONIC, 7),
+    M4("Homme M4", Famille.SUPERTONIC, 8), M5("Homme M5", Famille.SUPERTONIC, 9),
+    PIERRE("Pierre", Famille.PIPER, 1);
+
+    /** Le nom dans la liste, avec ce que la voix demande au téléphone. */
+    val etiquette get() = nom + when (famille) {
+        Famille.KYUTAI -> " (la plus lourde)"
+        Famille.SUPERTONIC -> " (moyenne)"
+        Famille.PIPER -> " (la plus légère)"
+    }
+
+    companion object {
+        /** Les voix que cette construction contient : les timbres de Rocky ne sont pas dans le dépôt public. */
+        fun presentes(assets: AssetManager): List<Choix> {
+            val timbres = assets.list("voixk/timbres").orEmpty().toSet()
+            return entries.filter { it.famille != Famille.KYUTAI || "${it.timbre}.pcm" in timbres }
+        }
+    }
 }
 
 /** La voix : une phrase est préparée pendant que la précédente se dit. */
 class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
     private val synthese: OfflineTts
     private val piste: AudioTrack
+    private val timbre: FloatArray?
     private val attente = LinkedBlockingQueue<Triple<Int, String, CountDownLatch?>>()
     @Volatile private var tour = 0
     @Volatile private var fini = false
@@ -37,21 +73,36 @@ class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
     private var ecrits = 0L   // échantillons confiés à la piste depuis le dernier vidage
 
     init {
-        val modele = if (choix == Choix.PIERRE) {
-            val donnees = File(contexte.filesDir, "espeak-ng-data")
-            copie(contexte, "voix/espeak-ng-data", donnees)
-            OfflineTtsModelConfig(vits = OfflineTtsVitsModelConfig(model = "voix/voix.onnx", tokens = "voix/tokens.txt",
-                dataDir = donnees.path), numThreads = 2)
-        } else OfflineTtsModelConfig(supertonic = OfflineTtsSupertonicModelConfig(
-            durationPredictor = "voix10/duration_predictor.int8.onnx",
-            textEncoder = "voix10/text_encoder.int8.onnx",
-            vectorEstimator = "voix10/vector_estimator.int8.onnx",
-            vocoder = "voix10/vocoder.int8.onnx",
-            ttsJson = "voix10/tts.json",
-            unicodeIndexer = "voix10/unicode_indexer.bin",
-            voiceStyle = "voix10/voice.bin",
-        ), numThreads = 2)
+        val modele = when (choix.famille) {
+            Famille.PIPER -> {
+                val donnees = File(contexte.filesDir, "espeak-ng-data")
+                copie(contexte, "voix/espeak-ng-data", donnees)
+                OfflineTtsModelConfig(vits = OfflineTtsVitsModelConfig(model = "voix/voix.onnx", tokens = "voix/tokens.txt",
+                    dataDir = donnees.path), numThreads = 2)
+            }
+            Famille.SUPERTONIC -> OfflineTtsModelConfig(supertonic = OfflineTtsSupertonicModelConfig(
+                durationPredictor = "voix10/duration_predictor.int8.onnx",
+                textEncoder = "voix10/text_encoder.int8.onnx",
+                vectorEstimator = "voix10/vector_estimator.int8.onnx",
+                vocoder = "voix10/vocoder.int8.onnx",
+                ttsJson = "voix10/tts.json",
+                unicodeIndexer = "voix10/unicode_indexer.bin",
+                voiceStyle = "voix10/voice.bin",
+            ), numThreads = 2)
+            Famille.KYUTAI -> OfflineTtsModelConfig(pocket = OfflineTtsPocketModelConfig(
+                lmFlow = "voixk/flux.onnx",
+                lmMain = "voixk/principal.onnx",
+                encoder = "voixk/encodeur.onnx",
+                decoder = "voixk/decodeur.onnx",
+                textConditioner = "voixk/texte.onnx",
+                vocabJson = "voixk/vocab.json",
+                tokenScoresJson = "voixk/scores.json",
+            ), numThreads = 2)
+        }
+        timbre = if (choix.famille == Famille.KYUTAI) lisTimbre(contexte, choix.timbre) else null
         synthese = OfflineTts(contexte.assets, OfflineTtsConfig(model = modele))
+        // Le timbre est analysé une fois, maintenant, plutôt qu'à la première réponse
+        if (timbre != null) fabrique("Bonjour.")
         val taux = synthese.sampleRate()
         piste = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -106,10 +157,22 @@ class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
         }
     }
 
-    private fun fabrique(texte: String): GeneratedAudio =
-        if (choix == Choix.PIERRE) synthese.generate(texte, sid = choix.numero, speed = 1.12f)
-        else synthese.generateWithConfig(texte, GenerationConfig(sid = choix.numero, speed = 1.05f, numSteps = 8,
-            extra = mapOf("lang" to "fr")))
+    private fun fabrique(texte: String): GeneratedAudio = when (choix.famille) {
+        Famille.PIPER -> synthese.generate(texte, sid = choix.numero, speed = 1.12f)
+        Famille.SUPERTONIC -> synthese.generateWithConfig(texte, GenerationConfig(sid = choix.numero, speed = 1.05f,
+            numSteps = 8, extra = mapOf("lang" to "fr")))
+        // La graine fixe garde la même façon de parler d'une phrase à l'autre
+        Famille.KYUTAI -> synthese.generateWithConfig(
+            texte.replace(Regex("[«»“”\"()]"), "").replace('’', '\'').replace(':', ','),
+            GenerationConfig(referenceAudio = timbre, referenceSampleRate = TAUX_TIMBRE, numSteps = 1,
+                extra = mapOf("temperature" to "0.3", "seed" to "1", "max_reference_audio_len" to "12")))
+    }
+
+    private fun lisTimbre(contexte: Context, nom: String): FloatArray {
+        val octets = contexte.assets.open("voixk/timbres/$nom.pcm").use { it.readBytes() }
+        val sons = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        return FloatArray(sons.remaining()) { sons.get(it) / 32768f }
+    }
 
     private fun joue(t: Int, son: FloatArray) {
         if (t != tour) return
@@ -144,4 +207,6 @@ class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
         va(source, cible)
         temoin.createNewFile()
     }
+
+    private companion object { const val TAUX_TIMBRE = 24000 }
 }

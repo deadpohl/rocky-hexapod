@@ -43,7 +43,7 @@ class MainActivity : Activity() {
     private lateinit var secondaire: Button
     private lateinit var bilanBouton: Button
     private lateinit var voixBouton: Button
-    private var choix = Choix.PIERRE
+    private var choix = Choix.ESTELLE
 
     private var phase = Phase.DORT
     private var arret: String? = null          // pourquoi le gardien a tout coupé
@@ -59,7 +59,7 @@ class MainActivity : Activity() {
         gardien = Gardien(this)
         modele = Modele(this)
         bilan.append("${Build.MODEL}, Android ${Build.VERSION.RELEASE}, processeur 4 fils\n")
-        choix = Choix.entries.firstOrNull { it.name == getPreferences(MODE_PRIVATE).getString("voix", null) } ?: Choix.F1
+        choix = Choix.presentes(assets).firstOrNull { it.name == getPreferences(MODE_PRIVATE).getString("voix", null) } ?: Choix.ESTELLE
         dessine()
     }
 
@@ -185,11 +185,12 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------ la voix
 
     private fun proposeVoix() {
+        val voix = Choix.presentes(assets)
         AlertDialog.Builder(this)
             .setTitle("Choisir la voix")
-            .setSingleChoiceItems(Choix.entries.map { it.nom }.toTypedArray(), choix.ordinal) { fenetre, i ->
+            .setSingleChoiceItems(voix.map { it.etiquette }.toTypedArray(), voix.indexOf(choix)) { fenetre, i ->
                 fenetre.dismiss()
-                changeVoix(Choix.entries[i])
+                changeVoix(voix[i])
             }
             .show()
     }
@@ -281,7 +282,7 @@ class MainActivity : Activity() {
             val vitesse = if (dernier > premier) (morceaux - 1) * 1000.0 / (dernier - premier) else 0.0
             val chaleur = gardien.etat().temperature
             runOnUiThread {
-                bilan.append("%s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
+                bilan.append("[${choix.nom}] %s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
                     question, son, if (calcul != null) "calcul" else "%.1f jetons/s".format(vitesse),
                     secondes, joules, 100 * joules / Gardien.BATTERIE_JOULES, chaleur, if (t != tour) " | coupé" else ""))
             }
@@ -339,7 +340,7 @@ class MainActivity : Activity() {
                 else -> ""
             }
         }
-        voixBouton.text = "Voix : ${choix.nom.substringBefore(" (")}"
+        voixBouton.text = "Voix : ${choix.nom}"
         voixBouton.isEnabled = phase == Phase.PRET || phase == Phase.DORT
         val finie = modele.present() && gardien.limites.seanceFinie(gardien.etat())
         secondaire.visibility = if (finie || phase == Phase.TELECHARGE) View.VISIBLE else View.GONE

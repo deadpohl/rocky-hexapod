@@ -206,9 +206,10 @@ class Robot(private val change: () -> Unit) {
 
     /** Tourne de tant de degrés (à droite si positif), ou marche. Sans attendre : voir attends(). */
     fun tourne(degres: Double) = (++geste).let { g -> lance(g) {
+        nezDroit()
         roule(g, ((abs(degres) - ELAN_DEGRES) / DEGRES_PAR_S * 1000).toLong().coerceIn(150, 7500), rx = if (degres > 0) 1.0 else -1.0)
     } }
-    fun marche(metres: Double) = (++geste).let { g -> lance(g) { roule(g, (metres / METRES_PAR_S * 1000).toLong().coerceIn(400, 6000), ly = -0.6) } }
+    fun marche(metres: Double) = (++geste).let { g -> lance(g) { nezDroit(); roule(g, (metres / METRES_PAR_S * 1000).toLong().coerceIn(400, 6000), ly = -0.6) } }
 
     private fun bouge(o: Ordre, g: Int) {
         when (o) {

@@ -41,11 +41,12 @@ class Curiosite {
 
     /** Note ce qu'il a vu. Vrai s'il peut en parler : pas plus d'une remarque par minute. */
     fun note(texte: String, maintenant: Long): Boolean {
+        val deja = remarques.any { simplifie(it) == simplifie(texte) }
         vu = texte
         remarques += texte
         if (remarques.size > 2) remarques.removeFirst()
         vuA = maintenant
-        if (maintenant - parle < REMARQUE_MS) return false
+        if (deja || maintenant - parle < REMARQUE_MS) return false
         parle = maintenant
         return true
     }
@@ -57,7 +58,7 @@ class Curiosite {
     fun salue(vus: List<Vu>, maintenant: Long): String? {
         val nouveaux = vus.mapNotNull { it.nom }.distinct().filter { maintenant - (salues[it] ?: -OUBLI_MS) >= OUBLI_MS }
         if (nouveaux.isNotEmpty()) { nouveaux.forEach { salues[it] = maintenant }; return "Oh ! Bonjour ${nouveaux.joinToString(" et ")} !" }
-        return if (vus.size == 1 && vus[0].nom == null && demande(maintenant)) "Oh, un humain que je ne connais pas ! $QUI" else null
+        return if (vus.count { it.nom == null && it.net } == 1 && vus.none { it.nom != null } && demande(maintenant)) "Oh, un humain que je ne connais pas ! $QUI" else null
     }
 
     fun demande(maintenant: Long): Boolean = (maintenant - demandeA >= QUI_MS).also { if (it) demandeA = maintenant }

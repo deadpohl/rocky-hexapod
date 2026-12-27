@@ -5,8 +5,10 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.sqrt
 
-/** Un visage dans une image. boite : gauche, haut, droite, bas, de 0 à 1. nom : null s'il n'est pas connu. */
-class Vu(val nom: String?, val boite: FloatArray, val empreinte: FloatArray) {
+/** Un visage dans une image. boite : gauche, haut, droite, bas, de 0 à 1. nom : null s'il n'est pas connu. points : sa largeur dans l'image. */
+class Vu(val nom: String?, val boite: FloatArray, val empreinte: FloatArray, val points: Float = 100f) {
+    /** Assez grand pour qu'on puisse dire qu'on ne le connaît pas, et pour l'apprendre. */
+    val net get() = points >= 28f
     val largeur get() = boite[2] - boite[0]
 }
 
@@ -76,12 +78,15 @@ sealed interface Rencontre {
 
     companion object {
         private const val PRENOM = "(\\p{Lu}[\\p{L}-]{1,19})"
-        private const val DEBUT = "^(?:(?:[Oo]ui|[Aa]lors|[Bb]on|[Ee]t|[Vv]oilà|[Aa]h|[Mm]ais|[Nn]on|[Mm]aintenant),? )*"
+        private const val DEBUT = "^(?:(?:[Oo]ui|[Aa]lors|[Bb]on|[Ee]t|[Vv]oilà|[Aa]h|[Mm]ais|[Nn]on|[Mm]aintenant|[Tt]out à fait|[Ee]xactement|[Cc]'est ça|[Dd]onc|[Rr]egarde),? )*"
         private val VOICI = Regex("$DEBUT(?:(?:[Rr]egarde|[Tt]iens),? )?(?:[Vv]oici|[Jj]e te présente|là,? c'est)(?: (?:mon|ma|notre) [\\p{L}-]+,?)?(?: qui s'appelle|,? (?:il|elle) s'appelle)? $PRENOM\\b")
-        private val VISAGE = Regex("(?i)\\b(?:retiens|mémorise|enregistre|apprends|souviens-toi de|n'oublie pas) (?:bien )?(?:mon visage|ma tête)\\b|\\bregarde(?:-moi)?(?: bien)?,? c'est moi[ .!]*$")
+        private val VISAGE = Regex("(?i)\\b(?:retiens|mémorise|enregistre|apprends|souviens-toi de|n'oublie pas) (?:bien )?(?:mon visage|ma tête)\\b|(?:^|[ ,])c'est (?:bien )?moi[ .!]*$")
         private val C_EST = Regex("$DEBUT(?:[Cc]'est|[Ii]l s'appelle|[Ee]lle s'appelle|[Ss]on prénom,? c'est)(?: (?:mon|ma) [\\p{L}-]+,?)? $PRENOM\\b")
+        // « enregistre bien que c'est Léo », « Léo, c'est ma fille » en montrant quelqu'un
+        private val RETIENS = Regex("\\b(?:[Ee]nregistre|[Rr]etiens|[Mm]émorise|[Ss]ouviens-toi|[Nn]'oublie pas|[Nn]ote)(?: bien)?(?: que| :|,)? (?:c'est|voici|le visage de) $PRENOM\\b")
+        private val LUI_C_EST = Regex("$DEBUT$PRENOM,? c'est (?:mon|ma|notre) [\\p{L}-]+")
         private val SEUL = Regex("^$PRENOM[ .!]*$")
-        private val QUI = Regex("\\b(?:tu (?:me|le|la|nous) reconnais|(?:me|le|la) reconnais tu|qui (?:je suis|suis je)|qui est (?:la|ce|devant toi|en face de toi)|" +
+        private val QUI = Regex("\\b(?:tu (?:me|le|la|nous) reconnais|tu (?:me|nous) vois(?! (?:faire|danser))|me vois tu|quelqu un d autre|(?:une )?autre personne|il y a qui|qui il y a|qui y a t il|(?:me|le|la) reconnais tu|qui (?:je suis|suis je)|qui est (?:la|ce|devant toi|en face de toi)|" +
             "c est qui(?: ca| la| lui)?$|qui (?:vois tu|tu vois|est ce que tu vois)|tu vois qui|reconnais tu quelqu un|tu reconnais (?:quelqu un|qui))\\b")
         private val OUBLIE = Regex("(?i)\\b(?:oublie|efface|supprime) (?:(mon visage|ma tête)|(tous les visages|les visages|tout le monde)|le visage d(?:e |'|u )([\\p{L}-]{2,20}))")
         private val PAS_UN_NOM = setOf("moi", "toi", "lui", "elle", "pas", "bien", "bon", "tout", "ca", "oui", "non", "merci", "super", "voila", "un", "une", "le", "la", "mon", "ma",
@@ -93,7 +98,7 @@ sealed interface Rencontre {
             OUBLIE.find(p)?.let { m -> return Oublie(if (m.groupValues[1].isNotEmpty()) "" else m.groupValues[3].ifEmpty { null }) }
             if (QUI.containsMatchIn(simplifie(p))) return Qui
             if (VISAGE.containsMatchIn(p)) return Presente(null)
-            for (forme in listOf(VOICI) + if (attendu) listOf(C_EST, SEUL) else emptyList())
+            for (forme in listOf(VOICI, RETIENS) + if (attendu) listOf(C_EST, LUI_C_EST, SEUL) else emptyList())
                 forme.find(p)?.groupValues?.get(1)
                     ?.takeIf { simplifie(it) !in PAS_UN_NOM && Regex("-(?:moi|toi|la|le)$").find(it) == null && Ordres.lis(it) == null }?.let { return Presente(it) }
             return null

@@ -45,10 +45,15 @@ class Pilote(
                 note("%.0f° %.1f m".format(angle, distance))
                 if (!trouve) { trouve = true; if (but.marcher && distance >= ARRET_M) apercu() }
                 when {
-                    abs(angle) > PRECISION -> robot.tourne(angle)
-                    !but.marcher -> return Fin.FACE
-                    distance < ARRET_M -> return Fin.ARRIVE
+                    but.marcher && distance < ARRET_M && abs(angle) < 35 -> return Fin.ARRIVE
+                    !but.marcher && abs(angle) <= PRECISION -> return Fin.FACE
+                    !but.marcher || abs(angle) > 45 || distance < ARRET_M -> robot.tourne(angle)
                     else -> {
+                        // Il se tourne et avance dans la foulée, sans reprendre d'image entre les deux
+                        if (abs(angle) > PRECISION) {
+                            robot.tourne(angle)
+                            if (!robot.attends(encore)) return Fin.COUPE
+                        }
                         // Il marche mais l'objet ne grandit pas : pattes bloquées, ou caméra qui n'est pas la sienne
                         val h = boite[3] - boite[1]
                         if (hauteur == 0f || fait >= CONTROLE_M) {
@@ -87,7 +92,8 @@ class Pilote(
         /** D'un visage, l'endroit où sont les pieds, comme pour un objet : on s'arrête à un demi-mètre de quelqu'un. */
         fun corps(visage: FloatArray): FloatArray {
             val d = VISAGE_M / (2 * LARGE * (visage[2] - visage[0])) - 0.5
-            val bas = if (d < ARRET_M) 1.0 else 0.5 + HAUTEUR_M / (d * 2 * LARGE * 0.75)
+            // Tout en haut de l'image : plus près, le visage sortirait du champ
+            val bas = if (d < ARRET_M || visage[1] < 0.1f) 1.0 else 0.5 + HAUTEUR_M / (d * 2 * LARGE * 0.75)
             return floatArrayOf(visage[0], visage[1], visage[2], bas.coerceAtMost(1.0).toFloat().coerceAtLeast(visage[3]))
         }
 

@@ -117,12 +117,24 @@ class EssaisTest {
             "Qui est là ?" to Rencontre.Qui, "C'est qui ?" to Rencontre.Qui, "Oublie mon visage" to Rencontre.Oublie(""), "Oublie le visage de Léo" to Rencontre.Oublie("Léo"),
             "Efface tous les visages" to Rencontre.Oublie(null))) assertEquals(q, r, Rencontre.lis(q))
         for (q in listOf("Oui, c’est Léo.", "Il s'appelle Léo, c'est mon fils", "Léo.")) { assertNull(q, Rencontre.lis(q)); assertEquals(q, Rencontre.Presente("Léo"), Rencontre.lis(q, true)) }
+        // Dites à la version 0.9
+        for (q in listOf("Alors enregistre bien que c’est Léo.", "Oui, tout à fait, voici Léo")) assertEquals(q, Rencontre.Presente("Léo"), Rencontre.lis(q))
+        assertEquals(Rencontre.Presente("Léo"), Rencontre.lis("Léo c’est ma fille.", true)); assertNull(Rencontre.lis("Léo c’est ma fille."))
+        for (q in listOf("Est-ce que tu me vois?", "Alors qui était avec moi, tu vois quelqu’un d’autre?", "Et à côté de moi, il y a qui.", "Est-ce que tu vois une autre personne avec moi?",
+            "Non, je crois pas que tu me vois.")) assertEquals(q, Rencontre.Qui, Rencontre.lis(q))
+        assertEquals(Rencontre.Presente(null), Rencontre.lis("Et là devant toi donc, c’est moi."))
+        val balle = Dernier(But("balle jaune", false), true)
+        assertEquals(Plan(listOf(But("personne", true)), false), Plans.lis("Approche-toi de moi.", "", balle))
+        assertEquals(Plan(listOf(But("balle jaune", true)), false), Plans.lis("Recherche une balle jaune s’il te plaît et vas-y une fois que tu l’as trouvé."))
+        assertEquals(Plan(listOf(Geste(Ordre.DROITE), But("tabouret rouge", false)), false), Plans.lis("Donc maintenant, tourne sur la droite et regarde si tu trouves un tabouret rouge."))
+        for (q in listOf("Ça va bien, tu vois là devant toi, c’est moi.", "Et à côté de moi, il y a qui.")) assertTrue(q, !Plans.douteux(q, balle))
+        assertEquals("Je te vois." to false, Plans.calme("Bien, bien, bien ! je te vois.", false)); assertEquals("Incroyable ! Un chat." to true, Plans.calme("Incroyable ! Un chat.", true))
         for (q in listOf("C'est super", "Oui.", "Voici mon dessin", "Qui est le président ?", "Je m'appelle Léo", "Regarde-moi", "Danse !", "Merci.", "Rien")) assertNull(q, Rencontre.lis(q, true))
 
         assertEquals(Plan(listOf(But("Léo", false)), false), Plans.lis("Trouve léo", gens = listOf("Léo"))); assertNull(Plans.lis("Trouve léo"))
         val loin = Pilote.distance(Pilote.corps(floatArrayOf(0.48f, 0.3f, 0.505f, 0.33f))); val pres = Pilote.distance(Pilote.corps(floatArrayOf(0.4f, 0.3f, 0.5f, 0.42f)))
         assertTrue("$loin $pres", loin in 1.2..1.8 && pres == 0.0)
-        val k = Curiosite(); val leo = Vu("Léo", floatArrayOf(0f, 0f, 1f, 1f), e()); val autre = Vu(null, leo.boite, e())
+        val k = Curiosite(); val leo = Vu("Léo", floatArrayOf(0f, 0f, 1f, 1f), e()); val autre = Vu(null, leo.boite, e()); assertNull("trop loin", k.salue(listOf(Vu(null, leo.boite, e(), 15f)), 500))
         assertEquals("Oh ! Bonjour Léo !", k.salue(listOf(leo), 1000)); assertNull(k.salue(listOf(leo), 60_000)); assertTrue(k.salue(listOf(autre), 70_000)!!.endsWith(Curiosite.QUI))
         assertNull(k.salue(listOf(autre), 80_000)); assertNull(k.salue(emptyList(), 90_000))
     }

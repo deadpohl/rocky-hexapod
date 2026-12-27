@@ -17,12 +17,12 @@ object Plans {
     private const val ARTICLE = "(?:l'|(?:le|la|les|un|une|mon|ma|mes|ton|ta|cette|ce|cet) )"
     private val VERS = Regex("^$POLI(?:avance|avancer|ailles|va|vas|aller|viens|venir|marche|marcher|cours|courir|dirige-toi|te diriger|approche|approche-toi|" +
         "t'approcher|rapproche-toi|te rapprocher|déplace-toi|te déplacer|rends-toi|te rendre|fonce|retourne|repars|pars)(?: un peu)?(?: maintenant)?(?: tout droit)? (?:vers|jusqu'à|jusqu'au|près d[eu]|auprès d[eu]|à côté d[eu]|voir|d[eu]) $ARTICLE?(.+)$")
-    private val CHERCHE = Regex("^$POLI(?:cherches?|chercher|recherches?|rechercher|trouves?|trouver|retrouve|retrouver|repère|repérer|regarde s'il y a|essaie de voir|tourne-toi vers|te tourner vers)(?:-moi)?(?: où (?:est|se trouve))? $ARTICLE(.+)$")
-    private val MOI = Regex("^$POLI(?:viens|venir|avance|va|approche|approche-toi|marche)(?: un peu)? (?:vers|près de|jusqu'à|à côté de|voir|me voir) ?(?:moi|nous)?$")
+    private val CHERCHE = Regex("^$POLI(?:cherches?|chercher|recherches?|rechercher|trouves?|trouver|retrouve|retrouver|repère|repérer|regarde s'il y a|regarde si tu (?:trouves|vois)|essaie de voir|tourne-toi vers|te tourner vers)(?:-moi)?(?: où (?:est|se trouve))? $ARTICLE(.+)$")
+    private val MOI = Regex("^$POLI(?:viens|venir|avance|va|approche|approche-toi|marche)(?: un peu)? (?:vers|près de|jusqu'à|à côté de|voir|me voir|de) ?(?:moi|nous)?$|^${POLI}rejoins-(?:moi|nous)$")
     private val REJOINS = Regex("^$POLI(?:rejoins|rejoindre|atteins|atteindre|suis|touche|rapporte|va toucher|va chercher|va rejoindre|va trouver)(?:-moi)? $ARTICLE(.+)$")
     private val PRONOM = Regex("^(?:elle|lui|eux|elles|ça|cela|celui-là|celle-là|cet objet|ce truc|là-bas|l'objet)$")
     private val LE_CHERCHER = Regex("^$POLI(?:(?:re)?cherche|trouve|retrouve|repère)(?:-| )(?:le|la|les)$")
-    private val Y_ALLER = Regex("^$POLI(?:vas-y|va-y|y aller|allez-y|va le voir|va la voir|avance dessus|fonce|fonce dedans|fonce dessus|rejoins-(?:le|la)|approche-toi|approche)$")
+    private val Y_ALLER = Regex("^$POLI(?:(?:vas-y|va-y|y aller|allez-y)(?: (?:une fois|quand|dès|ensuite|après|dedans|maintenant).*)?|va le voir|va la voir|avance dessus|fonce|fonce dedans|fonce dessus|rejoins-(?:le|la)|approche-toi|approche)$")
     private val OUI = Regex("^(?:oui|ouais|ok|okay|d'accord|bien sûr|s'il te plaît|vas-y|allez|avance|bon| |,)+$")
     // « Tu n'avances pas », « recommence » : il reprend le dernier objet
     private val RELANCE = Regex("\\btu (?:n'|ne )?(?:avances?|bouges?|(?:re)?cherches?|tournes?|marches?|y vas?|y es)(?: \\S+)? (?:pas|plus)\\b|" +
@@ -98,6 +98,8 @@ object Plans {
 
     private val INDICE = Regex("\\b(?:va|vas|aller|ailles|avances?|avancer|marches?|marcher|déplaces?|déplacer|diriges?|r?approches?|r?approcher|rejoins|rejoindre|" +
         "(?:re)?cherches?|(?:re)?chercher|trouves?|trouver|tournes?|tourner|bouges?|bouger|viens|venir|recules?|reculer|suis-moi|vers|demi-tour|pivote|ramène|rapporte)\\b")
+    private val FAUX_INDICE = Regex("\\b(?:ça (?:va|marche|vient)|(?:tu|je) (?:viens|vas) de|comment (?:tu vas|vas-tu))\\b")
+    private val QUI = Regex("\\b(?:(?:il y a|c'est|vois|voir|voilà) qui|qui (?:est|c'est|vois|il y a|y a))\\b")
     private val PLACE = Regex("\\b(?:autour|devant|derrière|gauche|droite|à côté|là-bas|plus loin|pardon|plutôt|je voulais dire)\\b")
     private val RECIT = Regex("^(?:on|je|j'|nous|il|elle|ils|elles|raconte|pourquoi|comment|hier|demain|quand)\\b")
     private val PRECISION = Regex("^(?:je suis|je porte|j'ai|il est|elle est|c'est) ")
@@ -105,8 +107,8 @@ object Plans {
 
     /** Cette phrase, que le code n'a pas comprise, parle-t-elle peut-être de bouger ? */
     fun douteux(phrase: String, dernier: Dernier?): Boolean {
-        val t = phrase.lowercase().replace('’', '\'').trim()
-        if (Ordres.veutVoir(phrase) && !INDICE.containsMatchIn(t)) return false
+        val t = phrase.lowercase().replace('’', '\'').replace(FAUX_INDICE, " ").trim()
+        if (Rencontre.lis(phrase) != null || QUI.containsMatchIn(t) || (Ordres.veutVoir(phrase) && !INDICE.containsMatchIn(t))) return false
         if (dernier != null && PLACE.containsMatchIn(t)) return true
         return INDICE.containsMatchIn(t) && !RECIT.containsMatchIn(t)
     }
@@ -160,5 +162,11 @@ Exemples :
     private val PHRASE = Regex("(?<=[.!?…])\\s+")
     /** La réponse telle qu'il l'a vraiment dite. */
     fun honnete(reponse: String) = reponse.trim().split(PHRASE).map { if (pretend(it)) PAS_BOUGE else it }.distinct().joinToString(" ")
+    private val EXCLAMATION = Regex("^(?:Bien, bien, bien|Incroyable) ?!\\s*")
+    /** Le modèle s'exclame à chaque phrase : une fois de temps en temps suffit. Rend la phrase, et si elle s'exclame. */
+    fun calme(phrase: String, permis: Boolean): Pair<String, Boolean> {
+        val m = EXCLAMATION.find(phrase) ?: return phrase to false
+        return if (permis) phrase to true else phrase.substring(m.range.last + 1).replaceFirstChar { it.uppercase() } to false
+    }
     fun pretend(phrase: String) = PRETEND.containsMatchIn(phrase.lowercase().replace('’', '\''))
 }

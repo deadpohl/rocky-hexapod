@@ -68,6 +68,8 @@ qui n'est pas dans la phrase, et remet les lignes utiles à côté de la questio
 
 « C'est moi Camille », « voici Léo » ou la réponse à « Qui est-ce ? » lui apprennent un visage, en trois regards. Ensuite il le reconnaît
 (« qui est là ? », « tu me reconnais ? »), dit bonjour s'il est curieux, et peut le chercher : « trouve Léo ».
+« Tu me vois ? » reçoit une réponse tirée des visages trouvés dans l'image, pas du modèle, qui dit oui trop facilement. Il voit un
+visage à partir de 11 points de large et ne l'apprend qu'à partir de 28, soit environ un mètre avec la caméra du robot.
 Il ne garde que des empreintes de 128 nombres (`Empreintes.kt`), jamais de photo, dans un fichier privé du téléphone, exclu des
 sauvegardes : 8 personnes au plus. « Oublie mon visage », ou « Plus » puis « Ce qu'il retient », les efface.
 Modèles d'[OpenCV Zoo](https://github.com/opencv/opencv_zoo), à placer dans `src/main/assets/visages` sous les noms `detecte.onnx` et

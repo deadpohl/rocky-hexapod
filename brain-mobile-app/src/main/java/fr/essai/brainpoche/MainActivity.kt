@@ -72,6 +72,7 @@ class MainActivity : Activity() {
     @Volatile private var regarde = false
     private var refuse = false                 // le dernier plan n'a pas pu se faire (utilisé par le fil de travail)
     private var dernierBut: Dernier? = null    // pour « va vers elle », « oui », « recommence »
+    private var sansExclamer = 9               // réponses depuis la dernière exclamation
     private val trajet = StringBuilder()       // ces deux-là : seulement le fil de travail
     private var dernierGeste = 0L
     private var arret: String? = null          // pourquoi le gardien a tout coupé
@@ -358,7 +359,11 @@ class MainActivity : Activity() {
             if (t != tour) return
             if (plan == null || plan.actions.none { it is But }) dernierBut = deja?.copy(propose = false)
             val ordre = (plan?.actions?.singleOrNull() as? Geste)?.ordre?.takeIf { !plan.suite }
-            var direct = if (ordre != null) obeis(ordre) else if (plan != null) null else if (rencontre != null) rencontre(rencontre, t) else Calcul.reponse(question)
+            var direct = if (ordre != null) obeis(ordre) else if (plan != null) null else if (rencontre != null) {
+                    // « c'est Léo, mon fils » : le visage, et aussi le carnet
+                    if (rencontre is Rencontre.Presente && memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question)
+                    rencontre(rencontre, t)
+                } else Calcul.reponse(question)
                 ?: (if (memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question) else null)
                 ?: memoire.apprend(question)?.let { r -> rappelle(); r + (memoire.cEstMoi?.let { " " + (presente(it, t, seulementSiVu = true) ?: "") } ?: "") }?.trim()
             if (t != tour) return
@@ -373,6 +378,7 @@ class MainActivity : Activity() {
                 fait = execute(plan, c, t) { parle(it) }
                 if (!plan.suite || t != tour || refuse) direct = fait
             }
+            var reponduParModele = ""
             val reponse = if (direct != null) { if (fait.isEmpty()) parle(direct); direct } else {
                 val voir = Ordres.veutVoir(question)
                 if (voir && robot.etat.relie) {
@@ -384,15 +390,22 @@ class MainActivity : Activity() {
                 val reconnus = vus.mapNotNull { it.nom }.distinct()
                 val precise = when {
                     image != null -> "Voici ce que ta caméra voit en ce moment. S'il y a des pattes beiges ou noires sur les côtés, ce sont les tiennes : n'en parle pas." +
+                        (if (vus.isEmpty()) " Il n'y a aucun visage sur cette image : ne dis pas que tu vois ton ami." else "") +
                         (if (reconnus.isEmpty()) "" else " Tu reconnais ${reconnus.joinToString(" et ")} sur cette image.") +
                         if (reconnus.isNotEmpty() && vus.any { it.nom == null }) " Il y a aussi quelqu'un que tu ne connais pas." else ""
                     voir -> "Ta caméra n'est pas reliée : tu ne vois rien en ce moment."
                     else -> ""
                 }
                 var promesse = false
+                sansExclamer++
+                val dites = mutableListOf<String>()
+                fun ditVrai(phrase: String) { dites += phrase; parle(phrase) }
                 val phrases = Phrases {
-                    if (!Plans.pretend(it)) parle(it)
-                    else if (!promesse) { promesse = true; parle(Plans.PAS_BOUGE) }
+                    if (!Plans.pretend(it)) {
+                        val (phrase, exclame) = Plans.calme(it, sansExclamer >= CALME)
+                        if (exclame) sansExclamer = 0
+                        if (phrase.isNotEmpty()) ditVrai(phrase)
+                    } else if (!promesse && fait.isEmpty()) { promesse = true; ditVrai(Plans.PAS_BOUGE) }
                 }
                 val r = c.repond(question, listOf(rappel, memoire.utile(question), if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null && Curiosite.concerne(question)) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
                     dernier = SystemClock.elapsedRealtime()
@@ -400,15 +413,14 @@ class MainActivity : Activity() {
                     if (t == tour) phrases.ajoute(m)
                 }
                 if (t == tour) { phrases.termine(); rappel = "" }
-                val seul = vus.singleOrNull()?.takeIf { it.nom == null }
-                if (t == tour && seul != null && curiosite.demande(SystemClock.elapsedRealtime())) {
-                    retiensInconnu(seul)
-                    parle(Curiosite.QUI)
-                    "$r ${Curiosite.QUI}"
-                } else r
+                val seul = vus.filter { it.nom == null && it.net }.singleOrNull()
+                if (seul != null) retiensInconnu(seul)
+                if (t == tour && seul != null && vus.size == 1 && curiosite.demande(SystemClock.elapsedRealtime())) ditVrai(Curiosite.QUI)
+                reponduParModele = r
+                dites.joinToString(" ")
             }
             if (t == tour) {
-                runOnUiThread { ecris("Lui : ${if (direct == null) Plans.honnete(reponse) else reponse}") }
+                runOnUiThread { ecris("Lui : $reponse") }
                 v.attends()
                 if (v.repli) runOnUiThread { message = "Le robot n'a pas pris le son : j'ai parlé par le téléphone." }
             }
@@ -418,10 +430,10 @@ class MainActivity : Activity() {
             val chaleur = gardien.etat().temperature
             runOnUiThread {
                 bilan.append("[${choix.nom}] %s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
-                    question + (if (traduit) " (traduit)" else "") + " → ${if (direct == null) Plans.honnete(reponse) else reponse}" + (if (trajet.isEmpty()) "" else " {${trajet}}"), son, if (ordre != null || (plan != null && direct != null)) "ordre" else if (direct != null) "calcul" else "%.1f jetons/s".format(vitesse) + if (image != null) " | image, réponse en %.1f s".format((premier - relache) / 1000.0) else "",
+                    question + (if (traduit) " (traduit)" else "") + " → $reponse" + (if (trajet.isEmpty()) "" else " {${trajet}}"), son, if (ordre != null || (plan != null && direct != null)) "ordre" else if (direct != null) "calcul" else "%.1f jetons/s".format(vitesse) + if (image != null) " | image, réponse en %.1f s".format((premier - relache) / 1000.0) else "",
                     secondes, joules, 100 * joules / Gardien.BATTERIE_JOULES, chaleur, if (t != tour) " | coupé" else ""))
             }
-            if (t == tour && direct == null) c.range(question, reponse)
+            if (t == tour && direct == null) c.range(question, reponduParModele)
         } catch (e: Throwable) {
             panne("L'échange a échoué", e, t)
         } finally {
@@ -472,6 +484,8 @@ class MainActivity : Activity() {
                         Pilote.Fin.SANS_CAMERA -> "Ma caméra ne répond pas."
                         Pilote.Fin.COUPE -> "Je m'arrête là."
                     })
+                    // Arrivé près de quelqu'un, il lève le nez pour voir son visage
+                    if (fin == Pilote.Fin.ARRIVE && a.objet == "personne") robot.fais(Ordre.HAUT)
                     if (fin != Pilote.Fin.ARRIVE && fin != Pilote.Fin.FACE) break
                 }
             }
@@ -489,7 +503,7 @@ class MainActivity : Activity() {
         // Les visages d'abord : cela ne coûte presque rien, et il salue sans réveiller le modèle
         val vus = regardeVisages(photo)
         curiosite.salue(vus, SystemClock.elapsedRealtime())?.let { bonjour ->
-            vus.singleOrNull()?.takeIf { it.nom == null }?.let { retiensInconnu(it) }
+            vus.singleOrNull()?.takeIf { it.nom == null && it.net }?.let { retiensInconnu(it) }
             runOnUiThread { if (t == tour) { montreImage(photo); ecris("Lui : $bonjour"); bilan.append("[curiosité] $bonjour\n") } }
             ditSeul(bonjour, v, t)
             return
@@ -561,7 +575,7 @@ class MainActivity : Activity() {
     /** Où est l'objet, ou la personne : un visage se trouve bien plus vite sans le modèle. */
     private fun situe(objet: String, photo: ByteArray, c: Cerveau): FloatArray? {
         val nom = empreintes.noms().firstOrNull { it.equals(objet, true) }
-        if (nom != null) return regardeVisages(photo).firstOrNull { it.nom == nom }?.let { Pilote.corps(it.boite) }
+        if (nom != null) return regardeVisages(photo).firstOrNull { it.nom == nom }?.let { vuPar = nom; Pilote.corps(it.boite) }
         if (objet == "personne") regardeVisages(photo).firstOrNull()?.let { vuPar = it.nom; return Pilote.corps(it.boite) }
         return c.situe(objet, photo)
     }
@@ -572,16 +586,18 @@ class MainActivity : Activity() {
             if (nom == null) "Dis-moi d'abord comment tu t'appelles." else presente(nom, t) ?: "D'accord."
         }
         is Rencontre.Qui -> {
-            val photo = robot.photo()
-            val vus = photo?.let { regardeVisages(it) }.orEmpty()
+            val (photo, vus) = cherchePersonne(t)
             photo?.let { runOnUiThread { if (t == tour) montreImage(it) } }
             val noms = vus.mapNotNull { it.nom }.distinct()
-            vus.singleOrNull()?.takeIf { it.nom == null }?.let { retiensInconnu(it) }
+            val autres = vus.count { it.nom == null }
+            vus.filter { it.nom == null && it.net }.singleOrNull()?.let { retiensInconnu(it) }
             when {
                 photo == null -> "Ma caméra ne répond pas."
-                vus.isEmpty() -> "Je ne vois pas de visage. Mets-toi bien devant la caméra."
-                noms.isEmpty() -> if (vus.size == 1) "Je vois un visage que je ne connais pas. Qui est-ce ?" else "Je vois ${vus.size} visages, mais je n'en connais aucun."
-                else -> "Je reconnais ${noms.joinToString(" et ")} !" + if (vus.any { it.nom == null }) " Il y a aussi quelqu'un que je ne connais pas." else ""
+                vus.isEmpty() -> "Non, je ne vois aucun visage dans mon image."
+                noms.isNotEmpty() -> "Je vois ${noms.joinToString(" et ")} !" + if (autres > 0) " Il y a aussi quelqu'un que je ne connais pas. Qui est-ce ?" else ""
+                vus.none { it.net } -> "Je vois quelqu'un, mais trop loin pour le reconnaître."
+                autres == 1 -> "Je vois un visage que je ne connais pas. Qui est-ce ?"
+                else -> "Je vois $autres visages, mais je n'en connais aucun."
             }
         }
         is Rencontre.Oublie -> {
@@ -593,6 +609,16 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Une image et ses visages. S'il ne voit personne et qu'il a la main, il lève le nez et regarde encore une fois. */
+    private fun cherchePersonne(t: Int): Pair<ByteArray?, List<Vu>> {
+        val photo = robot.photo() ?: return null to emptyList()
+        val vus = regardeVisages(photo)
+        if (vus.isNotEmpty() || robot.nezLeve || t != tour || robot.fais(Ordre.HAUT) != null) return photo to vus
+        Thread.sleep(1800)
+        val haute = robot.photo() ?: return photo to vus
+        return regardeVisages(haute).let { if (it.isEmpty()) photo to vus else haute to it }
+    }
+
     /** Apprend le visage devant la caméra, en trois regards. Rend ce qu'il faut dire ; null s'il n'a vu personne et qu'il ne faut pas en parler. */
     private fun presente(nom: String, t: Int, seulementSiVu: Boolean = false): String? {
         if (visages == null || !robot.etat.relie) return null
@@ -601,19 +627,30 @@ class MainActivity : Activity() {
         inconnu = null
         val pris = attendu?.let { mutableListOf(it) } ?: mutableListOf()
         var photo: ByteArray? = null
+        var autre: String? = null
+        var loin = false
         for (i in 0 until 3) {
             if (t != tour) return null
             if (i > 0) Thread.sleep(400)
-            val p = robot.photo() ?: break
-            val vus = regardeVisages(p)
-            val grand = vus.firstOrNull() ?: continue
-            if (attendu == null && vus.size > 1 && vus[1].largeur > 0.6f * grand.largeur) return "Je vois plusieurs visages. Montre-moi une seule personne à la fois."
-            // Seulement la même personne d'un regard à l'autre
-            if (pris.isEmpty() || Empreintes.ressemble(pris[0].empreinte, grand.empreinte) >= Empreintes.SEUIL) { pris += grand; photo = p }
+            val (p, vus) = if (i == 0 && attendu == null) cherchePersonne(t) else robot.photo().let { it to it?.let(::regardeVisages).orEmpty() }
+            if (p == null) break
+            // Ceux qu'il connaît déjà sous un autre nom ne comptent pas : c'est quelqu'un d'autre qu'on présente
+            val (possibles, connus) = vus.partition { it.nom == null || it.nom.equals(nom, true) }
+            val candidats = possibles.filter { it.net }
+            if (candidats.isEmpty()) { autre = autre ?: connus.firstOrNull()?.nom; loin = loin || possibles.isNotEmpty(); continue }
+            val bon = if (pris.isNotEmpty()) candidats.maxBy { Empreintes.ressemble(pris[0].empreinte, it.empreinte) }
+                .takeIf { Empreintes.ressemble(pris[0].empreinte, it.empreinte) >= Empreintes.SEUIL } ?: continue
+            else if (candidats.size > 1 && candidats[1].largeur > 0.6f * candidats[0].largeur) return "Je vois plusieurs visages que je ne connais pas. Montre-moi une seule personne à la fois."
+            else candidats[0]
+            pris += bon
+            photo = p
         }
-        if (pris.isEmpty()) return if (seulementSiVu) null else "Je ne vois pas de visage. Mets-toi bien devant la caméra, et redis-le-moi."
-        val autre = pris.firstNotNullOfOrNull { it.nom }?.takeIf { !it.equals(nom, true) }
-        if (autre != null) return "Pourtant, je reconnais $autre. Si je me trompe, dis-moi : oublie le visage de $autre."
+        if (pris.isEmpty()) return when {
+            seulementSiVu -> null
+            loin -> "Je vois quelqu'un, mais trop loin. Approche-toi de ma caméra, et redis-le-moi."
+            autre != null -> "Pourtant, je reconnais $autre. Si je me trompe, dis-moi : oublie le visage de $autre."
+            else -> "Je ne vois pas de visage. Mets-toi bien devant la caméra, et redis-le-moi."
+        }
         photo?.let { runOnUiThread { if (t == tour) montreImage(it) } }
         val deja = empreintes.noms().any { it.equals(nom, true) }
         empreintes.apprend(nom, pris.map { it.empreinte })
@@ -937,6 +974,7 @@ class MainActivity : Activity() {
     // Partagés par tout le processus : deux écrans successifs ne chargent jamais deux modèles.
     private companion object {
         const val VEILLE_MS = 120_000L
+        const val CALME = 5
         const val INCONNU_MS = 60_000L
         const val BREF_MS = 400L
         const val PILOTE_MS = 300_000L

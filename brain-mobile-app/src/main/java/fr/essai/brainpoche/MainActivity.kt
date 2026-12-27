@@ -351,7 +351,10 @@ class MainActivity : Activity() {
             if (t != tour) return
             if (plan == null || plan.actions.none { it is But }) dernierBut = deja?.copy(propose = false)
             val ordre = (plan?.actions?.singleOrNull() as? Geste)?.ordre?.takeIf { !plan.suite }
-            var direct = if (ordre != null) obeis(ordre) else if (plan != null) null else Calcul.reponse(question) ?: memoire.apprend(question)?.also { rappelle() }
+            var direct = if (ordre != null) obeis(ordre) else if (plan != null) null else Calcul.reponse(question)
+                ?: (if (memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question) else null)
+                ?: memoire.apprend(question)?.also { rappelle() }
+            if (t != tour) return
             fun parle(phrase: String) {
                 if (t != tour) return
                 robot.humeur("speaking") { v.niveau() }
@@ -380,7 +383,7 @@ class MainActivity : Activity() {
                     if (!Plans.pretend(it)) parle(it)
                     else if (!promesse) { promesse = true; parle(Plans.PAS_BOUGE) }
                 }
-                val r = c.repond(question, listOf(rappel, if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
+                val r = c.repond(question, listOf(rappel, memoire.utile(question), if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null && Curiosite.concerne(question)) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
                     dernier = SystemClock.elapsedRealtime()
                     if (morceaux++ == 0) premier = dernier
                     if (t == tour) phrases.ajoute(m)
@@ -448,6 +451,7 @@ class MainActivity : Activity() {
                         Pilote.Fin.FACE -> if (i < plan.actions.lastIndex || plan.suite) "Trouvé !" else "Trouvé ! C'est devant moi. Tu veux que j'y aille ?"
                         Pilote.Fin.INTROUVABLE -> "J'ai fait un tour complet, mais je n'ai rien trouvé."
                         Pilote.Fin.PERDU -> "Je l'ai vu, puis je l'ai perdu."
+                        Pilote.Fin.BLOQUE -> "Je marche, mais je ne m'en rapproche pas. Je m'arrête."
                         Pilote.Fin.SANS_CAMERA -> "Ma caméra ne répond pas."
                         Pilote.Fin.COUPE -> "Je m'arrête là."
                     })
@@ -477,7 +481,7 @@ class MainActivity : Activity() {
         if (t != tour) return
         val mesure = gardien.Mesure()
         try {
-            val texte = c.seul(curiosite.demande(), photo, 45).trim()
+            val texte = c.seul(curiosite.demande(), photo, 60).trim()
             val (joules, secondes) = mesure.termine()
             if (t != tour || texte.isEmpty()) return
             val dire = curiosite.note(texte, SystemClock.elapsedRealtime())

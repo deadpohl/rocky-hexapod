@@ -65,6 +65,48 @@ class Memoire(private val fichier: File) {
         return null
     }
 
+    // ------------------------------------------------------------ le carnet : « chat noir : Moustache »
+
+    private var nommeA = -10      // le dernier échange où il a noté un nom
+    private var echanges = 0
+
+    /** Cette phrase donne-t-elle le nom de quelqu'un, ou corrige-t-elle le dernier ? À appeler une fois par échange. */
+    fun nomme(phrase: String): Boolean {
+        echanges++
+        val p = phrase.replace('’', '\'').trim()
+        if (QUESTION.containsMatchIn(p) || SOUVENIR.containsMatchIn(p) || listOf(LUI, MOI, CEST_MOI, MOI_CEST).any { it.containsMatchIn(p) }) return false
+        return NOMME.containsMatchIn(p) || (echanges - nommeA <= 2 && CORRIGE.containsMatchIn(p))
+    }
+
+    fun demande(phrase: String) = "Carnet : ${noms().joinToString(" ; ").ifEmpty { "vide" }}. Ami : « $phrase » →"
+    private fun noms() = faits.filter { LIGNE.matches(it) }
+
+    /** Lit la réponse du modèle. Un nom que la phrase ne contient pas est refusé. Rend ce qu'il faut dire, ou null. */
+    fun note(reponse: String, phrase: String): String? {
+        val dits = simplifie(phrase).split(" ")
+        val connus = noms().map { it.substringBefore(" :") }
+        val lignes = reponse.split(',', ';', '\n').mapNotNull { l ->
+            val (qui, comment) = LIGNE.find(l.trim(' ', '.'))?.destructured ?: return@mapNotNull null
+            val q = simplifie(qui)
+            val n = propre(comment.trim()) ?: return@mapNotNull null
+            val quiDit = q.split(" ").all { it in dits } || connus.any { simplifie(it) == q }
+            if (q in listOf("ami", "robot", "carnet") || !quiDit || simplifie(n).split(" ").any { it !in dits }) null else qui.trim().lowercase() to n
+        }
+        if (lignes.isEmpty()) return null
+        nommeA = echanges
+        change(nom, prenoms, faits.filterNot { f -> LIGNE.matches(f) && lignes.any { simplifie(it.first) == simplifie(f.substringBefore(" :")) } } +
+            lignes.map { "${it.first} : ${it.second}" })
+        return "C'est noté. " + lignes.joinToString(", ") { "${it.first} : ${it.second}" } + "."
+    }
+
+    /** Ce qui, dans la mémoire, touche à la question : le modèle s'en sert mieux juste à côté d'elle. */
+    fun utile(question: String): String {
+        val mots = simplifie(question).split(" ").flatMap { listOf(it, it.trimEnd('s')) }.filter { it.length > 2 }.toSet()
+        val tout = SOUVENIR.containsMatchIn(question.replace('’', '\'')) || "prenom" in mots || "appelle" in mots
+        val lies = faits.filter { f -> simplifie(f).split(" ").any { it.length > 3 && it.trimEnd('s') in mots && it != "appelle" } }.ifEmpty { if (tout) faits else emptyList() }
+        return if (lies.isEmpty()) "" else "Ton carnet dit de ton ami : " + lies.joinToString(" ; ") { deLui(it) }
+    }
+
     private fun propre(mot: String): String? =
         mot.takeIf { simplifie(it) !in PAS_UN_NOM && it.length > 1 }?.replaceFirstChar { it.uppercase() }
 
@@ -84,7 +126,18 @@ class Memoire(private val fichier: File) {
             "mon" to "son", "ma" to "sa", "mes" to "ses", "je" to "ton ami").map { (a, b) ->
             Regex("(?i)(?<![\\p{L}'])$a" + if (a.endsWith("'")) "" else "(?!\\p{L})") to b }
         const val PRENOMS = 5
-        const val FAITS = 8
+        const val FAITS = 16
+        private val NOMME = Regex("(?i)\\bs'appell(?:e|ent)\\b|\\b(?:le|son|leur) (?:pré)?nom (?:de|du|d'|c'est|est)|\\bc'est (?:le (?:pré)?nom|mon|ma) (?=\\p{L})")
+        private val CORRIGE = Regex("(?i)^(?:(?:ah|mais|euh|non|enfin),? )*(?:c'est|pas) \\p{L}")
+        private val SOUVENIR = Regex("(?i)\\b(?:tu te (?:souviens|rappelles)|tu (?:as|avais) (?:retenu|noté)|tu (?:sais|connais)|mémoire|carnet)\\b")
+        private val LIGNE = Regex("^([\\p{L}' -]{2,30}?) : ([\\p{L}' -]{2,30})$")
+        val CONSIGNE = """Tu tiens le carnet d'un petit robot. On te donne le carnet et ce que son ami vient de dire. Réponds par la seule ligne à ajouter ou à corriger, sous la forme « qui : prénom », ou RIEN s'il n'y a pas de prénom à retenir.
+Exemples :
+Carnet : vide. Ami : « Ma sœur s'appelle Louise. » → sœur : Louise
+Carnet : chien brun : Rex. Ami : « Non, c'est Rox. » → chien brun : Rox
+Carnet : vide. Ami : « Elle s'appelle Zoé, c'est ma voisine. » → voisine : Zoé
+Carnet : poule rousse : Lila. Ami : « Bibi c'est la poule grise et Lola la poule rousse. » → poule grise : Bibi, poule rousse : Lola
+Carnet : vide. Ami : « C'est mon livre préféré. » → RIEN"""
         const val LONGUEUR = 140
         private const val MOT = "([\\p{L}-]{2,20})"
         private val QUESTION = Regex("(?i)\\b(?:comment|est-ce que|quel(?:le)?s?|qui est|pourquoi|combien)\\b")

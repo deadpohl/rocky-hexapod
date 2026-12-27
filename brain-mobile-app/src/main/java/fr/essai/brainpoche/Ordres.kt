@@ -45,7 +45,7 @@ object Ordres {
         Ordre.COUCHE to "couche toi|te coucher|te couches?|assieds toi|assis toi|t asseoir|couche|allonge toi|t allonger",
         Ordre.DEMI_TOUR to "(?:fais|faire|fasses) (?:un )?demi tour|demi tour|retourne toi|te retourner|tourne toi",
         Ordre.GAUCHE to "(?:tourne|tourner|tournes|va|vas|aller|pivote)(?: toi)?(?: vers| a| sur)? (?:la |ta )?gauche|a gauche",
-        Ordre.DROITE to "(?:tourne|tourner|tournes|va|vas|aller|pivote)(?: toi)?(?: vers| a| sur)? (?:la |ta )?droite|a droite",
+        Ordre.DROITE to "(?:tourne|tourner|tournes|va|vas|aller|pivote)(?: toi)?(?: vers| a| sur)? (?:la |ta )?droite|a droite|tourne|tourner|continue a tourner|continue de tourner",
         Ordre.RECULE to "recule|recules|reculer|recule toi|te reculer|va en arriere|en arriere|marche en arriere|(?:fais|faire) (?:un|quelques) pas en arriere",
         Ordre.AVANCE to "avance|avances|avancer|va en avant|en avant|marche|marcher|viens|viens ici|viens vers moi|viens la|" +
             "(?:fais|faire) (?:un|quelques) pas(?: en avant)?|va tout droit|avance tout droit",
@@ -63,7 +63,7 @@ object Ordres {
         Ordre.BAS to "regarde (?:devant(?: toi)?|tout droit|en bas|par terre)|baisse (?:la tete|le nez|les yeux)",
     ).map { (o, f) -> o to Regex("^(?:$f)$") }
 
-    private val VOIR = Regex("\\b(?:vois|regarde|regardes|regarder|decris|decrire|camera|devant toi|(?:dans|sur) ma main|combien de doigts|" +
+    private val VOIR = Regex("\\b(?:vois|voir|verras|regarde|regardes|regarder|decris|decrire|camera|devant toi|(?:dans|sur) ma main|combien de doigts|" +
         "c est quoi ca|qu est ce que c est(?: que)? ca|qu est ce que je (?:tiens|porte|montre|fais))\\b")
 
     /** Faut-il une image de la caméra pour répondre ? */

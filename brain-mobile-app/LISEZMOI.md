@@ -61,7 +61,13 @@ en parle au plus une fois par minute. Dix minutes sans lui parler l'endorment, a
 
 Son nom (« tu t'appelles... »), les prénoms (« je m'appelle... ») et quelques faits (« mon chat s'appelle... », « j'aime... »,
 « retiens que... »), repérés par le code (`Memoire.kt`). « Plus », puis « Ce qu'il retient » les montre, les corrige ou les efface.
-Tout reste dans un fichier privé de l'app, sur le téléphone : 5 prénoms et 8 faits au plus, les plus récents.
+Pour « le chat noir s'appelle... » ou « non, c'est... », le modèle remplit un carnet (« chat noir : Moustache ») : l'app refuse un nom
+qui n'est pas dans la phrase, et remet les lignes utiles à côté de la question. Tout reste dans un fichier privé de l'app, sur le téléphone : 5 prénoms et 16 faits au plus, les plus récents.
+
+## Son caractère
+
+Un ingénieur extraterrestre curieux, comme Rocky, dans une version courte et en français. Tout est dans `consigne.txt` : c'est le seul
+fichier à changer pour un autre personnage.
 
 ## Ce qui protège la batterie
 

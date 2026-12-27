@@ -85,6 +85,22 @@ class EssaisTest {
         assertEquals(Ordre.DANSE, Ordres.lis("Choupi, danse !", "Choupi"))
         f.delete()
     }
+    @Test fun carnet() {
+        val f = java.io.File.createTempFile("memoire", ".json").apply { delete() }
+        val m = Memoire(f)
+        for (q in listOf("Il s’appelle Léo, c’est mon fils.", "Le chat noir s'appelle Moustache", "C'est le nom du chat noir.")) assertTrue(q, m.nomme(q))
+        for (q in listOf("Tu te souviens des prénoms de mes chats?", "Je m'appelle Léo", "Tu t'appelles Choupi", "Comment s'appelle mon chat ?", "Non, c'est bien", "Il est très gentil"))
+            assertTrue(q, !m.nomme(q))
+        assertEquals("C'est noté. fils : Léo.", m.note("fils : Léo", "Il s'appelle Léo, c'est mon fils."))
+        m.note("chat noir : Moustage", "Le chat noir s'appelle moustage"); assertTrue(m.nomme("Non, c’est moustache."))
+        m.note("chat noir : moustache", "Non, c’est moustache."); m.note("chat blanc : Neige", "Le chat blanc s'appelle neige")
+        assertEquals(listOf("fils : Léo", "chat noir : Moustache", "chat blanc : Neige"), m.faits)
+        assertNull("inventé", m.note("chien : Rex", "Le chat s'appelle Neige")); assertNull(m.note("RIEN", "C'est mon livre"))
+        m.utile("Tu te souviens des prénoms de mes chats?").let { assertTrue(it, "Moustache" in it && "Neige" in it && "Léo" !in it) }
+        assertTrue("Léo" in m.utile("Tu as retenu son prénom?")); assertTrue("Léo" !in m.utile("De quelle couleur est le chat ?"))
+        assertEquals("", m.utile("Pourquoi le ciel est bleu ?")); assertEquals(m.faits, Memoire(f).faits)
+        f.delete()
+    }
     @Test fun plans() {
         fun g(vararg o: Ordre, suite: Boolean = false) = Plan(o.map { Geste(it) }, suite)
         fun b(o: String, marcher: Boolean = true) = Plan(listOf(But(o, marcher)), false)
@@ -121,6 +137,15 @@ class EssaisTest {
         assertEquals(b("cube bleu"), Plans.traduit("CHERCHER cube bleu, ALLER cube bleu", "Trouve ce cube bleu", null))
         assertEquals(b("tabouret rouge"), Plans.traduit("ALLER tabouret rouge, CHERCHER balle jaune", "Le tabouret rouge pardon.", balle))
         assertEquals(b("balle jaune"), Plans.lis("Elle est juste devant toi, vas-y fonce dedans", "", balle))
+        // D'autres, dites à la version 0.8
+        for ((q, p) in mapOf("Essaie de me trouver." to b("personne", false), "Tourne à droite jusqu’à me voir." to b("personne", false),
+            "Allez encore jusqu’à me voir" to b("personne", false), "Allez trouve-moi. Je suis barbu." to b("personne", false),
+            "Non, pas demi-tour continue à tourner s’il te plaît et arrête-toi quand tu vois un humain avec une barbe." to b("humain avec une barbe", false),
+            "Trouve-moi et regarde-moi s’il te plaît." to Plan(listOf(But("personne", false), Geste(Ordre.HAUT)), false))) assertEquals(q, p, Plans.lis(q, "", balle))
+        assertNull(Plans.traduit("DEMI-TOUR", "Non, pas demi-tour s'il te plaît", balle)); assertNull(Plans.traduit("DEMI-TOUR", "Pas le barbu devant toi.", balle))
+        assertEquals(Plan(listOf(Geste(Ordre.DROITE)), false), Plans.traduit("DROITE", "Pivote donc à droite", balle))
+        for (q in listOf("Et maintenant qu’est-ce qui vois-tu devant toi?", "Voilà et maintenant il est devant la caméra si tu regardes devant toi tu le verras."))
+            assertTrue(q, Ordres.veutVoir(q) && Plans.lis(q, "", balle) == null && !Plans.douteux(q, balle))
         assertNull("inventé", Plans.traduit("ALLER porte", "Tu te souviens ?", null)); assertNull(Plans.traduit("RIEN", "Tu sais marcher ?", null))
         for (q in listOf("D'accord, je cherche la balle !", "J'avance vers toi.", "Je vais aller vers la porte.")) assertTrue(q, Plans.pretend(q))
         for (q in listOf("Je vais bien, merci !", "Je marche sur six pattes.", "Je ne bouge pas.")) assertTrue(q, !Plans.pretend(q))

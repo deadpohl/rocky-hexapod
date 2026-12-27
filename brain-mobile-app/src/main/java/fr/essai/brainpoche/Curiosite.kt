@@ -63,6 +63,10 @@ class Curiosite {
         const val REMARQUE_MS = 60_000L
         const val OUBLI_MS = 600_000L
         const val SEUIL = 8
-        const val DEMANDE = "Tu es un petit robot curieux. Choisis un seul objet de cette image et dis en une phrase courte sa couleur et où il est, en commençant par « Je vois ». N'invente rien. Ne parle ni des murs ni du sol. Les pattes beiges et noires sur les côtés sont les tiennes : n'en parle pas."
+        private val SUR_L_IMAGE = Regex("\\b(?:vois|vu|vue|voir|images?|regard|remarque|camera|objet)")
+        /** La question parle-t-elle de ce qu'il voit ? Sinon, son souvenir n'a rien à y faire. */
+        fun concerne(question: String) = SUR_L_IMAGE.containsMatchIn(simplifie(question))
+        const val DEMANDE = "Tu es un petit robot extraterrestre curieux. Dis tout haut, en une ou deux phrases courtes et simples, la chose la plus intéressante de cette image : d'abord une personne ou un animal, sinon un objet. " +
+            "Exemple : « Je vois une plante verte près de la fenêtre. Elle boit la lumière, incroyable ! » Commence par « Je vois ». Ne parle ni des murs ni du sol, ni des pattes beiges et noires sur les côtés, qui sont les tiennes."
     }
 }

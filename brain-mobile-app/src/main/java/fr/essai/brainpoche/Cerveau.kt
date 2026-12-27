@@ -45,7 +45,7 @@ class Cerveau(modele: File, cache: File, private val consigne: () -> String) : A
         val nouvelle = moteur.createConversation(ConversationConfig(
             systemInstruction = Contents.of(consigne()),
             initialMessages = debut,
-            samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
+            samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.6),
             prefillPrefaceOnInit = true,   // la consigne est lue maintenant, pas à la première question
             maxOutputToken = 160,
         ))

@@ -18,13 +18,15 @@ class Pilote(
     private val apercu: () -> Unit = {},          // la première fois qu'il voit l'objet
     private val encore: () -> Boolean,
 ) {
-    enum class Fin { ARRIVE, FACE, INTROUVABLE, PERDU, SANS_CAMERA, COUPE }
+    enum class Fin { ARRIVE, FACE, INTROUVABLE, PERDU, BLOQUE, SANS_CAMERA, COUPE }
 
     fun va(but: But): Fin {
         val debut = System.nanoTime()
         var tours = 0          // regards sans le trouver, de suite
         var cote = 1.0         // de quel côté chercher
         var trouve = false
+        var hauteur = 0f       // de l'objet dans l'image, au dernier contrôle
+        var fait = 0.0         // mètres marchés depuis
         while (encore() && robot.etat.autonome && (System.nanoTime() - debut) / 1e9 < DUREE_S) {
             Thread.sleep(reposMs)
             val photo = robot.photo() ?: return Fin.SANS_CAMERA
@@ -46,7 +48,17 @@ class Pilote(
                     abs(angle) > PRECISION -> robot.tourne(angle)
                     !but.marcher -> return Fin.FACE
                     distance < ARRET_M -> return Fin.ARRIVE
-                    else -> robot.marche(pas(distance))
+                    else -> {
+                        // Il marche mais l'objet ne grandit pas : pattes bloquées, ou caméra qui n'est pas la sienne
+                        val h = boite[3] - boite[1]
+                        if (hauteur == 0f || fait >= CONTROLE_M) {
+                            if (hauteur > 0f && h < hauteur * 1.1f) return Fin.BLOQUE
+                            hauteur = h
+                            fait = 0.0
+                        }
+                        fait += pas(distance)
+                        robot.marche(pas(distance))
+                    }
                 }
             }
             if (!robot.attends(encore)) return Fin.COUPE
@@ -60,6 +72,7 @@ class Pilote(
         const val PAS_DE_RECHERCHE = 50.0
         const val PRECISION = 14.0
         const val ARRET_M = 0.35
+        const val CONTROLE_M = 1.0
         private const val CHAMP = 113.0        // champ de vision horizontal de la caméra du robot, en degrés
         private const val HAUTEUR_M = 0.13     // de la caméra au sol, debout
         private val LARGE = tan(CHAMP / 2 * PI / 180)

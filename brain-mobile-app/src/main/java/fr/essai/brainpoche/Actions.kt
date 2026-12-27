@@ -30,6 +30,10 @@ object Plans {
     private val VERS_SEUL = Regex("^(?:non )?vers $ARTICLE(.+)$")
     private val FIN = Regex("(?: s'il te plaît| maintenant| un peu| là| pardon| et| alors| stp| encore| juste| (?:qui|que|qu'|quelque part|devant|derrière|à côté|autour)\\b.*)+$")
 
+    private val ME_CHERCHER = Regex("^$POLI(?:(?:re)?cherche|(?:re)?trouve|repère|me (?:chercher|trouver|retrouver)|essaie de me (?:trouver|chercher|voir))(?:-moi| moi)?$")
+    // « tourne jusqu'à me voir », « arrête-toi quand tu vois un chat »
+    private val JUSQU_A = Regex("(?:jusqu'à(?: ce que tu)?|(?:quand|dès que|lorsque) tu) (m[e'] ?)?(?:voir|voies|vois|trouver|trouves|aperçois)(?: $ARTICLE(.+))?$")
+    private val MOUVEMENT = Regex("\\b(?:tourn|cherch|pivot|arrête|continu|encore|avanc|va\\b|allez)")
     private val PAS_UN_OBJET = Regex("^(?:la |l')?(?:gauche|droite|avant|arrière|haut|bas|moi|toi|lui|elle|nous|côté|devant|tout droit|réponse|solution|mot|blague|histoire).*")
     private val COUPE = Regex("[,.!?;]| et puis | puis | ensuite | et (?=\\p{L})")
     private val DEMANDE = Regex("^(?:(?:enfin|après) )?(?:dis|raconte|décris|explique|chante|donne|réponds|regarde|qu'est-ce|que vois).*")
@@ -38,6 +42,7 @@ object Plans {
         val t = morceau.lowercase().replace('’', '\'').trim(' ', '.', ',', '!', '?', ';').removePrefix("${nom.lowercase()} ").trim()
         if (t.isEmpty()) return null
         if (MOI.matches(t)) return But("personne", true)
+        if (ME_CHERCHER.matches(t) && ("moi" in t || " me " in t)) return But("personne", false)
         if (dernier != null) {
             if (LE_CHERCHER.matches(t)) return dernier.but.copy(marcher = false)
             if (Y_ALLER.matches(t)) return dernier.but.copy(marcher = true)
@@ -56,6 +61,11 @@ object Plans {
             if (dernier.propose && OUI.matches(t)) return Plan(listOf(dernier.but.copy(marcher = true)), false)
             if (RELANCE.containsMatchIn(t)) return Plan(listOf(dernier.but), false)
         }
+        val simple = phrase.lowercase().replace('’', '\'').trim(' ', '.', ',', '!', '?')
+        JUSQU_A.find(simple)?.takeIf { MOUVEMENT.containsMatchIn(simple.substring(0, it.range.first)) }?.let { m ->
+            val objet = if (m.groupValues[1].isNotEmpty()) "personne" else m.groupValues[2].replace(FIN, "").trim()
+            if (objet.length in 2..40) return Plan(listOf(But(objet, false)), false)
+        }
         action(phrase, nom, dernier)?.let { if (COUPE.find(phrase.trimEnd('.', '!', '?', ' ')) == null) return Plan(listOf(it), false) }
         val morceaux = phrase.split(COUPE).map { it.trim() }.filter { it.any(Char::isLetter) }
         val lus = mutableListOf<Action?>()
@@ -72,6 +82,8 @@ object Plans {
         val fin = lus.drop(debut).indexOfFirst { it == null }.let { if (it < 0) lus.size else debut + it }
         // Après les gestes, seulement une vraie demande : sinon c'est un récit (« il avance, puis le dragon... »)
         var reste = morceaux.takeLast(lus.size - fin)
+        // « trouve-moi, je suis barbu » : une précision, pas une question
+        if (reste.isNotEmpty() && lus[fin - 1] is But && PRECISION.containsMatchIn(reste[0].lowercase().replace('’', '\''))) reste = emptyList()
         if (reste.size == 1 && MOTS_VIDES.matches(reste[0].lowercase())) reste = emptyList()
         if (reste.isNotEmpty() && !DEMANDE.matches(reste[0].lowercase().replace('’', '\''))) return null
         val actions = lus.subList(debut, fin).filterNotNull()
@@ -85,11 +97,13 @@ object Plans {
         "(?:re)?cherches?|(?:re)?chercher|trouves?|trouver|tournes?|tourner|bouges?|bouger|viens|venir|recules?|reculer|suis-moi|vers|demi-tour|pivote|ramène|rapporte)\\b")
     private val PLACE = Regex("\\b(?:autour|devant|derrière|gauche|droite|à côté|là-bas|plus loin|pardon|plutôt|je voulais dire)\\b")
     private val RECIT = Regex("^(?:on|je|j'|nous|il|elle|ils|elles|raconte|pourquoi|comment|hier|demain|quand)\\b")
+    private val PRECISION = Regex("^(?:je suis|je porte|j'ai|il est|elle est|c'est) ")
     private val MOTS_VIDES = Regex("(?:s'il te plaît|merci|pardon|voilà|d'accord|toi|là|hein|quoi)")
 
     /** Cette phrase, que le code n'a pas comprise, parle-t-elle peut-être de bouger ? */
     fun douteux(phrase: String, dernier: Dernier?): Boolean {
         val t = phrase.lowercase().replace('’', '\'').trim()
+        if (Ordres.veutVoir(phrase) && !INDICE.containsMatchIn(t)) return false
         if (dernier != null && PLACE.containsMatchIn(t)) return true
         return INDICE.containsMatchIn(t) && !RECIT.containsMatchIn(t)
     }
@@ -118,12 +132,11 @@ Exemples :
             when (mots[0].uppercase()) {
                 "ALLER", "CHERCHER" -> But(objet, mots[0].uppercase() == "ALLER")
                     .takeIf { objet.length in 2..40 && simplifie(objet).split(" ").all { it in connus } }
-                "AVANCER" -> Geste(Ordre.AVANCE)
-                "RECULER" -> Geste(Ordre.RECULE)
-                "GAUCHE" -> Geste(Ordre.GAUCHE)
-                "DROITE" -> Geste(Ordre.DROITE)
-                "DEMI-TOUR" -> Geste(Ordre.DEMI_TOUR)
-                else -> null
+                else -> GESTES[mots[0].uppercase()]?.takeIf { (_, mot) ->
+                    // Un geste que la phrase ne nomme pas, ou refuse (« pas demi-tour »), n'est pas fait
+                    val phraseSimple = simplifie(phrase)
+                    Regex("\\b(?:$mot)").containsMatchIn(phraseSimple) && !Regex("\\bpas (?:de |un |a |la |le )?(?:$mot)").containsMatchIn(phraseSimple)
+                }?.let { Geste(it.first) }
             }
         }.take(3)
         // Le dernier objet ne compte que si la phrase n'en nomme pas un autre
@@ -133,10 +146,13 @@ Exemples :
         return if (utiles.isEmpty()) null else Plan(utiles, false)
     }
 
+    private val GESTES = mapOf("AVANCER" to (Ordre.AVANCE to "avanc|march|tout droit|plus loin|viens|approch"), "RECULER" to (Ordre.RECULE to "recul|arriere"),
+        "GAUCHE" to (Ordre.GAUCHE to "gauche"), "DROITE" to (Ordre.DROITE to "droite"), "DEMI-TOUR" to (Ordre.DEMI_TOUR to "demi|retourn|derriere"))
+
     // Il ne doit jamais dire qu'il bouge quand rien ne bouge
     private val PRETEND = Regex("\\b(?:je (?:(?:re)?cherche|me déplace|me dirige|(?:me )?tourne|marche vers|vais vers|m'approche|me mets en route|pars|fonce|continue de chercher|" +
         "vais (?:(?:re)?chercher|avancer|y aller|aller|(?:me )?tourner|marcher|me déplacer|me diriger|bouger|m'approcher|essayer de (?:trouver|chercher)|la trouver|le trouver|la chercher|le chercher))|" +
-        "j'avance|j'y vais|j'arrive|je suis en train de (?:chercher|avancer|marcher))\\b")
+        "j'avance|j'y vais|j'arrive|je suis en train de (?:chercher|avancer|marcher))\\b|^va vers ")
     const val PAS_BOUGE = "Je n'ai pas bougé. Dis-moi par exemple : va vers la porte."
     private val PHRASE = Regex("(?<=[.!?…])\\s+")
     /** La réponse telle qu'il l'a vraiment dite. */

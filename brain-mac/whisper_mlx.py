@@ -63,6 +63,27 @@ def _folder(repo):
     return folder
 
 
+def _fix_timestamps():
+    """mlx-whisper 0.4.3 decides "a time mark comes now" before it removes the
+    marks that are forbidden (OpenAI's Whisper: after). Between two sentences,
+    nothing at all was left to choose: a stray "!", a NaN score, and sometimes a
+    loop that made a sentence heard right look made up."""
+    import mlx.core as mx
+    from mlx_whisper.decoding import ApplyTimestampRules
+    if hasattr(ApplyTimestampRules.apply, "fixed"):
+        return
+    original = ApplyTimestampRules.apply
+
+    def apply(self, logits, tokens):
+        # What the rules forbid, seen on scores where no time mark is likely
+        neutral = mx.zeros(logits.shape)
+        neutral[:, 0] = 1e4
+        forbidden = mx.isinf(original(self, neutral, tokens))
+        return original(self, mx.where(forbidden, -mx.inf, logits), tokens)
+    apply.fixed = True
+    ApplyTimestampRules.apply = apply
+
+
 _POOL = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="mlx-whisper")
 
 
@@ -89,6 +110,7 @@ class MlxWhisper:
     def _run(self, audio, language, condition, words, hotwords):
         import mlx.core as mx
         import mlx_whisper
+        _fix_timestamps()
         self.folder = self.folder or _folder(self.repo)
         mx.set_cache_limit(accel.MLX_CACHE_MB * 2 ** 20)
         held = getattr(sys.modules.get("mlx_whisper.transcribe"), "ModelHolder", None)

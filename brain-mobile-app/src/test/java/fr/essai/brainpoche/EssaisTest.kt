@@ -83,6 +83,17 @@ class EssaisTest {
         assertEquals(Ordre.DANSE, Ordres.lis("Choupi, danse !", "Choupi"))
         f.delete()
     }
+    @Test fun voir() {
+        for (q in listOf("Qu'est-ce que tu vois ?", "Alors est-ce que tu me vois là ?", "Est-ce que tu vois quelque chose avec la caméra ?",
+            "Est-ce que tu peux me décrire ?", "Regarde mon dessin", "Combien de doigts ?", "C'est quoi ça ?")) {
+            assertNull(q, Ordres.lis(q)); assertTrue(q, Ordres.veutVoir(q))
+        }
+        for (q in listOf("Au revoir !", "Pourquoi le ciel est bleu ?", "Raconte une histoire")) assertTrue(q, !Ordres.veutVoir(q))
+        val image = byteArrayOf(-1, -40, 1, -1, 0, 2, -1, -39)
+        val flux = "--frame\r\nContent-Type: image/jpeg\r\n\r\n".toByteArray() + image + "\r\n--frame".toByteArray() + image
+        assertEquals(image.toList(), Robot.premiere(flux.inputStream())!!.toList())
+        assertNull(Robot.premiere(flux.copyOf(44).inputStream()))
+    }
     @Test fun adresses() {
         assertEquals(Adresse("192.168.1.20"), Adresse.lis(" 192.168.1.20 "))
         assertEquals(Adresse("192.168.1.20", 8010), Adresse.lis("http://192.168.1.20:8010/sim"))

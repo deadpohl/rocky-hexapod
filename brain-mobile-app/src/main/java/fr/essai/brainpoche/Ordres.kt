@@ -63,6 +63,12 @@ object Ordres {
         Ordre.BAS to "regarde (?:devant(?: toi)?|tout droit|en bas|par terre)|baisse (?:la tete|le nez|les yeux)",
     ).map { (o, f) -> o to Regex("^(?:$f)$") }
 
+    private val VOIR = Regex("\\b(?:vois|regarde|regardes|regarder|decris|decrire|camera|devant toi|(?:dans|sur) ma main|combien de doigts|" +
+        "c est quoi ca|qu est ce que c est(?: que)? ca|qu est ce que je (?:tiens|porte|montre|fais))\\b")
+
+    /** Faut-il une image de la caméra pour répondre ? */
+    fun veutVoir(phrase: String) = VOIR.containsMatchIn(simplifie(phrase))
+
     /** nom : celui qu'on lui a donné, pour « Choupi, danse ». */
     fun lis(phrase: String, nom: String = ""): Ordre? = forme(phrase, nom)
         // « Tu es relié au simulateur, regarde à gauche » : l'ordre est souvent à la fin

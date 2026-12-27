@@ -1,11 +1,14 @@
 package fr.essai.brainpoche
 
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.SamplerConfig
@@ -16,11 +19,14 @@ import java.util.concurrent.CountDownLatch
  * Le modèle de langage, sur le processeur : sur les Pixel 8, LiteRT-LM a des pannes connues
  * avec la puce graphique (tickets 1850 et 1860). À utiliser depuis un seul fil, sauf annule().
  */
+@OptIn(ExperimentalApi::class)
 class Cerveau(modele: File, cache: File, private val consigne: () -> String) : AutoCloseable {
     private val moteur = Engine(EngineConfig(
         modelPath = modele.path,
         backend = Backend.CPU(threadCount = 4),
         maxNumTokens = CONTEXTE,
+        visionBackend = Backend.CPU(threadCount = 4),
+        maxNumImages = 1,
         cacheDir = cache.path,
     ))
     private val verrou = Any()
@@ -29,6 +35,8 @@ class Cerveau(modele: File, cache: File, private val consigne: () -> String) : A
     private var dernier = emptyList<Message>()   // le dernier échange complet, pour repartir avec
 
     init {
+        // Le plus petit budget du modèle : reconnaît aussi bien un chat ou une tasse, trois fois plus vite que 280
+        ExperimentalFlags.visualTokenBudget = 70
         moteur.initialize()
         try { ouvre(emptyList()) } catch (e: Throwable) { moteur.close(); throw e }
     }
@@ -51,14 +59,16 @@ class Cerveau(modele: File, cache: File, private val consigne: () -> String) : A
 
     fun prepare() { annule = false }
 
-    /** rappel : ce qui a changé depuis la consigne, ou vide. Bloque jusqu'à la fin de la réponse ; morceau est appelé au fil de l'eau. Rend le texte complet. */
-    fun repond(question: String, rappel: String, morceau: (String) -> Unit): String {
+    /** rappel : ce qui a changé depuis la consigne, ou vide. image : ce que voit la caméra (JPEG), ou null. Bloque jusqu'à la fin de la réponse ; morceau est appelé au fil de l'eau. Rend le texte complet. */
+    fun repond(question: String, rappel: String, image: ByteArray?, morceau: (String) -> Unit): String {
         val c = conversation ?: error("conversation fermée")
         val fin = CountDownLatch(1)
         val texte = StringBuilder()
         var erreur: Throwable? = null
         if (annule) return ""
-        c.sendMessageStream(if (rappel.isEmpty()) question else "($rappel) $question", object : MessageCallback {
+        val texteEnvoye = if (rappel.isEmpty()) question else "($rappel) $question"
+        val envoi = if (image == null) Contents.of(texteEnvoye) else Contents.of(Content.ImageBytes(image), Content.Text(texteEnvoye))
+        c.sendMessageStream(envoi, object : MessageCallback {
             override fun onMessage(message: Message) {
                 val t = message.toString()
                 if (t.isNotEmpty() && !annule) { texte.append(t); morceau(t) }

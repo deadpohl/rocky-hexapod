@@ -7,6 +7,8 @@ import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -16,6 +18,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ImageSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -320,6 +325,7 @@ class MainActivity : Activity() {
             runOnUiThread { if (t == tour) phase = Phase.REPOND; ecris("Vous : $question"); montre() }
 
             var morceaux = 0
+            var image: ByteArray? = null
             var premier = 0L
             var dernier = 0L
             // Les ordres et les calculs se font sans le modèle
@@ -331,8 +337,19 @@ class MainActivity : Activity() {
                 v.dis(phrase)
             }
             val reponse = if (direct != null) { parle(direct); direct } else {
+                val voir = Ordres.veutVoir(question)
+                if (voir && robot.etat.relie) {
+                    image = robot.photo()
+                    if (image != null) parle("Attends, je regarde.")
+                    image?.let { runOnUiThread { if (t == tour) montreImage(it) } }
+                }
+                val precise = when {
+                    image != null -> "Voici ce que ta caméra voit en ce moment. S'il y a des pattes beiges ou noires sur les côtés, ce sont les tiennes : n'en parle pas."
+                    voir -> "Ta caméra n'est pas reliée : tu ne vois rien en ce moment."
+                    else -> ""
+                }
                 val phrases = Phrases { parle(it) }
-                val r = c.repond(question, rappel) { m ->
+                val r = c.repond(question, listOf(rappel, precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
                     dernier = SystemClock.elapsedRealtime()
                     if (morceaux++ == 0) premier = dernier
                     if (t == tour) phrases.ajoute(m)
@@ -351,7 +368,7 @@ class MainActivity : Activity() {
             val chaleur = gardien.etat().temperature
             runOnUiThread {
                 bilan.append("[${choix.nom}] %s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
-                    question, son, if (ordre != null) "ordre" else if (direct != null) "calcul" else "%.1f jetons/s".format(vitesse),
+                    question, son, if (ordre != null) "ordre" else if (direct != null) "calcul" else "%.1f jetons/s".format(vitesse) + if (image != null) " | image, réponse en %.1f s".format((premier - relache) / 1000.0) else "",
                     secondes, joules, 100 * joules / Gardien.BATTERIE_JOULES, chaleur, if (t != tour) " | coupé" else ""))
             }
             if (t == tour && direct == null) c.range(question, reponse)
@@ -478,6 +495,15 @@ class MainActivity : Activity() {
     private fun ecris(ligne: String) {
         dialogue.append("$ligne\n\n")
         defile.post { defile.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    /** Ce qu'il a vu, dans la conversation. L'image n'est gardée nulle part ailleurs. */
+    private fun montreImage(jpeg: ByteArray) {
+        val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return
+        val large = (200 * resources.displayMetrics.density).toInt()
+        val petite = Bitmap.createScaledBitmap(photo, large, large * photo.height / photo.width, true)
+        dialogue.append(SpannableString(" ").apply { setSpan(ImageSpan(this@MainActivity, petite), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) })
+        ecris("")
     }
 
     private fun montre() {

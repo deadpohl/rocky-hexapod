@@ -6,6 +6,9 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -42,6 +45,7 @@ class Robot(private val change: () -> Unit) {
         private set
 
     private val client = OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build()
+    private val camera = client.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
     private val rythme = Executors.newSingleThreadScheduledExecutor { Thread(it, "robot").apply { isDaemon = true } }
     private val gestes = Executors.newSingleThreadExecutor { Thread(it, "gestes").apply { isDaemon = true } }
     @Volatile private var prise: WebSocket? = null
@@ -274,6 +278,17 @@ class Robot(private val change: () -> Unit) {
     fun urgence() { geste++; envoie("emergency_stop") }
     fun rearme() { envoie("arm") }
 
+    // ------------------------------------------------------------ la caméra
+
+    /** Une seule image (JPEG) de la caméra du robot, ou null. Le flux est refermé aussitôt : filmer sans cesse userait la batterie. */
+    fun photo(): ByteArray? {
+        val a = adresse.takeIf { etat.relie } ?: return null
+        val appel = camera.newCall(Request.Builder().url("http://${a.hote}:$PORT_CAMERA/stream?fps=5").build())
+        return try {
+            appel.execute().use { r -> if (r.isSuccessful) premiere(r.body!!.byteStream()) else null }
+        } catch (_: IOException) { null } finally { appel.cancel() }
+    }
+
     // ------------------------------------------------------------ l'œil
 
     /** standby, listening, thinking ou speaking ; null rend l'œil à sa vie normale et n'envoie plus rien. */
@@ -291,6 +306,25 @@ class Robot(private val change: () -> Unit) {
     }
 
     companion object {
+        const val PORT_CAMERA = 8080
+        private const val IMAGE_MAX = 2_000_000
+
+        /** La première image JPEG d'un flux MJPEG : de FF D8 à FF D9 (ce dernier n'apparaît jamais au milieu des données). */
+        fun premiere(flux: InputStream): ByteArray? {
+            val entree = flux.buffered()
+            val image = ByteArrayOutputStream()
+            var avant = -1
+            while (image.size() < IMAGE_MAX) {
+                val o = entree.read()
+                if (o < 0) return null
+                if (image.size() > 0) image.write(o)
+                else if (avant == 0xFF && o == 0xD8) { image.write(0xFF); image.write(0xD8) }
+                if (image.size() > 2 && avant == 0xFF && o == 0xD9) return image.toByteArray()
+                avant = o
+            }
+            return null
+        }
+
         const val BATTEMENT_MS = 1000L
         const val SILENCE_MS = 8000L     // comme le robot : au-delà, il reprend la main
         const val DANSE_MS = 12_000L

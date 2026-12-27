@@ -36,6 +36,13 @@ Le bouton « Son » choisit où sort la voix : le robot (port 8091) ou le télé
 téléphone. L'œil montre s'il écoute, réfléchit ou parle. Le micro est encore celui du téléphone : le protocole actuel
 ([docs/protocol.md](https://github.com/fbizot/macrocky/blob/full-test/docs/protocol.md)) n'a pas de micro côté robot.
 
+## Ce qu'il voit
+
+« Qu'est-ce que tu vois ? », « regarde mon dessin », « c'est quoi ça ? » : l'app prend une seule image de la caméra du robot
+(port 8080), la montre dans la conversation et la donne au modèle. Rien n'est filmé en continu, et l'image n'est pas enregistrée.
+Dans le simulateur, la page `/sim` doit être ouverte : c'est elle qui filme, dans la pièce virtuelle ou avec la webcam.
+L'image compte pour 70 jetons, le plus petit budget du modèle. Essayé sur ordinateur, pas encore sur le téléphone.
+
 ## Ce qu'il retient
 
 Son nom (« tu t'appelles... »), les prénoms (« je m'appelle... ») et quelques faits (« mon chat s'appelle... », « j'aime... »,

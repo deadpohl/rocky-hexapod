@@ -1,0 +1,311 @@
+package fr.essai.brainpoche
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.net.Inet4Address
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.Socket
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+/** Où est le robot : « 192.168.1.20 », avec ou sans port (8000 par défaut). */
+data class Adresse(val hote: String, val port: Int = 8000) {
+    override fun toString() = if (port == 8000) hote else "$hote:$port"
+
+    companion object {
+        private val FORME = Regex("^(?:(?:ws|http)s?://)?([A-Za-z0-9.-]+)(?::(\\d{1,5}))?(?:/.*)?$")
+        fun lis(texte: String): Adresse? {
+            val (hote, port) = FORME.find(texte.trim())?.destructured ?: return null
+            val p = if (port.isEmpty()) 8000 else port.toInt()
+            return if (p in 1..65535) Adresse(hote, p) else null
+        }
+    }
+}
+
+/**
+ * Le lien avec le robot ou le simulateur étendu, selon docs/protocol.md. Sans Android ici, pour pouvoir
+ * l'essayer sur un ordinateur. Le robot n'obéit à un cerveau que si on lui a donné la main (manette ou simulateur).
+ * change() est appelé, depuis n'importe quel fil, quand un état affiché a changé.
+ */
+class Robot(private val change: () -> Unit) {
+    data class Etat(val relie: Boolean = false, val autonome: Boolean = false, val debout: Boolean = false, val arme: Boolean = true)
+
+    @Volatile var etat = Etat()
+        private set
+    @Volatile var adresse: Adresse? = null
+        private set
+
+    private val client = OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).build()
+    private val rythme = Executors.newSingleThreadScheduledExecutor { Thread(it, "robot").apply { isDaemon = true } }
+    private val gestes = Executors.newSingleThreadExecutor { Thread(it, "gestes").apply { isDaemon = true } }
+    @Volatile private var prise: WebSocket? = null
+    @Volatile private var geste = 0            // change à chaque nouvel ordre : l'ancien s'arrête
+    @Volatile private var marche = false       // lu dans la télémétrie, seulement pendant qu'un geste attend
+    @Volatile private var attendImmobile = false
+    @Volatile private var dernierSigne = 0L
+    @Volatile private var humeur: String? = null
+    @Volatile private var niveau: () -> Float = { 0f }
+    private var arrets = -1
+    @Volatile private var calmeA = 0L          // quand le corps sera revenu à sa pose neutre, d'après nos ordres
+    @Volatile var nezLeve = false
+        private set
+    private var battement: ScheduledFuture<*>? = null
+    private var visage: ScheduledFuture<*>? = null
+    private var essais = 0
+
+    // ------------------------------------------------------------ le lien
+
+    @Synchronized fun relie(a: Adresse) {
+        if (adresse == a && battement != null) return
+        debranche()
+        adresse = a
+        essais = 0
+        ouvre(a)
+        battement = rythme.scheduleWithFixedDelay({ runCatching { bat() } }, BATTEMENT_MS, BATTEMENT_MS, TimeUnit.MILLISECONDS)
+    }
+
+    @Synchronized fun debranche() {
+        geste++
+        battement?.cancel(false); battement = null
+        visage?.cancel(false); visage = null
+        prise?.let {
+            if (etat.relie) { freine(it); it.send("""{"cmd":"rocky_face","state":"standby"}""") }
+            it.close(1000, null)
+        }
+        prise = null
+        adresse = null
+        montre(Etat())
+    }
+
+    /** Pour de bon : l'objet ne sert plus ensuite. */
+    fun ferme() {
+        debranche()
+        rythme.shutdownNow()
+        gestes.shutdownNow()
+        client.dispatcher.executorService.shutdown()
+    }
+
+    private fun ouvre(a: Adresse) {
+        dernierSigne = maintenant()
+        arrets = -1
+        nezLeve = false
+        prise = client.newWebSocket(Request.Builder().url("http://${a.hote}:${a.port}/ws").build(), Ecoute())
+    }
+
+    private inner class Ecoute : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (webSocket === prise) bats(webSocket) else webSocket.cancel()
+        }
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            if (webSocket !== prise) return
+            // La télémétrie arrive dix fois par seconde : on ne la lit que si un geste en a besoin
+            val vie = text.contains("\"heartbeat\"")
+            if (!vie && !attendImmobile) return
+            val j = runCatching { JSONObject(text) }.getOrNull() ?: return
+            if (!vie) { marche = j.optBoolean("walking"); return }
+            dernierSigne = maintenant()
+            essais = 0
+            val n = j.optInt("halt_seq")
+            if (arrets != -1 && n != arrets) geste++   // STOP à la manette
+            arrets = n
+            montre(Etat(true, j.optBoolean("autonomous"), j.optBoolean("standing"), j.optBoolean("armed", true)))
+        }
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); perdu(webSocket) }
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = perdu(webSocket)
+    }
+
+    private fun perdu(p: WebSocket) {
+        if (p !== prise) return
+        prise = null
+        geste++
+        montre(Etat())
+    }
+
+    private fun montre(e: Etat) { if (e != etat) { etat = e; change() } }
+
+    /** Chaque seconde : un signe de vie, ou une nouvelle tentative, de plus en plus espacée. */
+    @Synchronized private fun bat() {
+        val a = adresse ?: return
+        val p = prise
+        val silence = maintenant() - dernierSigne
+        if (p == null) {
+            if (silence > minOf(20_000L, 2000L * (essais + 1))) { essais++; ouvre(a) }
+        } else if (silence > SILENCE_MS) {
+            p.cancel()
+            perdu(p)
+        } else bats(p)
+    }
+
+    private fun bats(p: WebSocket) { p.send("""{"cmd":"rocky_heartbeat","id":1}""") }
+
+    private fun envoie(cmd: String, vararg champs: Pair<String, Any>): Boolean {
+        val j = JSONObject().put("cmd", cmd)
+        champs.forEach { (n, v) -> j.put(n, v) }
+        return prise?.send(j.toString()) ?: false
+    }
+
+    // ------------------------------------------------------------ les gestes
+
+    /** Lance l'ordre, sans attendre. Rend null, ou ce qui l'empêche. */
+    fun fais(o: Ordre): String? {
+        val e = etat
+        when {
+            !e.relie -> return "Je ne suis pas relié à mon corps."
+            o == Ordre.STOP -> { stop(); return null }
+            !e.arme -> return "L'arrêt d'urgence est mis. Il faut d'abord me réarmer."
+            o == Ordre.LEVE && e.debout -> return "Je suis déjà debout."
+            o == Ordre.COUCHE && !e.debout -> return "Je suis déjà couché."
+            !o.libre && !e.debout -> return "Je suis couché. Demande-moi d'abord de me lever."
+            !o.libre && !e.autonome -> return "Donne-moi d'abord la main, sur la manette ou dans le simulateur."
+        }
+        val g = ++geste
+        gestes.execute { if (g == geste) runCatching { bouge(o, g) } }
+        return null
+    }
+
+    private fun bouge(o: Ordre, g: Int) {
+        when (o) {
+            Ordre.LEVE, Ordre.COUCHE -> {
+                nezDroit()
+                immobile(g)
+                if (g != geste || etat.debout == (o == Ordre.LEVE)) return
+                envoie("toggle_stand")
+                // La même commande fait les deux : pas de second envoi tant que le premier n'a pas abouti
+                val fin = maintenant() + 5000
+                while (etat.relie && etat.debout != (o == Ordre.LEVE) && maintenant() < fin) Thread.sleep(50)
+            }
+            Ordre.SALUE -> emote("wave", 4200, g)
+            Ordre.TAPE -> emote("foot_stomp", 3200, g)
+            Ordre.FORT -> emote("aggressive_stance", 4200, g)
+            Ordre.DEFEND -> emote("defensive_aggressive", 6600, g)
+            Ordre.DANSE -> danse("hula", g)
+            Ordre.BALANCE -> danse("sway", g)
+            Ordre.RIT -> { immobile(g); if (va(g)) { envoie("rocky_laugh"); occupe(2000) } }
+            Ordre.HAUT -> { immobile(g); if (va(g)) { envoie("rocky_look", "tilt" to 1.0); nezLeve = true } }
+            Ordre.BAS -> nezDroit()
+            Ordre.AVANCE -> roule(g, 1500, ly = -0.6)
+            Ordre.RECULE -> roule(g, 1500, ly = 0.6)
+            Ordre.GAUCHE -> roule(g, 1600, rx = -1.0)
+            Ordre.DROITE -> roule(g, 1600, rx = 1.0)
+            Ordre.DEMI_TOUR -> roule(g, 4700, rx = -1.0)
+            Ordre.STOP -> stop()
+        }
+    }
+
+    private fun va(g: Int) = g == geste && etat.autonome
+
+    /** Le robot s'arrête seul 0,8 s après le dernier message : on les répète. */
+    private fun roule(g: Int, duree: Long, ly: Double = 0.0, rx: Double = 0.0) {
+        immobile(g)
+        val fin = maintenant() + duree
+        while (maintenant() < fin && va(g)) {
+            envoie("rocky_sticks", "lx" to 0.0, "ly" to ly, "rx" to rx, "ry" to 0.0)
+            Thread.sleep(100)
+        }
+        prise?.let { freine(it) }
+    }
+
+    private fun freine(p: WebSocket) = repeat(3) { p.send("""{"cmd":"rocky_sticks","lx":0,"ly":0,"rx":0,"ry":0}""") }
+
+    private fun danse(style: String, g: Int) {
+        immobile(g)
+        if (!va(g)) return
+        envoie("rocky_dance", "style" to style, "period" to 2.0, "amp" to 1.0)
+        val fin = maintenant() + DANSE_MS
+        occupe(DANSE_MS)
+        while (maintenant() < fin && va(g)) Thread.sleep(50)
+        envoie("rocky_dance")
+        occupe(RETOUR_MS)
+    }
+
+    /** duree : mesurée dans le simulateur, avec un peu de marge. */
+    private fun emote(nom: String, duree: Long, g: Int) {
+        nezDroit()
+        immobile(g)
+        if (va(g)) { envoie("rocky_emote", "name" to nom); occupe(duree) }
+    }
+
+    private fun nezDroit() {
+        if (!nezLeve) return
+        nezLeve = false
+        envoie("rocky_look", "tilt" to 0.0)
+        occupe(RETOUR_MS)
+    }
+
+    private fun occupe(duree: Long) { calmeA = maintenant() + duree }
+
+    /** Attend la fin du geste précédent : le robot ignore ce qu'on lui demande en marchant ou hors de sa pose neutre. */
+    private fun immobile(g: Int) {
+        while (g == geste && maintenant() < calmeA) Thread.sleep(30)
+        marche = true
+        attendImmobile = true
+        val fin = maintenant() + 3000
+        while (marche && g == geste && maintenant() < fin) Thread.sleep(30)
+        attendImmobile = false
+    }
+
+    /** Arrête la marche et la danse. Une emote commencée va jusqu'au bout : le protocole ne permet pas de la couper. */
+    fun stop() {
+        geste++
+        prise?.let { freine(it) }
+        envoie("rocky_dance")
+    }
+
+    /** Coupe tous les moteurs : s'il est debout, il tombe. */
+    fun urgence() { geste++; envoie("emergency_stop") }
+    fun rearme() { envoie("arm") }
+
+    // ------------------------------------------------------------ l'œil
+
+    /** standby, listening, thinking ou speaking ; null rend l'œil à sa vie normale et n'envoie plus rien. */
+    @Synchronized fun humeur(nouvelle: String?, son: () -> Float = { 0f }) {
+        niveau = son
+        if (humeur == nouvelle) return
+        humeur = nouvelle
+        visage?.cancel(false)
+        visage = null
+        if (nouvelle == null) envoie("rocky_face", "state" to "standby")
+        else if (adresse != null) visage = rythme.scheduleWithFixedDelay({
+            // L'œil oublie après 1,5 s ; pendant la parole, il suit le volume
+            runCatching { envoie("rocky_face", "state" to nouvelle, "level" to (niveau() * 100).toInt() / 100.0, "look" to "ahead") }
+        }, 0, if (nouvelle == "speaking") 100 else 500, TimeUnit.MILLISECONDS)
+    }
+
+    companion object {
+        const val BATTEMENT_MS = 1000L
+        const val SILENCE_MS = 8000L     // comme le robot : au-delà, il reprend la main
+        const val DANSE_MS = 12_000L
+        const val RETOUR_MS = 2500L      // pour revenir en douceur à la pose neutre
+        private fun maintenant() = System.nanoTime() / 1_000_000
+
+        /** Cherche un robot sur le réseau Wi-Fi du téléphone (les 254 adresses voisines). Dure quelques secondes. */
+        fun cherche(port: Int = 8000): Adresse? {
+            val reseaux = NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && Regex("^(wlan|swlan|ap|eth|en)").containsMatchIn(it.name) }   // jamais le réseau mobile
+                .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>()
+                .map { it.hostAddress!!.substringBeforeLast('.') }.distinct()
+            val fils = Executors.newFixedThreadPool(48)
+            val web = OkHttpClient.Builder().callTimeout(2, TimeUnit.SECONDS).build()
+            try {
+                val essais = reseaux.flatMap { r -> (1..254).map { "$r.$it" } }.map { hote ->
+                    fils.submit<Adresse?> {
+                        runCatching {
+                            Socket().use { it.connect(InetSocketAddress(hote, port), 500) }
+                            web.newCall(Request.Builder().url("http://$hote:$port/status").build()).execute().use {
+                                val j = JSONObject(it.body!!.string())
+                                if (j.has("standing") && j.has("gait")) Adresse(hote, port) else null
+                            }
+                        }.getOrNull()
+                    }
+                }
+                return essais.firstNotNullOfOrNull { it.get() }
+            } finally { fils.shutdownNow() }
+        }
+    }
+}

@@ -12,118 +12,121 @@ import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsPocketModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
-import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
-import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
-enum class Famille { PIPER, SUPERTONIC, KYUTAI }
-
-/** Les voix proposées. numero : dans le modèle ; timbre : l'enregistrement que les voix Kyutai imitent. */
-enum class Choix(val nom: String, val famille: Famille, val numero: Int = 0, val timbre: String = "") {
-    ESTELLE("Estelle", Famille.KYUTAI, timbre = "estelle"),
-    JEUNE("Estelle jeune", Famille.KYUTAI, timbre = "estelle_jeune"),
-    ENFANT1("Enfant 1", Famille.KYUTAI, timbre = "enfant1"),
-    ENFANT2("Enfant 2", Famille.KYUTAI, timbre = "enfant2"),
-    CLAIRE("Très aiguë", Famille.KYUTAI, timbre = "claire"),
-    GARCON1("Garçon 1", Famille.KYUTAI, timbre = "garcon1"),
-    GARCON2("Garçon 2", Famille.KYUTAI, timbre = "garcon2"),
-    VIVE("Vive", Famille.KYUTAI, timbre = "vive"),
-    DOUCE("Douce", Famille.KYUTAI, timbre = "douce"),
-    POSEE("Posée", Famille.KYUTAI, timbre = "posee"),
-    ROCKY("Rocky d'origine", Famille.KYUTAI, timbre = "rocky"),
-    ROCKY_JEUNE("Rocky jeune", Famille.KYUTAI, timbre = "rocky_jeune"),
-    F1("Femme F1", Famille.SUPERTONIC, 0), F2("Femme F2", Famille.SUPERTONIC, 1), F3("Femme F3", Famille.SUPERTONIC, 2),
-    F4("Femme F4", Famille.SUPERTONIC, 3), F5("Femme F5", Famille.SUPERTONIC, 4),
-    M1("Homme M1", Famille.SUPERTONIC, 5), M2("Homme M2", Famille.SUPERTONIC, 6), M3("Homme M3", Famille.SUPERTONIC, 7),
-    M4("Homme M4", Famille.SUPERTONIC, 8), M5("Homme M5", Famille.SUPERTONIC, 9),
-    PIERRE("Pierre", Famille.PIPER, 1);
-
-    /** Le nom dans la liste, avec ce que la voix demande au téléphone. */
-    val etiquette get() = nom + when (famille) {
-        Famille.KYUTAI -> " (la plus lourde)"
-        Famille.SUPERTONIC -> " (moyenne)"
-        Famille.PIPER -> " (la plus légère)"
-    }
+/** Les voix proposées ; timbre : l'enregistrement que le modèle imite. */
+enum class Choix(val nom: String, val timbre: String) {
+    ROCKY("Rocky d'origine", "rocky"),
+    JEUNE("Estelle jeune", "estelle_jeune"),
+    POSEE("Posée", "posee");
 
     companion object {
-        /** Les voix que cette construction contient (Supertonic et les timbres de Rocky sont facultatifs). */
+        /** Celles que cette construction contient : le timbre de Rocky n'est pas dans le dépôt. */
         fun presentes(assets: AssetManager): List<Choix> {
             val timbres = assets.list("voixk/timbres").orEmpty().toSet()
-            val supertonic = assets.list("voix10").orEmpty().isNotEmpty()
-            return entries.filter {
-                when (it.famille) {
-                    Famille.KYUTAI -> "${it.timbre}.pcm" in timbres
-                    Famille.SUPERTONIC -> supertonic
-                    Famille.PIPER -> true
-                }
-            }
+            return entries.filter { "${it.timbre}.pcm" in timbres }
         }
     }
 }
 
-/** La voix : une phrase est préparée pendant que la précédente se dit. */
-class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
-    private val synthese: OfflineTts
-    private val piste: AudioTrack
-    private val timbre: FloatArray?
+/** Le haut-parleur du téléphone. */
+class SortieTelephone(private val taux: Int) : Sortie {
+    private val piste = AudioTrack.Builder()
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(taux)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+        .setBufferSizeInBytes(taux * 4)   // une seconde
+        .build()
+    private var ecrits = 0L   // depuis le dernier vidage
+    private val volumes = ConcurrentHashMap<Int, Float>()   // par dixième de seconde
+
+    // Sans cela, une phrase plus courte que le tampon ne partirait jamais
+    init { piste.setStartThresholdInFrames(taux / 10) }
+
+    private fun entendus() = piste.playbackHeadPosition.toLong() and 0xffffffffL
+
+    override fun ouvre() {
+        if (piste.playState == AudioTrack.PLAYSTATE_PLAYING) return
+        ecrits = 0
+        volumes.clear()
+        piste.flush()
+        piste.play()
+    }
+
+    override fun ecrit(son: FloatArray, debut: Int, nombre: Int): Int {
+        var haut = 0f
+        for (i in debut until debut + nombre) haut = maxOf(haut, abs(son[i]))
+        volumes.merge((ecrits * 10 / taux).toInt(), haut, ::maxOf)
+        val n = piste.write(son, debut, nombre, AudioTrack.WRITE_BLOCKING)
+        if (n > 0) ecrits += n
+        return n
+    }
+
+    override fun termine(encore: () -> Boolean) {
+        val limite = SystemClock.elapsedRealtime() + ecrits * 1000 / taux + 1000
+        while (encore() && entendus() < ecrits && SystemClock.elapsedRealtime() < limite) Thread.sleep(30)
+        piste.pause()   // une piste ouverte sans son garde l'ampli allumé
+    }
+
+    override fun coupe() { piste.pause(); piste.flush() }
+    override fun niveau() = volumes[(entendus() * 10 / taux).toInt()] ?: 0f
+    override fun close() = piste.release()
+}
+
+/**
+ * La voix (Pocket TTS de Kyutai) : une phrase est préparée pendant que la précédente se dit.
+ * robot : l'adresse où envoyer le son, ou null pour le téléphone.
+ */
+class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : AutoCloseable {
+    private val timbre = lisTimbre(contexte, choix.timbre)
+    private val synthese = OfflineTts(contexte.assets, OfflineTtsConfig(model = OfflineTtsModelConfig(
+        pocket = OfflineTtsPocketModelConfig(
+            lmFlow = "voixk/flux.onnx",
+            lmMain = "voixk/principal.onnx",
+            encoder = "voixk/encodeur.onnx",
+            decoder = "voixk/decodeur.onnx",
+            textConditioner = "voixk/texte.onnx",
+            vocabJson = "voixk/vocab.json",
+            tokenScoresJson = "voixk/scores.json",
+        ), numThreads = 2)))
+    private val telephone: SortieTelephone
+    @Volatile private var sortie: Sortie
     private val attente = LinkedBlockingQueue<Triple<Int, String, CountDownLatch?>>()
     @Volatile private var tour = 0
     @Volatile private var fini = false
     @Volatile var premierSon = 0L
         private set
+    /** Vrai si le robot n'a pas pu recevoir la dernière réponse : elle est sortie du téléphone. */
+    @Volatile var repli = false
+        private set
     private val fil: Thread
-    private var ecrits = 0L   // échantillons confiés à la piste depuis le dernier vidage
 
     init {
-        val modele = when (choix.famille) {
-            Famille.PIPER -> {
-                val donnees = File(contexte.filesDir, "espeak-ng-data")
-                copie(contexte, "voix/espeak-ng-data", donnees)
-                OfflineTtsModelConfig(vits = OfflineTtsVitsModelConfig(model = "voix/voix.onnx", tokens = "voix/tokens.txt",
-                    dataDir = donnees.path), numThreads = 2)
-            }
-            Famille.SUPERTONIC -> OfflineTtsModelConfig(supertonic = OfflineTtsSupertonicModelConfig(
-                durationPredictor = "voix10/duration_predictor.int8.onnx",
-                textEncoder = "voix10/text_encoder.int8.onnx",
-                vectorEstimator = "voix10/vector_estimator.int8.onnx",
-                vocoder = "voix10/vocoder.int8.onnx",
-                ttsJson = "voix10/tts.json",
-                unicodeIndexer = "voix10/unicode_indexer.bin",
-                voiceStyle = "voix10/voice.bin",
-            ), numThreads = 2)
-            Famille.KYUTAI -> OfflineTtsModelConfig(pocket = OfflineTtsPocketModelConfig(
-                lmFlow = "voixk/flux.onnx",
-                lmMain = "voixk/principal.onnx",
-                encoder = "voixk/encodeur.onnx",
-                decoder = "voixk/decodeur.onnx",
-                textConditioner = "voixk/texte.onnx",
-                vocabJson = "voixk/vocab.json",
-                tokenScoresJson = "voixk/scores.json",
-            ), numThreads = 2)
-        }
-        timbre = if (choix.famille == Famille.KYUTAI) lisTimbre(contexte, choix.timbre) else null
-        synthese = OfflineTts(contexte.assets, OfflineTtsConfig(model = modele))
         // Le timbre est analysé une fois, maintenant, plutôt qu'à la première réponse
-        if (timbre != null) fabrique("Bonjour.")
-        val taux = synthese.sampleRate()
-        piste = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(taux)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(taux * 4)   // une seconde
-            .build()
-        // Sans cela, une phrase plus courte que le tampon ne partirait jamais
-        piste.setStartThresholdInFrames(taux / 10)
+        fabrique("Bonjour.")
+        check(synthese.sampleRate() == TAUX) { "voix à ${synthese.sampleRate()} Hz" }
+        telephone = SortieTelephone(TAUX)
+        sortie = telephone
         fil = Thread({ boucle() }, "voix").apply { start() }
     }
 
-    fun commence() { premierSon = 0 }
+    /** Avant chaque réponse : choisit par où elle sortira. */
+    fun commence() {
+        premierSon = 0
+        repli = false
+        val hote = robot()
+        sortie = if (hote == null) telephone else SortieRobot(hote)
+    }
+
+    fun niveau() = sortie.niveau()
 
     fun dis(phrase: String) { attente.put(Triple(tour, phrase, null)) }
 
@@ -136,20 +139,14 @@ class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
 
     fun tais() {
         tour++
-        piste.pause()
-        piste.flush()
+        sortie.coupe()
     }
 
     private fun boucle() {
         while (!fini) {
             val (t, phrase, fin) = try { attente.take() } catch (_: InterruptedException) { return }
             if (fin != null) {
-                val limite = SystemClock.elapsedRealtime() + ecrits * 1000 / piste.sampleRate + 1000
-                while (t == tour && !fini && (piste.playbackHeadPosition.toLong() and 0xffffffffL) < ecrits &&
-                    SystemClock.elapsedRealtime() < limite) {
-                    try { Thread.sleep(30) } catch (_: InterruptedException) { break }
-                }
-                piste.pause()   // une piste ouverte sans son garde l'ampli allumé
+                try { sortie.termine { t == tour && !fini } } catch (_: InterruptedException) { return }
                 fin.countDown()
                 continue
             }
@@ -164,16 +161,11 @@ class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
         }
     }
 
-    private fun fabrique(texte: String): GeneratedAudio = when (choix.famille) {
-        Famille.PIPER -> synthese.generate(texte, sid = choix.numero, speed = 1.12f)
-        Famille.SUPERTONIC -> synthese.generateWithConfig(texte, GenerationConfig(sid = choix.numero, speed = 1.05f,
-            numSteps = 8, extra = mapOf("lang" to "fr")))
+    private fun fabrique(texte: String): GeneratedAudio = synthese.generateWithConfig(
+        texte.replace(Regex("[«»“”\"()]"), "").replace('’', '\'').replace(':', ','),
         // La graine fixe garde la même façon de parler d'une phrase à l'autre
-        Famille.KYUTAI -> synthese.generateWithConfig(
-            texte.replace(Regex("[«»“”\"()]"), "").replace('’', '\'').replace(':', ','),
-            GenerationConfig(referenceAudio = timbre, referenceSampleRate = TAUX_TIMBRE, numSteps = 1,
-                extra = mapOf("temperature" to "0.3", "seed" to "1", "max_reference_audio_len" to "12")))
-    }
+        GenerationConfig(referenceAudio = timbre, referenceSampleRate = TAUX, numSteps = 1,
+            extra = mapOf("temperature" to "0.3", "seed" to "1", "max_reference_audio_len" to "12")))
 
     private fun lisTimbre(contexte: Context, nom: String): FloatArray {
         val octets = contexte.assets.open("voixk/timbres/$nom.pcm").use { it.readBytes() }
@@ -183,14 +175,18 @@ class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
 
     private fun joue(t: Int, son: FloatArray) {
         if (t != tour) return
-        if (piste.playState != AudioTrack.PLAYSTATE_PLAYING) { ecrits = 0; piste.flush(); piste.play() }
+        try { sortie.ouvre() } catch (e: IOException) {
+            android.util.Log.w("voix", "robot injoignable", e)
+            repli = true
+            sortie = telephone
+            telephone.ouvre()
+        }
         if (premierSon == 0L) premierSon = SystemClock.elapsedRealtime()
         var i = 0
         while (i < son.size && t == tour && !fini) {
-            val n = piste.write(son, i, minOf(2048, son.size - i), AudioTrack.WRITE_BLOCKING)
+            val n = sortie.ecrit(son, i, minOf(2048, son.size - i))
             if (n <= 0) return
             i += n
-            ecrits += n
         }
     }
 
@@ -199,21 +195,9 @@ class Voix(contexte: Context, private val choix: Choix) : AutoCloseable {
         tais()
         fil.interrupt()
         fil.join()          // la synthèse en cours doit finir avant de libérer le modèle
-        piste.release()
+        telephone.close()
         synthese.release()
     }
 
-    private fun copie(contexte: Context, source: String, cible: File) {
-        val temoin = File(cible.parentFile, "espeak-ok")
-        if (temoin.exists()) return
-        fun va(de: String, vers: File) {
-            val dedans = contexte.assets.list(de).orEmpty()
-            if (dedans.isEmpty()) contexte.assets.open(de).use { e -> vers.outputStream().use { e.copyTo(it) } }
-            else { vers.mkdirs(); dedans.forEach { va("$de/$it", File(vers, it)) } }
-        }
-        va(source, cible)
-        temoin.createNewFile()
-    }
-
-    private companion object { const val TAUX_TIMBRE = 24000 }
+    private companion object { const val TAUX = 24000 }
 }

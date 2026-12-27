@@ -42,6 +42,26 @@ class EssaisTest {
         // et le chemin inverse, pour tous
         for (n in 0..9999) assertEquals(n, Calcul.nombre(Lettres.nombre(n).replace("-", " ").replace("é", "e")))
     }
+    @Test fun ordres() {
+        val attendus = mapOf(
+            "Lève-toi !" to Ordre.LEVE, "Est-ce que tu peux te lever s'il te plaît ?" to Ordre.LEVE, "Couche-toi." to Ordre.COUCHE,
+            "Rocky, avance un peu" to Ordre.AVANCE, "Tourne à gauche" to Ordre.GAUCHE, "tourne-toi vers la droite" to Ordre.DROITE,
+            "Fais demi-tour" to Ordre.DEMI_TOUR, "Danse !" to Ordre.DANSE, "tu peux danser pour nous" to Ordre.DANSE,
+            "Fais-nous une petite danse" to Ordre.DANSE, "Arrête de danser" to Ordre.STOP, "Stop !" to Ordre.STOP,
+            "Dis bonjour" to Ordre.SALUE, "Fais coucou avec la patte" to Ordre.SALUE, "Tape du pied" to Ordre.TAPE, "Est-ce que tu pourrais bouger ta patte ?" to Ordre.SALUE,
+            "Montre-moi tes muscles" to Ordre.FORT, "Défends-toi" to Ordre.DEFEND, "Recule encore" to Ordre.RECULE,
+            "Je veux que tu rigoles" to Ordre.RIT, "Regarde en haut" to Ordre.HAUT, "Fais un pas en avant" to Ordre.AVANCE)
+        attendus.forEach { (q, o) -> assertEquals(q, o, Ordres.lis(q)) }
+        for (q in listOf("Bonjour", "Ne danse pas", "J'aime la danse", "Pourquoi tu danses ?", "Raconte-moi une histoire de danse",
+            "Comment on marche sur la Lune ?", "Qui a la main gauche ?", "Je me lève à sept heures", "", "Rocky", "Tu sais nager ?"))
+            assertNull(q, Ordres.lis(q))
+    }
+    @Test fun adresses() {
+        assertEquals(Adresse("192.168.1.20"), Adresse.lis(" 192.168.1.20 "))
+        assertEquals(Adresse("192.168.1.20", 8010), Adresse.lis("http://192.168.1.20:8010/sim"))
+        assertEquals("macbook.local", Adresse.lis("macbook.local").toString())
+        for (a in listOf("", "bon jour", "1.2.3.4:99999")) assertNull(a, Adresse.lis(a))
+    }
     @Test fun gardien() {
         val l = Limites()
         val ok = Etat(31f, 80, false, 0)

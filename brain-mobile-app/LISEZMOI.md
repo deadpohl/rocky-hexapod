@@ -1,14 +1,16 @@
 # Brain de poche
 
-App Android d'essai : on parle au téléphone en français, il répond, sans internet. Prévue pour un Pixel 8.
+App Android d'essai : on parle au téléphone en français, il répond, sans internet, et il fait bouger le robot ou le
+simulateur étendu par le Wi-Fi. Prévue pour un Pixel 8.
 Code écrit de zéro, sans rien reprendre du code de Rocky.
 
 **État : expérimental.** Essayée sur un Pixel 8 le 27 décembre 2026 : conversation jugée assez fluide et phrases bien
-comprises. Vitesse, chauffe et consommation n'ont pas encore été relevées. Pas encore reliée au robot ni au simulateur.
+comprises. Vitesse, chauffe et consommation n'ont pas encore été relevées. Le lien (0.4) a été essayé avec le simulateur
+étendu depuis un ordinateur, pas encore depuis un téléphone ni avec un vrai robot.
 
 ## Installer
 
-1. Construisez l'app (plus bas), mettez l'APK (390 Mo) sur le téléphone et ouvrez-le. Android demande d'autoriser
+1. Construisez l'app (plus bas), mettez l'APK (300 Mo) sur le téléphone et ouvrez-le. Android demande d'autoriser
    l'installation depuis cette source : acceptez, puis retirez l'autorisation ensuite si vous voulez.
 2. En Wi-Fi, appuyez sur « Télécharger le modèle » (2,5 Go, prévoir 3,5 Go libres). Le téléphone peut être branché.
 3. Débranchez-le. « Réveiller », puis gardez le bouton appuyé en parlant.
@@ -18,9 +20,27 @@ Permissions : le micro (au premier appui) et internet (pour ce téléchargement)
 
 Le bouton « Voix » change la voix. Les nombres sont écrits en lettres avant d'être lus (`Lettres.kt`).
 
+## Le relier au robot ou au simulateur
+
+1. Sur l'ordinateur : `python sim/extended/run.py --lan` (ou `Simulator.command --lan`), sur le même Wi-Fi que le téléphone.
+   Il n'y a pas de mot de passe : seulement sur un réseau de confiance.
+2. Dans l'app : « Relier un robot », puis « Chercher », ou tapez l'adresse affichée par le simulateur.
+3. « Debout », puis donnez la main au téléphone : touche K dans la page `/sim`, ou L1+B sur la manette. Le robot refuse
+   sinon les gestes ; seuls Debout, Couché, Stop et Urgence marchent sans cela.
+
+Les gestes se lancent par les boutons, même sans réveiller le modèle, ou à la voix : « danse », « tourne à gauche », « dis
+bonjour », « tape du pied », « montre tes muscles », « lève-toi », « stop »... Ils sont reconnus par le code (`Ordres.kt`).
+« Stop » arrête la marche et la danse ; une emote commencée va jusqu'au bout. « Urgence » coupe les moteurs : il tombe.
+
+Le bouton « Son » choisit où sort la voix : le robot (port 8091) ou le téléphone. Si le robot ne la prend pas, elle sort du
+téléphone. L'œil montre s'il écoute, réfléchit ou parle. Le micro est encore celui du téléphone : le protocole actuel
+([docs/protocol.md](https://github.com/fbizot/macrocky/blob/full-test/docs/protocol.md)) n'a pas de micro côté robot.
+
 ## Ce qui protège la batterie
 
 - Le micro n'est ouvert que pendant l'appui. Écran noir, rien en arrière-plan.
+- Le lien avec le robot est coupé dès que l'app n'est plus à l'écran. Quand le robot obéit au téléphone, l'écran reste
+  allumé jusqu'à cinq minutes après le dernier geste ; s'il s'éteint, le robot reprend la main.
 - Quitter l'app, ou deux minutes sans parler, retire le modèle de la mémoire.
 - Arrêt à 38 °C de batterie (reprise à 36 °C), ou si Android signale une chauffe.
 - Arrêt sous 25 % de batterie, ou si le téléphone est branché.
@@ -34,12 +54,10 @@ Le bouton « Voix » change la voix. Les nombres sont écrits en lettres avant d
 |---|---|---|
 | Réflexion | Gemma 4 E2B, avec LiteRT-LM 0.21.0, sur le processeur | Apache 2.0 |
 | Écoute | Kroko français, avec sherpa-onnx 1.13.8 (Apache 2.0) | voir https://huggingface.co/Banafo/Kroko-ASR |
-| Voix 1 | Piper, « Pierre » (UPMC), la plus légère | CC BY-SA 4.0 |
-| Voix 2 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3), cinq femmes et cinq hommes, environ trois fois plus de calcul. Facultatif : sans le dossier `voix10`, l'app fait 145 Mo de moins | OpenRAIL-M |
-| Voix 3 | [Pocket TTS français](https://huggingface.co/kyutai/pocket-tts) de Kyutai, export ONNX de [stephvax](https://huggingface.co/stephvax/pocket-tts-onnx), environ huit fois plus de calcul que Pierre | CC BY 4.0 |
-| Timbres de la voix 3 | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices), voix d'adultes, rendues plus aiguës pour les voix jeunes | Estelle : CC0 ; autres : CC BY 4.0 (CML-TTS) |
-| Voix « Rocky » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Ces timbres ne sont pas dans le dépôt ; sans eux, l'app se construit sans ces deux voix | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |
-| Prononciation de Pierre | espeak-ng, inclus dans sherpa-onnx | GPL 3 : à revoir avant de distribuer l'app |
+| Voix | [Pocket TTS français](https://huggingface.co/kyutai/pocket-tts) de Kyutai, export ONNX de [stephvax](https://huggingface.co/stephvax/pocket-tts-onnx) | CC BY 4.0 |
+| Timbres « Estelle jeune » (rendue plus aiguë) et « Posée » | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) | Estelle : CC0 ; Posée : CC BY 4.0 (CML-TTS) |
+| Timbre « Rocky d'origine » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Il n'est pas dans le dépôt ; sans lui, l'app se construit avec les deux autres voix | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |
+| Lien avec le robot | OkHttp 4.12 | Apache 2.0 |
 | Calculs simples | `Calcul.kt` : le modèle se trompe sur 7 fois 8 | |
 
 Le processeur, car LiteRT-LM a des pannes signalées avec la puce graphique des Pixel 8
@@ -51,3 +69,5 @@ SDK Android 36, Java 21, Gradle 8.14 : `./recupere-modeles.sh`, puis
 `gradle testReleaseUnitTest assembleRelease`.
 Pour signer avec sa propre clé (alias `essai`) : `-Pcle=chemin.p12 -PmotDePasse=...`.
 Gardez la même clé : une autre obligerait à désinstaller, donc à tout retélécharger.
+
+sherpa-onnx contient aussi espeak-ng (GPL 3), que l'app n'utilise plus : à revoir avant de la distribuer.

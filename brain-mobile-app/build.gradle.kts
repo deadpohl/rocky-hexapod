@@ -10,8 +10,8 @@ android {
         applicationId = "fr.essai.brainpoche"
         minSdk = 31
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.9"
+        versionCode = 11
+        versionName = "1.0"
         ndk { abiFilters += "arm64-v8a" }
     }
     // Clé d'essai : la même à chaque version, pour pouvoir mettre à jour sans tout retélécharger.
@@ -26,6 +26,7 @@ android {
         isMinifyEnabled = false   // les bibliothèques natives appellent le Kotlin par son nom
         signingConfig = signingConfigs.findByName("essai") ?: signingConfigs.getByName("debug")
     }
+    packaging { jniLibs { pickFirsts += "lib/arm64-v8a/libc++_shared.so" } }
     androidResources { noCompress += "onnx" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -37,6 +38,7 @@ android {
 dependencies {
     implementation(files("libs/sherpa-onnx-1.13.8.aar"))
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
+    implementation("org.opencv:opencv:4.13.0")   // seulement pour les visages
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")

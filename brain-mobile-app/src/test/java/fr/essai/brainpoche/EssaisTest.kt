@@ -101,6 +101,31 @@ class EssaisTest {
         assertEquals("", m.utile("Pourquoi le ciel est bleu ?")); assertEquals(m.faits, Memoire(f).faits)
         f.delete()
     }
+    @Test fun visages() {
+        val f = java.io.File.createTempFile("visages", ".json").apply { delete() }
+        fun e(vararg v: Float) = FloatArray(128) { v.getOrElse(it) { 0f } }
+        val c = Empreintes(f)
+        assertNull(c.qui(e(1f)))
+        c.apprend("Camille", listOf(e(1f, 0.1f), e(1f, 0.2f))); c.apprend("Léo", listOf(e(0f, 0f, 1f)))
+        assertEquals("Camille", c.qui(e(2f, 0.3f))); assertEquals("Léo", c.qui(e(0f, 0.1f, 3f))); assertNull(c.qui(e(0f, 0f, 0f, 1f)))
+        assertNull("trop proches", c.qui(e(1f, 0f, 1f)))
+        val relu = Empreintes(f); assertEquals(listOf("Camille", "Léo"), relu.noms()); assertEquals("Léo", relu.qui(e(0f, 0f, 1f)))
+        relu.garde(listOf(" camille")); assertEquals(listOf("Camille"), Empreintes(f).noms()); relu.garde(emptyList()); assertTrue(!f.exists())
+
+        for ((q, r) in mapOf("Voici Léo." to Rencontre.Presente("Léo"), "Alors, je te présente mon fils, il s’appelle Léo" to Rencontre.Presente("Léo"),
+            "Regarde-moi bien, c’est moi." to Rencontre.Presente(null), "Retiens mon visage" to Rencontre.Presente(null), "Est-ce que tu me reconnais ?" to Rencontre.Qui,
+            "Qui est là ?" to Rencontre.Qui, "C'est qui ?" to Rencontre.Qui, "Oublie mon visage" to Rencontre.Oublie(""), "Oublie le visage de Léo" to Rencontre.Oublie("Léo"),
+            "Efface tous les visages" to Rencontre.Oublie(null))) assertEquals(q, r, Rencontre.lis(q))
+        for (q in listOf("Oui, c’est Léo.", "Il s'appelle Léo, c'est mon fils", "Léo.")) { assertNull(q, Rencontre.lis(q)); assertEquals(q, Rencontre.Presente("Léo"), Rencontre.lis(q, true)) }
+        for (q in listOf("C'est super", "Oui.", "Voici mon dessin", "Qui est le président ?", "Je m'appelle Léo", "Regarde-moi", "Danse !", "Merci.", "Rien")) assertNull(q, Rencontre.lis(q, true))
+
+        assertEquals(Plan(listOf(But("Léo", false)), false), Plans.lis("Trouve léo", gens = listOf("Léo"))); assertNull(Plans.lis("Trouve léo"))
+        val loin = Pilote.distance(Pilote.corps(floatArrayOf(0.48f, 0.3f, 0.505f, 0.33f))); val pres = Pilote.distance(Pilote.corps(floatArrayOf(0.4f, 0.3f, 0.5f, 0.42f)))
+        assertTrue("$loin $pres", loin in 1.2..1.8 && pres == 0.0)
+        val k = Curiosite(); val leo = Vu("Léo", floatArrayOf(0f, 0f, 1f, 1f), e()); val autre = Vu(null, leo.boite, e())
+        assertEquals("Oh ! Bonjour Léo !", k.salue(listOf(leo), 1000)); assertNull(k.salue(listOf(leo), 60_000)); assertTrue(k.salue(listOf(autre), 70_000)!!.endsWith(Curiosite.QUI))
+        assertNull(k.salue(listOf(autre), 80_000)); assertNull(k.salue(emptyList(), 90_000))
+    }
     @Test fun plans() {
         fun g(vararg o: Ordre, suite: Boolean = false) = Plan(o.map { Geste(it) }, suite)
         fun b(o: String, marcher: Boolean = true) = Plan(listOf(But(o, marcher)), false)

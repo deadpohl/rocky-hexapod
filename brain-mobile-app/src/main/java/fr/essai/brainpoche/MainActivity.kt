@@ -56,6 +56,9 @@ class MainActivity : Activity() {
     private lateinit var choix: Choix
     private lateinit var robot: Robot
     private lateinit var memoire: Memoire
+    private lateinit var empreintes: Empreintes
+    private var inconnu: Vu? = null            // le visage dont il vient de demander le nom, et quand (fil de travail)
+    private var inconnuA = 0L
     @Volatile private var rappel = ""         // ce qu'il vient d'apprendre, à glisser dans la prochaine question
     private lateinit var robotBouton: Button
     private lateinit var sonBouton: Button
@@ -85,6 +88,7 @@ class MainActivity : Activity() {
         gardien = Gardien(this)
         modele = Modele(this)
         memoire = Memoire(File(filesDir, "memoire.json"))
+        empreintes = Empreintes(File(filesDir, "visages.json"))
         bilan.append("${Build.MODEL}, Android ${Build.VERSION.RELEASE}, processeur 4 fils\n")
         val voix = Choix.presentes(assets)
         choix = voix.firstOrNull { it.name == reglages.getString("voix", null) } ?: voix.firstOrNull() ?: Choix.JEUNE
@@ -206,6 +210,7 @@ class MainActivity : Activity() {
                 try {
                     if (oreille == null) oreille = Oreille(assets)
                     if (voix == null) voix = Voix(applicationContext, choisie, sonVers)
+                    if (visages == null) visages = ouvreVisages()
                     if (cerveau == null) {
                         val base = assets.open("consigne.txt").bufferedReader().use { it.readText().trim() }
                         val m = memoire
@@ -344,16 +349,18 @@ class MainActivity : Activity() {
             // Les ordres et les calculs se font sans le modèle
             trajet.clear()
             val deja = dernierBut
-            var plan = Plans.lis(question, memoire.nom, deja)
+            val rencontre = Rencontre.lis(question, inconnu != null && SystemClock.elapsedRealtime() - inconnuA < INCONNU_MS)
+                ?.takeIf { visages != null && (it is Rencontre.Oublie || robot.etat.relie) }
+            var plan = if (rencontre != null) null else Plans.lis(question, memoire.nom, deja, empreintes.noms())
             // Il s'agit peut-être de bouger, dit autrement : le modèle traduit
-            val traduit = plan == null && robot.etat.relie && Plans.douteux(question, deja)
+            val traduit = plan == null && rencontre == null && robot.etat.relie && Plans.douteux(question, deja)
             if (traduit) plan = Plans.traduit(c.seul(Plans.demande(question, deja), null, 24, Plans.CONSIGNE), question, deja)
             if (t != tour) return
             if (plan == null || plan.actions.none { it is But }) dernierBut = deja?.copy(propose = false)
             val ordre = (plan?.actions?.singleOrNull() as? Geste)?.ordre?.takeIf { !plan.suite }
-            var direct = if (ordre != null) obeis(ordre) else if (plan != null) null else Calcul.reponse(question)
+            var direct = if (ordre != null) obeis(ordre) else if (plan != null) null else if (rencontre != null) rencontre(rencontre, t) else Calcul.reponse(question)
                 ?: (if (memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question) else null)
-                ?: memoire.apprend(question)?.also { rappelle() }
+                ?: memoire.apprend(question)?.let { r -> rappelle(); r + (memoire.cEstMoi?.let { " " + (presente(it, t, seulementSiVu = true) ?: "") } ?: "") }?.trim()
             if (t != tour) return
             fun parle(phrase: String) {
                 if (t != tour) return
@@ -373,8 +380,12 @@ class MainActivity : Activity() {
                     if (image != null && fait.isEmpty()) parle("Attends, je regarde.")
                     image?.let { runOnUiThread { if (t == tour) montreImage(it) } }
                 }
+                val vus = image?.let { regardeVisages(it) }.orEmpty()
+                val reconnus = vus.mapNotNull { it.nom }.distinct()
                 val precise = when {
-                    image != null -> "Voici ce que ta caméra voit en ce moment. S'il y a des pattes beiges ou noires sur les côtés, ce sont les tiennes : n'en parle pas."
+                    image != null -> "Voici ce que ta caméra voit en ce moment. S'il y a des pattes beiges ou noires sur les côtés, ce sont les tiennes : n'en parle pas." +
+                        (if (reconnus.isEmpty()) "" else " Tu reconnais ${reconnus.joinToString(" et ")} sur cette image.") +
+                        if (reconnus.isNotEmpty() && vus.any { it.nom == null }) " Il y a aussi quelqu'un que tu ne connais pas." else ""
                     voir -> "Ta caméra n'est pas reliée : tu ne vois rien en ce moment."
                     else -> ""
                 }
@@ -389,7 +400,12 @@ class MainActivity : Activity() {
                     if (t == tour) phrases.ajoute(m)
                 }
                 if (t == tour) { phrases.termine(); rappel = "" }
-                r
+                val seul = vus.singleOrNull()?.takeIf { it.nom == null }
+                if (t == tour && seul != null && curiosite.demande(SystemClock.elapsedRealtime())) {
+                    retiensInconnu(seul)
+                    parle(Curiosite.QUI)
+                    "$r ${Curiosite.QUI}"
+                } else r
             }
             if (t == tour) {
                 runOnUiThread { ecris("Lui : ${if (direct == null) Plans.honnete(reponse) else reponse}") }
@@ -441,14 +457,15 @@ class MainActivity : Activity() {
                     if (non != null) { dis(non); refuse = true; break }
                     dis("D'accord, je cherche.")
                     dernierBut = Dernier(a)
+                    vuPar = null
                     trajet.append("${a.objet} :")
-                    val fin = Pilote(robot, c::situe, { p -> runOnUiThread { if (t == tour) montreImage(p) } },
+                    val fin = Pilote(robot, { objet, p -> situe(objet, p, c) }, { p -> runOnUiThread { if (t == tour) montreImage(p) } },
                         note = { trajet.append(" $it,") }, apercu = { if (t == tour) dis("Je le vois, j'y vais !") }) { t == tour }.va(a)
                     trajet.append(" ${fin.name.lowercase()}")
                     dernierBut = Dernier(a, propose = fin == Pilote.Fin.FACE)
                     if (t == tour) dis(when (fin) {
                         Pilote.Fin.ARRIVE -> "Voilà, j'y suis !"
-                        Pilote.Fin.FACE -> if (i < plan.actions.lastIndex || plan.suite) "Trouvé !" else "Trouvé ! C'est devant moi. Tu veux que j'y aille ?"
+                        Pilote.Fin.FACE -> if (a.objet == "personne") "Te voilà${vuPar?.let { ", $it" } ?: ""} ! Je viens ?" else if (i < plan.actions.lastIndex || plan.suite) "Trouvé !" else "Trouvé ! C'est devant moi. Tu veux que j'y aille ?"
                         Pilote.Fin.INTROUVABLE -> "J'ai fait un tour complet, mais je n'ai rien trouvé."
                         Pilote.Fin.PERDU -> "Je l'ai vu, puis je l'ai perdu."
                         Pilote.Fin.BLOQUE -> "Je marche, mais je ne m'en rapproche pas. Je m'arrête."
@@ -469,6 +486,14 @@ class MainActivity : Activity() {
         val c = cerveau ?: return
         val v = voix ?: return
         var photo = robot.photo() ?: return
+        // Les visages d'abord : cela ne coûte presque rien, et il salue sans réveiller le modèle
+        val vus = regardeVisages(photo)
+        curiosite.salue(vus, SystemClock.elapsedRealtime())?.let { bonjour ->
+            vus.singleOrNull()?.takeIf { it.nom == null }?.let { retiensInconnu(it) }
+            runOnUiThread { if (t == tour) { montreImage(photo); ecris("Lui : $bonjour"); bilan.append("[curiosité] $bonjour\n") } }
+            ditSeul(bonjour, v, t)
+            return
+        }
         if (!curiosite.aChange(gris(photo) ?: return)) {
             // Rien de neuf : il tourne un peu la tête, sans quitter sa place
             if (t != tour || robot.fais(curiosite.ailleurs()) != null) return
@@ -490,15 +515,109 @@ class MainActivity : Activity() {
                 if (t == tour) { montreImage(photo); ecris(if (dire) "Lui : $texte" else "(Il a vu : $texte)") }
             }
             if (!dire) return
-            runOnUiThread { if (t == tour) { phase = Phase.REPOND; montre() } }
-            v.commence()
-            robot.humeur("speaking") { v.niveau() }
-            v.dis("Tiens ! $texte")
-            v.attends()
-            runOnUiThread { if (t == tour) { robot.humeur(null); phase = Phase.PRET; montre() } }
+            ditSeul("Tiens ! $texte", v, t)
         } catch (e: Exception) {
             android.util.Log.w("brain", "coup d'œil manqué", e)
         } finally { if (mesure.isAlive) mesure.termine() }
+    }
+
+    private fun ditSeul(texte: String, v: Voix, t: Int) {
+        if (t != tour) return
+        runOnUiThread { if (t == tour) { phase = Phase.REPOND; montre() } }
+        v.commence()
+        robot.humeur("speaking") { v.niveau() }
+        v.dis(texte)
+        v.attends()
+        runOnUiThread { if (t == tour) { robot.humeur(null); phase = Phase.PRET; montre() } }
+    }
+
+    // ------------------------------------------------------------ les visages
+
+    /** Une panne ici ne doit pas empêcher de parler : il reste sans mémoire des visages. */
+    private fun ouvreVisages(): Visages? = try {
+        System.loadLibrary("opencv_java4")
+        val (d, r) = listOf("detecte", "reconnait").map { n ->
+            File(filesDir, "$n-1.onnx").also { f ->
+                if (!f.exists()) {
+                    val neuf = File(f.path + ".neuf")
+                    assets.open("visages/$n.onnx").use { e -> neuf.outputStream().use { e.copyTo(it) } }
+                    neuf.renameTo(f)
+                }
+            }
+        }
+        Visages(d, r, empreintes)
+    } catch (e: Throwable) {
+        android.util.Log.e("brain", "visages", e)
+        runOnUiThread { bilan.append("visages indisponibles : $e\n") }
+        null
+    }
+
+    private fun regardeVisages(photo: ByteArray): List<Vu> = runCatching { visages?.regarde(photo) }.getOrNull().orEmpty()
+
+    private fun retiensInconnu(v: Vu) { inconnu = v; inconnuA = SystemClock.elapsedRealtime() }
+
+    private var vuPar: String? = null   // qui il a trouvé en cherchant une personne
+
+    /** Où est l'objet, ou la personne : un visage se trouve bien plus vite sans le modèle. */
+    private fun situe(objet: String, photo: ByteArray, c: Cerveau): FloatArray? {
+        val nom = empreintes.noms().firstOrNull { it.equals(objet, true) }
+        if (nom != null) return regardeVisages(photo).firstOrNull { it.nom == nom }?.let { Pilote.corps(it.boite) }
+        if (objet == "personne") regardeVisages(photo).firstOrNull()?.let { vuPar = it.nom; return Pilote.corps(it.boite) }
+        return c.situe(objet, photo)
+    }
+
+    private fun rencontre(r: Rencontre, t: Int): String = when (r) {
+        is Rencontre.Presente -> {
+            val nom = r.nom ?: memoire.prenoms.lastOrNull()
+            if (nom == null) "Dis-moi d'abord comment tu t'appelles." else presente(nom, t) ?: "D'accord."
+        }
+        is Rencontre.Qui -> {
+            val photo = robot.photo()
+            val vus = photo?.let { regardeVisages(it) }.orEmpty()
+            photo?.let { runOnUiThread { if (t == tour) montreImage(it) } }
+            val noms = vus.mapNotNull { it.nom }.distinct()
+            vus.singleOrNull()?.takeIf { it.nom == null }?.let { retiensInconnu(it) }
+            when {
+                photo == null -> "Ma caméra ne répond pas."
+                vus.isEmpty() -> "Je ne vois pas de visage. Mets-toi bien devant la caméra."
+                noms.isEmpty() -> if (vus.size == 1) "Je vois un visage que je ne connais pas. Qui est-ce ?" else "Je vois ${vus.size} visages, mais je n'en connais aucun."
+                else -> "Je reconnais ${noms.joinToString(" et ")} !" + if (vus.any { it.nom == null }) " Il y a aussi quelqu'un que je ne connais pas." else ""
+            }
+        }
+        is Rencontre.Oublie -> {
+            val qui = if (r.nom == "") memoire.prenoms.lastOrNull() else r.nom
+            inconnu = null
+            if (r.nom == null) { empreintes.garde(emptyList()); "C'est fait, j'ai oublié tous les visages." }
+            else if (empreintes.noms().none { it.equals(qui, true) }) "Je n'ai pas retenu ce visage."
+            else { empreintes.garde(empreintes.noms().filterNot { it.equals(qui, true) }); "C'est fait, j'ai oublié le visage de $qui." }
+        }
+    }
+
+    /** Apprend le visage devant la caméra, en trois regards. Rend ce qu'il faut dire ; null s'il n'a vu personne et qu'il ne faut pas en parler. */
+    private fun presente(nom: String, t: Int, seulementSiVu: Boolean = false): String? {
+        if (visages == null || !robot.etat.relie) return null
+        // La réponse à « Qui est-ce ? » : c'est le visage de tout à l'heure, il a pu bouger depuis
+        val attendu = inconnu?.takeIf { SystemClock.elapsedRealtime() - inconnuA < INCONNU_MS }
+        inconnu = null
+        val pris = attendu?.let { mutableListOf(it) } ?: mutableListOf()
+        var photo: ByteArray? = null
+        for (i in 0 until 3) {
+            if (t != tour) return null
+            if (i > 0) Thread.sleep(400)
+            val p = robot.photo() ?: break
+            val vus = regardeVisages(p)
+            val grand = vus.firstOrNull() ?: continue
+            if (attendu == null && vus.size > 1 && vus[1].largeur > 0.6f * grand.largeur) return "Je vois plusieurs visages. Montre-moi une seule personne à la fois."
+            // Seulement la même personne d'un regard à l'autre
+            if (pris.isEmpty() || Empreintes.ressemble(pris[0].empreinte, grand.empreinte) >= Empreintes.SEUIL) { pris += grand; photo = p }
+        }
+        if (pris.isEmpty()) return if (seulementSiVu) null else "Je ne vois pas de visage. Mets-toi bien devant la caméra, et redis-le-moi."
+        val autre = pris.firstNotNullOfOrNull { it.nom }?.takeIf { !it.equals(nom, true) }
+        if (autre != null) return "Pourtant, je reconnais $autre. Si je me trompe, dis-moi : oublie le visage de $autre."
+        photo?.let { runOnUiThread { if (t == tour) montreImage(it) } }
+        val deja = empreintes.noms().any { it.equals(nom, true) }
+        empreintes.apprend(nom, pris.map { it.empreinte })
+        return if (deja) "Je te reconnaissais déjà, $nom, et maintenant encore mieux.".takeIf { !seulementSiVu } else "J'ai bien regardé : je reconnaîtrai le visage de $nom."
     }
 
     private fun gris(photo: ByteArray): IntArray? {
@@ -523,6 +642,7 @@ class MainActivity : Activity() {
         }
         val nom = champ("Son nom", memoire.nom)
         val prenoms = champ("Prénoms, celui qui parle en dernier", memoire.prenoms.joinToString(", "))
+        val visagesConnus = champ("Visages reconnus : effacez un prénom pour l'oublier", empreintes.noms().joinToString(", "))
         val faits = champ("Ce qu'on lui a raconté, une chose par ligne", memoire.faits.joinToString("\n"), 8)
         val bord = (20 * resources.displayMetrics.density).toInt()
         fun garde(n: String, p: String, f: String) {
@@ -531,15 +651,16 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Ce qu'il retient")
-            .setMessage("Son nom, les prénoms et vos histoires restent sur ce téléphone. Corrigez ce qu'il a mal entendu.")
+            .setMessage("Son nom, les prénoms, les visages et vos histoires restent sur ce téléphone. D'un visage, il garde des nombres, pas de photo. Corrigez ce qu'il a mal entendu.")
             .setView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(bord, 0, bord, 0)
-                addView(nom); addView(prenoms); addView(faits)
+                addView(nom); addView(prenoms); addView(visagesConnus); addView(faits)
             })
-            .setPositiveButton("Garder") { _, _ -> garde(nom.text.toString(), prenoms.text.toString(), faits.text.toString()) }
+            .setPositiveButton("Garder") { _, _ -> empreintes.garde(visagesConnus.text.split(',')); garde(nom.text.toString(), prenoms.text.toString(), faits.text.toString()) }
             .setNeutralButton("Tout oublier") { _, _ ->
                 garde("", "", "")
+                empreintes.garde(emptyList())
                 dialogue.text = ""
                 bilan.clear()
                 coupe()   // la conversation en cours contient encore ce qu'il doit oublier
@@ -816,6 +937,7 @@ class MainActivity : Activity() {
     // Partagés par tout le processus : deux écrans successifs ne chargent jamais deux modèles.
     private companion object {
         const val VEILLE_MS = 120_000L
+        const val INCONNU_MS = 60_000L
         const val BREF_MS = 400L
         const val PILOTE_MS = 300_000L
         const val CURIEUX_MS = 600_000L
@@ -824,8 +946,10 @@ class MainActivity : Activity() {
         @Volatile var cerveau: Cerveau? = null
         @Volatile var oreille: Oreille? = null
         @Volatile var voix: Voix? = null
+        @Volatile var visages: Visages? = null
 
         fun libere() {
+            visages = null
             cerveau?.let { cerveau = null; runCatching { it.close() } }
             voix?.let { voix = null; runCatching { it.close() } }
             oreille?.let { oreille = null; runCatching { it.close() } }

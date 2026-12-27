@@ -50,6 +50,18 @@ class Curiosite {
         return true
     }
 
+    private val salues = HashMap<String, Long>()
+    private var demandeA = -QUI_MS
+
+    /** Ce qu'il dit des visages, sans réveiller le modèle : bonjour toutes les dix minutes au plus, « qui est-ce » toutes les trois. */
+    fun salue(vus: List<Vu>, maintenant: Long): String? {
+        val nouveaux = vus.mapNotNull { it.nom }.distinct().filter { maintenant - (salues[it] ?: -OUBLI_MS) >= OUBLI_MS }
+        if (nouveaux.isNotEmpty()) { nouveaux.forEach { salues[it] = maintenant }; return "Oh ! Bonjour ${nouveaux.joinToString(" et ")} !" }
+        return if (vus.size == 1 && vus[0].nom == null && demande(maintenant)) "Oh, un humain que je ne connais pas ! $QUI" else null
+    }
+
+    fun demande(maintenant: Long): Boolean = (maintenant - demandeA >= QUI_MS).also { if (it) demandeA = maintenant }
+
     /** À glisser dans la question suivante, une seule fois. */
     fun souvenir(maintenant: Long): String {
         if (vu.isEmpty() || maintenant - vuA > OUBLI_MS) return ""
@@ -61,6 +73,8 @@ class Curiosite {
         const val REGARD_MS = 20_000L
         const val POSE_MS = 1000L
         const val REMARQUE_MS = 60_000L
+        const val QUI_MS = 180_000L
+        const val QUI = "Qui est-ce ?"
         const val OUBLI_MS = 600_000L
         const val SEUIL = 8
         private val SUR_L_IMAGE = Regex("\\b(?:vois|vu|vue|voir|images?|regard|remarque|camera|objet)")

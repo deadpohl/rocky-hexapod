@@ -64,6 +64,17 @@ Son nom (« tu t'appelles... »), les prénoms (« je m'appelle... ») et quelqu
 Pour « le chat noir s'appelle... » ou « non, c'est... », le modèle remplit un carnet (« chat noir : Moustache ») : l'app refuse un nom
 qui n'est pas dans la phrase, et remet les lignes utiles à côté de la question. Tout reste dans un fichier privé de l'app, sur le téléphone : 5 prénoms et 16 faits au plus, les plus récents.
 
+## Les visages
+
+« C'est moi Camille », « voici Léo » ou la réponse à « Qui est-ce ? » lui apprennent un visage, en trois regards. Ensuite il le reconnaît
+(« qui est là ? », « tu me reconnais ? »), dit bonjour s'il est curieux, et peut le chercher : « trouve Léo ».
+Il ne garde que des empreintes de 128 nombres (`Empreintes.kt`), jamais de photo, dans un fichier privé du téléphone, exclu des
+sauvegardes : 8 personnes au plus. « Oublie mon visage », ou « Plus » puis « Ce qu'il retient », les efface.
+Modèles d'[OpenCV Zoo](https://github.com/opencv/opencv_zoo), à placer dans `src/main/assets/visages` sous les noms `detecte.onnx` et
+`reconnait.onnx` : YuNet (`face_detection_yunet_2023mar.onnx`, licence MIT) et SFace
+(`face_recognition_sface_2021dec_int8.onnx`, Apache 2.0). Sur 400 paires de photos publiques (LFW) : 91 à 96 % de reconnus,
+personne pris pour un autre. Ce sont des adultes : les enfants et les frères et sœurs sont plus difficiles à distinguer.
+
 ## Son caractère
 
 Un ingénieur extraterrestre curieux, comme Rocky, dans une version courte et en français. Tout est dans `consigne.txt` : c'est le seul

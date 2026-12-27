@@ -74,6 +74,7 @@ class Pilote(
         const val ARRET_M = 0.35
         const val CONTROLE_M = 1.0
         private const val CHAMP = 113.0        // champ de vision horizontal de la caméra du robot, en degrés
+        private const val VISAGE_M = 0.15      // largeur d'un visage
         private const val HAUTEUR_M = 0.13     // de la caméra au sol, debout
         private val LARGE = tan(CHAMP / 2 * PI / 180)
 
@@ -82,6 +83,13 @@ class Pilote(
 
         /** Degrés à tourner pour avoir l'objet en face, à droite si positif. */
         fun angle(b: FloatArray): Double = atan(((b[0] + b[2]) / 2 - 0.5) * 2 * LARGE) * 180 / PI
+
+        /** D'un visage, l'endroit où sont les pieds, comme pour un objet : on s'arrête à un demi-mètre de quelqu'un. */
+        fun corps(visage: FloatArray): FloatArray {
+            val d = VISAGE_M / (2 * LARGE * (visage[2] - visage[0])) - 0.5
+            val bas = if (d < ARRET_M) 1.0 else 0.5 + HAUTEUR_M / (d * 2 * LARGE * 0.75)
+            return floatArrayOf(visage[0], visage[1], visage[2], bas.coerceAtMost(1.0).toFloat().coerceAtLeast(visage[3]))
+        }
 
         /** D'après l'endroit où il touche le sol ; un objet qui remplit l'image est tout près. */
         fun distance(b: FloatArray): Double {

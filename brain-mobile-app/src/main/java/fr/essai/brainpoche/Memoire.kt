@@ -38,8 +38,13 @@ class Memoire(private val fichier: File) {
         neuf.renameTo(fichier)
     }
 
+    /** Le prénom que la dernière phrase a donné à celui qui parle, ou null. */
+    var cEstMoi: String? = null
+        private set
+
     /** Retient ce qu'il y a à retenir. Rend la réponse à dire tout de suite si on vient de donner un nom, sinon null. */
     fun apprend(phrase: String): String? {
+        cEstMoi = null
         val p = phrase.replace('’', '\'').trim()
         if (QUESTION.containsMatchIn(p)) return null
         LUI.find(p)?.let { m ->
@@ -49,6 +54,7 @@ class Memoire(private val fichier: File) {
         }
         MOI.find(p)?.let { m ->
             val n = propre(m.groupValues[1]) ?: return null
+            cEstMoi = n
             val connu = prenoms.any { it.equals(n, true) }
             change(nom, prenoms.filterNot { it.equals(n, true) } + n, faits)
             return if (connu) "Oui, tu es $n, je m'en souviens !" else "Enchanté, $n ! Je m'en souviendrai."
@@ -56,6 +62,7 @@ class Memoire(private val fichier: File) {
         (CEST_MOI.find(p) ?: MOI_CEST.find(p))?.let { m ->
             val n = m.groupValues[1]
             if (simplifie(n) !in PAS_UN_NOM) {
+                cEstMoi = n
                 change(nom, prenoms.filterNot { it.equals(n, true) } + n, faits)
                 return "Bien sûr, tu es $n !"
             }

@@ -30,6 +30,7 @@ object Plans {
     private val VERS_SEUL = Regex("^(?:non )?vers $ARTICLE(.+)$")
     private val FIN = Regex("(?: s'il te plaît| maintenant| un peu| là| pardon| et| alors| stp| encore| juste| (?:qui|que|qu'|quelque part|devant|derrière|à côté|autour)\\b.*)+$")
 
+    private val SANS_ARTICLE = Regex("^$POLI(?:(?:re)?cherche|(?:re)?trouve|repère|où est|chercher|trouver|regarde) ([\\p{L}-]{2,20})$")
     private val ME_CHERCHER = Regex("^$POLI(?:(?:re)?cherche|(?:re)?trouve|repère|me (?:chercher|trouver|retrouver)|essaie de me (?:trouver|chercher|voir))(?:-moi| moi)?$")
     // « tourne jusqu'à me voir », « arrête-toi quand tu vois un chat »
     private val JUSQU_A = Regex("(?:jusqu'à(?: ce que tu)?|(?:quand|dès que|lorsque) tu) (m[e'] ?)?(?:voir|voies|vois|trouver|trouves|aperçois)(?: $ARTICLE(.+))?$")
@@ -38,11 +39,13 @@ object Plans {
     private val COUPE = Regex("[,.!?;]| et puis | puis | ensuite | et (?=\\p{L})")
     private val DEMANDE = Regex("^(?:(?:enfin|après) )?(?:dis|raconte|décris|explique|chante|donne|réponds|regarde|qu'est-ce|que vois).*")
 
-    private fun action(morceau: String, nom: String, dernier: Dernier?): Action? {
+    private fun action(morceau: String, nom: String, dernier: Dernier?, gens: List<String>): Action? {
         val t = morceau.lowercase().replace('’', '\'').trim(' ', '.', ',', '!', '?', ';').removePrefix("${nom.lowercase()} ").trim()
         if (t.isEmpty()) return null
         if (MOI.matches(t)) return But("personne", true)
         if (ME_CHERCHER.matches(t) && ("moi" in t || " me " in t)) return But("personne", false)
+        // « trouve Léo », « où est Léo ? » : quelqu'un dont il connaît le visage
+        SANS_ARTICLE.find(t)?.groupValues?.get(1)?.let { q -> gens.firstOrNull { it.equals(q, true) } }?.let { return But(it, false) }
         if (dernier != null) {
             if (LE_CHERCHER.matches(t)) return dernier.but.copy(marcher = false)
             if (Y_ALLER.matches(t)) return dernier.but.copy(marcher = true)
@@ -55,7 +58,7 @@ object Plans {
         return Ordres.lis(morceau, nom)?.let { Geste(it) }
     }
 
-    fun lis(phrase: String, nom: String = "", dernier: Dernier? = null): Plan? {
+    fun lis(phrase: String, nom: String = "", dernier: Dernier? = null, gens: List<String> = emptyList()): Plan? {
         if (dernier != null) {
             val t = phrase.lowercase().replace('’', '\'').replace(Regex("[.,!?;]"), " ").replace(Regex(" +"), " ").trim()
             if (dernier.propose && OUI.matches(t)) return Plan(listOf(dernier.but.copy(marcher = true)), false)
@@ -66,7 +69,7 @@ object Plans {
             val objet = if (m.groupValues[1].isNotEmpty()) "personne" else m.groupValues[2].replace(FIN, "").trim()
             if (objet.length in 2..40) return Plan(listOf(But(objet, false)), false)
         }
-        action(phrase, nom, dernier)?.let { if (COUPE.find(phrase.trimEnd('.', '!', '?', ' ')) == null) return Plan(listOf(it), false) }
+        action(phrase, nom, dernier, gens)?.let { if (COUPE.find(phrase.trimEnd('.', '!', '?', ' ')) == null) return Plan(listOf(it), false) }
         val morceaux = phrase.split(COUPE).map { it.trim() }.filter { it.any(Char::isLetter) }
         val lus = mutableListOf<Action?>()
         for (m in morceaux) {
@@ -75,7 +78,7 @@ object Plans {
             val precise = VERS_SEUL.find(m.lowercase())?.groupValues?.get(1)?.replace(FIN, "")?.trim()
             // « va vers lui, vers le tabouret rouge » : il précise
             if (precise != null && lus.lastOrNull() is But) lus[lus.lastIndex] = avant!!.copy(objet = precise)
-            else lus += action(m, nom, avant?.let { Dernier(it) } ?: dernier)
+            else lus += action(m, nom, avant?.let { Dernier(it) } ?: dernier, gens)
         }
         val debut = lus.indexOfFirst { it != null }
         if (debut < 0) return null

@@ -42,7 +42,7 @@ class Limites {
     companion object {
         const val CHAUD = 38f
         const val REPRISE = 36f
-        const val NIVEAU_MIN = 25
+        const val NIVEAU_MIN = 10
         const val BUDGET = 5            // points de batterie par séance
         const val DUREE_MS = 15 * 60_000L // de travail réel, pas d'attente
     }

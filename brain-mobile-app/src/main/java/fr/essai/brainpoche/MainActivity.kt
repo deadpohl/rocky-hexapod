@@ -61,7 +61,8 @@ class MainActivity : Activity() {
     private var message = ""                   // dernière erreur à montrer
     private var dernierUsage = 0L
     private val bilan = StringBuilder()
-    @Volatile private var appuye = false
+    @Volatile private var appuye = Appui.FINI
+    private var debutAppui = 0L
     @Volatile private var visible = false
     @Volatile private var tour = 0
 
@@ -135,7 +136,7 @@ class MainActivity : Activity() {
 
     /** Tout s'arrête, le modèle quitte la mémoire. */
     private fun coupe() {
-        appuye = false
+        appuye = Appui.FINI
         tour++
         cerveau?.annule()
         voix?.tais()
@@ -266,11 +267,18 @@ class MainActivity : Activity() {
         cerveau?.annule()
         voix?.tais()
         robot.humeur("listening")
-        appuye = true
+        appuye = Appui.TENU
+        debutAppui = SystemClock.elapsedRealtime()
         phase = Phase.ECOUTE
         message = ""
         montre()
         travail.execute { echange(t) }
+    }
+
+    /** Relâché : après un appui bref, on continue d'écouter jusqu'au silence. */
+    private fun relache() {
+        if (appuye == Appui.TENU)
+            appuye = if (SystemClock.elapsedRealtime() - debutAppui < BREF_MS) Appui.LIBRE else Appui.FINI
     }
 
     private fun echange(t: Int) {
@@ -282,11 +290,22 @@ class MainActivity : Activity() {
         try {
             c.prepare()
             v.commence()
-            val question = o.ecoute({ appuye && t == tour }) { p -> runOnUiThread { if (t == tour) info.text = p } }
+            val question = o.ecoute({ if (t == tour) appuye else Appui.FINI }) { texte, volume ->
+                val barre = "▮".repeat((volume * 60).toInt().coerceIn(0, 12))
+                runOnUiThread { if (t == tour && phase == Phase.ECOUTE) info.text = "$texte\n$barre" }
+            }
             val relache = SystemClock.elapsedRealtime()
             if (t != tour) return
             if (question.none { it.isLetterOrDigit() }) {
-                runOnUiThread { message = "Je n'ai rien entendu. Gardez le bouton appuyé en parlant." }
+                val sommet = o.sommet
+                runOnUiThread {
+                    bilan.append("rien compris, micro au plus fort : %.4f\n".format(sommet))
+                    message = when {
+                        sommet == 0f -> "Le micro ne donne aucun son. Vérifiez « Accès au micro » dans les réglages rapides d'Android."
+                        sommet < 0.02f -> "Le micro n'a presque rien capté. Parlez plus près du téléphone."
+                        else -> "J'ai entendu du bruit, mais aucun mot. Réessayez."
+                    }
+                }
                 return
             }
             if (t == tour) robot.humeur("thinking")
@@ -418,8 +437,14 @@ class MainActivity : Activity() {
         if (occupe) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val bloque = arret.takeIf { modele.present() }
+        val finie = bloque != null && bloque.startsWith("Séance finie")
         bouton.text = when {
-            bloque != null -> "Au repos"
+            finie -> "Séance finie\nToucher pour\ncontinuer"
+            bloque != null -> "En pause\n" + when {
+                "ébranchez le" in bloque -> "débranchez-moi"
+                "chaud" in bloque -> "j'ai chaud"
+                else -> "batterie basse"
+            }
             phase == Phase.ABSENT -> "Télécharger\nle modèle"
             phase == Phase.TELECHARGE -> "Téléchargement"
             phase == Phase.VERIFIE -> "Vérification"
@@ -427,9 +452,9 @@ class MainActivity : Activity() {
             phase == Phase.REVEIL -> "Je me réveille"
             phase == Phase.ECOUTE -> "J'écoute"
             phase == Phase.REPOND -> "Je réponds"
-            else -> "Appuyer\net parler"
+            else -> "Toucher\net parler"
         }
-        bouton.isEnabled = bloque == null && phase !in listOf(Phase.TELECHARGE, Phase.VERIFIE, Phase.REVEIL)
+        bouton.isEnabled = (bloque == null || finie) && phase !in listOf(Phase.TELECHARGE, Phase.VERIFIE, Phase.REVEIL)
         bouton.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(when {
@@ -442,7 +467,7 @@ class MainActivity : Activity() {
         if (phase != Phase.ECOUTE) info.text = bloque ?: message.ifEmpty {
             when (phase) {
                 Phase.ABSENT -> "2,5 Go à télécharger une fois, en Wi-Fi. Ensuite, plus besoin d'internet."
-                Phase.PRET -> "Gardez le bouton appuyé pendant que vous parlez."
+                Phase.PRET -> "Touchez le bouton et parlez : je réponds au silence. Ou gardez-le appuyé en parlant."
                 Phase.REPOND -> "Appuyez pour me couper."
                 Phase.DORT -> "Je dors : rien ne tourne, rien n'est en mémoire."
                 else -> ""
@@ -462,15 +487,14 @@ class MainActivity : Activity() {
         val taille = ((if (e.relie) 120 else 190) * resources.displayMetrics.density).toInt()
         if (bouton.layoutParams.width != taille) {
             bouton.layoutParams = bouton.layoutParams.apply { width = taille; height = taille }
-            bouton.textSize = if (e.relie) 16f else 20f
+            bouton.textSize = if (e.relie) 14f else 20f
         }
         sonBouton.visibility = if (robot.adresse != null) View.VISIBLE else View.GONE
         sonBouton.text = if (sonRobot) "Son : robot" else "Son : téléphone"
         voixBouton.text = "Voix : ${choix.nom}"
         voixBouton.isEnabled = phase == Phase.PRET || phase == Phase.DORT
-        val finie = modele.present() && gardien.limites.seanceFinie(gardien.etat())
-        secondaire.visibility = if (finie || phase == Phase.TELECHARGE) View.VISIBLE else View.GONE
-        secondaire.text = if (finie) "Nouvelle séance" else "Annuler"
+        secondaire.visibility = if (phase == Phase.TELECHARGE) View.VISIBLE else View.GONE
+        secondaire.text = "Annuler"
     }
 
     private fun petit(texte: String, action: () -> Unit) = Button(this).apply {
@@ -498,13 +522,17 @@ class MainActivity : Activity() {
             stateListAnimator = null
             setOnTouchListener { _, geste ->
                 if (phase == Phase.PRET || phase == Phase.REPOND || phase == Phase.ECOUTE) {
-                    if (isEnabled && geste.action == MotionEvent.ACTION_DOWN) appui()
-                    if (geste.action == MotionEvent.ACTION_UP || geste.action == MotionEvent.ACTION_CANCEL) appuye = false
+                    if (isEnabled && geste.action == MotionEvent.ACTION_DOWN) {
+                        // Un second appui pendant l'écoute libre la termine
+                        if (phase == Phase.ECOUTE) appuye = Appui.FINI else appui()
+                    }
+                    if (geste.action == MotionEvent.ACTION_UP || geste.action == MotionEvent.ACTION_CANCEL) relache()
                     true
                 } else false
             }
             setOnClickListener {
-                if (phase == Phase.DORT) reveille()
+                if (arret?.startsWith("Séance finie") == true) { gardien.limites.nouvelleSeance(); surveille() }
+                if (phase == Phase.DORT && arret == null) reveille()
                 if (phase == Phase.ABSENT) {
                     if (modele.place()) { message = ""; modele.demande(); phase = Phase.TELECHARGE }
                     else message = "Il faut 3,5 Go libres sur le téléphone."
@@ -516,7 +544,6 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener {
                 if (phase == Phase.TELECHARGE) { modele.abandonne(); phase = Phase.ABSENT; message = "" }
-                else gardien.limites.nouvelleSeance()
                 surveille(); montre()
             }
         }
@@ -582,6 +609,7 @@ class MainActivity : Activity() {
     // Partagés par tout le processus : deux écrans successifs ne chargent jamais deux modèles.
     private companion object {
         const val VEILLE_MS = 120_000L
+        const val BREF_MS = 400L
         const val PILOTE_MS = 300_000L
         val travail = Executors.newSingleThreadExecutor()
         @Volatile var cerveau: Cerveau? = null

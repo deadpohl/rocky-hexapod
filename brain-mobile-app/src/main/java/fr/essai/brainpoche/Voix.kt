@@ -175,7 +175,10 @@ class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : 
 
     private fun joue(t: Int, son: FloatArray) {
         if (t != tour) return
-        try { sortie.ouvre() } catch (e: IOException) {
+        try {
+            sortie.ouvre()
+            if (t != tour) { sortie.coupe(); return }   // coupé pendant l'ouverture
+        } catch (e: IOException) {
             android.util.Log.w("voix", "robot injoignable", e)
             repli = true
             sortie = telephone

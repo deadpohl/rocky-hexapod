@@ -62,6 +62,20 @@ class EssaisTest {
         assertEquals("macbook.local", Adresse.lis("macbook.local").toString())
         for (a in listOf("", "bon jour", "1.2.3.4:99999")) assertNull(a, Adresse.lis(a))
     }
+    @Test fun finDEcoute() {
+        fun duree(appui: (Int) -> Appui, texte: (Int) -> String, volume: (Int) -> Float): Int {
+            val f = Fin(); var n = 0
+            while (n < 300 && f.encore(appui(n), texte(n), volume(n))) n++
+            return n
+        }
+        val parle = { n: Int -> if (n < 40) 0.2f else 0.004f }
+        assertEquals("tenu : jamais seul", 300, duree({ Appui.TENU }, { "" }, parle))
+        assertEquals("relâché : trois dixièmes de plus", 13, duree({ if (it < 10) Appui.TENU else Appui.FINI }, { "bonjour" }, parle))
+        assertEquals("rien dit : six secondes", 59, duree({ Appui.LIBRE }, { "" }) { 0.004f })
+        assertEquals("1,2 s de silence", 51, duree({ Appui.LIBRE }, { "mot ".repeat(minOf(it, 40) / 13) }, parle))
+        assertEquals("un mot reconnu en retard", 53, duree({ Appui.LIBRE }, { if (it < 53) "" else "danse" }, parle))
+        assertEquals("pièce bruyante : 3 s sans mot", 69, duree({ Appui.LIBRE }, { "mot ".repeat(minOf(it, 39) / 13) }) { 0.2f })
+    }
     @Test fun gardien() {
         val l = Limites()
         val ok = Etat(31f, 80, false, 0)
@@ -73,7 +87,7 @@ class EssaisTest {
         assertNotNull(l.arret(ok.copy(chauffe = 1)))
         assertNull(l.arret(ok))
         assertNotNull(l.arret(ok.copy(branche = true)))
-        assertNotNull(l.arret(ok.copy(niveau = 24)))
+        for ((n, bon) in listOf(10 to true, 9 to false)) Limites().run { assertEquals("$n %", bon, arret(ok.copy(niveau = n)) == null) }
         assertNotNull("5 % consommés", l.arret(ok.copy(niveau = 75)))
         l.nouvelleSeance()
         assertNull(l.arret(ok.copy(niveau = 75)))

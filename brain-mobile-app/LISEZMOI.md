@@ -13,7 +13,7 @@ comprises. Vitesse, chauffe et consommation n'ont pas encore été relevées. Le
 1. Construisez l'app (plus bas), mettez l'APK (300 Mo) sur le téléphone et ouvrez-le. Android demande d'autoriser
    l'installation depuis cette source : acceptez, puis retirez l'autorisation ensuite si vous voulez.
 2. En Wi-Fi, appuyez sur « Télécharger le modèle » (2,5 Go, prévoir 3,5 Go libres). Le téléphone peut être branché.
-3. Débranchez-le. « Réveiller », puis gardez le bouton appuyé en parlant.
+3. Débranchez-le. « Réveiller », puis touchez le bouton et parlez : il répond au silence. Ou gardez-le appuyé en parlant.
 
 Le premier réveil est plus long : un fichier de travail (0,8 Go) est préparé, une seule fois.
 Permissions : le micro (au premier appui) et internet (pour ce téléchargement). Désinstaller l'app efface tout.
@@ -38,13 +38,15 @@ téléphone. L'œil montre s'il écoute, réfléchit ou parle. Le micro est enco
 
 ## Ce qui protège la batterie
 
-- Le micro n'est ouvert que pendant l'appui. Écran noir, rien en arrière-plan.
+- Le micro n'est ouvert que pendant l'appui, ou jusqu'au silence après un appui bref (six secondes au plus si on ne dit rien). Écran noir, rien en arrière-plan.
 - Le lien avec le robot est coupé dès que l'app n'est plus à l'écran. Quand le robot obéit au téléphone, l'écran reste
   allumé jusqu'à cinq minutes après le dernier geste ; s'il s'éteint, le robot reprend la main.
 - Quitter l'app, ou deux minutes sans parler, retire le modèle de la mémoire.
 - Arrêt à 38 °C de batterie (reprise à 36 °C), ou si Android signale une chauffe.
-- Arrêt sous 25 % de batterie, ou si le téléphone est branché.
-- Une séance : 5 points de batterie ou 15 minutes de travail au plus.
+- Arrêt sous 10 % de batterie, ou si le téléphone est branché.
+- Une séance : 5 points de batterie ou 15 minutes de travail au plus, puis il faut toucher le bouton pour continuer.
+
+Le gros bouton dit pourquoi l'app est en pause. Les gestes du robot restent utilisables.
 
 « Copier le bilan » donne la vitesse, la mémoire, l'énergie et la température de chaque échange, avec vos questions.
 

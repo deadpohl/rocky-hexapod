@@ -86,7 +86,16 @@ class Memoire(private val fichier: File) {
     }
 
     fun demande(phrase: String) = "Carnet : ${noms().joinToString(" ; ").ifEmpty { "vide" }}. Ami : « $phrase » →"
-    private fun noms() = faits.filter { LIGNE.matches(it) }
+    private fun noms() = faits.filter { LIGNE.matches(it) && !it.startsWith(INTERDIT) }
+
+    /** Les objets auxquels il ne doit pas toucher : une ligne chacun, qu'on peut corriger comme le reste. */
+    fun interdits() = faits.filter { it.startsWith(INTERDIT) }.map { it.removePrefix(INTERDIT) }
+    fun interdis(objet: String) { if (interdits().none { it.equals(objet, true) }) change(nom, prenoms, faits + (INTERDIT + objet)) }
+    /** Rend vrai si quelque chose était interdit. */
+    fun permets(objet: String): Boolean {
+        val gardes = faits.filterNot { it.startsWith(INTERDIT) && Jeu.pareil(it.removePrefix(INTERDIT), objet) }
+        return (gardes.size < faits.size).also { if (it) change(nom, prenoms, gardes) }
+    }
 
     /** Lit la réponse du modèle. Un nom que la phrase ne contient pas est refusé. Rend ce qu'il faut dire, ou null. */
     fun note(reponse: String, phrase: String): String? {
@@ -134,6 +143,7 @@ class Memoire(private val fichier: File) {
             Regex("(?i)(?<![\\p{L}'])$a" + if (a.endsWith("'")) "" else "(?!\\p{L})") to b }
         const val PRENOMS = 5
         const val FAITS = 16
+        private const val INTERDIT = "interdit : "
         private val NOMME = Regex("(?i)\\bs'appell(?:e|ent)\\b|\\b(?:le|son|leur) (?:pré)?nom (?:de|du|d'|c'est|est)|\\bc'est (?:le (?:pré)?nom|mon|ma) (?=\\p{L})")
         private val CORRIGE = Regex("(?i)^(?:(?:ah|mais|euh|non|enfin),? )*(?:c'est|pas) \\p{L}")
         private val SOUVENIR = Regex("(?i)\\b(?:tu te (?:souviens|rappelles)|tu (?:as|avais) (?:retenu|noté)|tu (?:sais|connais)|mémoire|carnet)\\b")

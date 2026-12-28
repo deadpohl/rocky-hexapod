@@ -18,6 +18,7 @@ class Pilote(
     private val apercu: () -> Unit = {},          // la première fois qu'il voit l'objet
     private val dureeS: Double = DUREE_S,
     private val tours: Int = TOURS,               // combien de regards de côté pour le trouver
+    private val proche: Double = PROCHE_M,        // où finir, du devant du corps à l'objet
     private val encore: () -> Boolean,
 ) {
     enum class Fin { ARRIVE, FACE, INTROUVABLE, PERDU, BLOQUE, SANS_CAMERA, COUPE }
@@ -26,6 +27,9 @@ class Pilote(
     var reste: Double? = null
         private set
     var mesure = false
+        private set
+    /** Vrai si l'objet était plutôt à droite au dernier regard. */
+    var aDroite = true
         private set
 
     fun va(but: But): Fin {
@@ -49,6 +53,7 @@ class Pilote(
                 perdus = 0
                 val angle = angle(boite)
                 cote = if (angle < 0) -1.0 else 1.0
+                aDroite = angle >= 0
                 var distance = distance(boite)
                 // Droit devant, le capteur du robot mesure mieux que l'image ; un obstacle plus proche que l'objet compte aussi
                 val capteur = if (abs(angle) < 10) robot.mesure() else null
@@ -60,10 +65,10 @@ class Pilote(
                 when {
                     but.marcher && distance < ARRET_M && abs(angle) < 35 -> {
                         // Le dernier pas se fait sans regarder : l'objet est trop près pour être bien vu. Avec le capteur, il s'arrête de lui-même
-                        if (!mesure && distance - PROCHE_M > 0.04) {
-                            robot.marche(distance - PROCHE_M)
+                        if (!mesure && distance - proche > 0.04) {
+                            robot.marche(distance - proche)
                             if (!robot.attends(encore)) return Fin.COUPE
-                            reste = PROCHE_M
+                            reste = proche
                         }
                         robot.mesure()?.takeIf { it < 1 }?.let { reste = it; mesure = true }
                         return Fin.ARRIVE

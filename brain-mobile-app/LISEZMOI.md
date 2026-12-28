@@ -56,10 +56,22 @@ moyenne (six images), pour environ 50 J par échange.
 L'image est d'abord comparée aux six dernières, sans le modèle, qui ne sert que si elle est nouvelle. Quand rien n'a changé et
 qu'il a la main, il tourne la tête d'un côté puis de l'autre, sans quitter sa place. Il s'en souvient pour la question suivante et
 en parle au plus une fois par minute. 
-« Il explore », dans le même menu, ajoute les déplacements : quand il a la main et que le téléphone est sous 36 °C, il va voir de près un
-objet qu'il vient de remarquer, au plus toutes les 45 secondes, ou se tourne s'il n'y a rien de neuf. **Au sol seulement, sous
-surveillance** : il ne voit ni les marches ni les petits obstacles.
-Dix minutes sans lui parler l'endorment, au lieu de deux.
+« Il joue », dans le même menu, remplace ces coups d'œil par des jeux (`Jeu.kt`) : quand il a la main et que le téléphone est sous 37 °C, il
+choisit un objet, va le toucher deux fois de la patte (`curious_hold`), fait un ou deux autres gestes (taper du pied, pousser, tourner autour,
+pencher la tête, danser, reculer), puis se tourne et cherche un autre objet, différent des deux derniers. Il parle peu. Le modèle ne sert qu'à
+choisir et à trouver l'objet. **Au sol seulement, sous surveillance** : il ne voit ni les marches ni les petits obstacles.
+- « Qu'est-ce que tu fais ? », « pourquoi tu joues avec ça ? » : il raconte ses jeux des dix dernières minutes.
+- « On joue ensemble ? », « joue avec la balle » : il y va, joue, puis dit « à ton tour ».
+- « C'est interdit », « ne touche pas au vase » : c'est noté dans son carnet (« interdit : vase ») ; « tu peux toucher le vase » l'efface.
+- Quand il ne voit que ses pattes, il le comprend et se tourne.
+
+Sans qu'on lui parle, il s'endort en le disant : après dix minutes, ou un quart d'heure s'il joue.
+
+## La respiration et le sommeil
+
+Quand il a la main, son corps monte et descend doucement (4 mm environ), immobile comme en marche (`Souffle.kt`, commande `rocky_look`). Il retient
+son souffle pendant une emote, que le robot refuserait sinon. Après 45 secondes sans rien faire, il s'affaisse un peu, respire plus lentement et
+garde les yeux mi-clos. Quand il fait la sieste, le modèle est déchargé et l'écran reste allumé cinq minutes, presque noir, pour garder le lien.
 
 ## Les distances
 

@@ -206,15 +206,37 @@ class EssaisTest {
         assertTrue(c.note("Je vois un chat.", 100_000)); assertTrue(!c.note("Je vois une tasse.", 150_000)); assertTrue("tasse" in c.demande())
         assertTrue("tasse" in c.souvenir(270_000)); assertEquals("", c.souvenir(270_000)); assertTrue(c.note("Je vois un lit.", 290_000))
     }
-    @Test fun exploration() {
-        val c = Curiosite()
-        assertEquals("petite sphère jaune brillante", c.cible("Je vois une petite sphère jaune brillante au centre de la pièce. Elle semble intéressante !"))
-        assertNull("déjà vue", c.cible("Je vois une petite sphère jaune brillante, là."))
-        assertEquals("porte marron", c.cible("Je vois une porte marron au fond de la pièce."))
-        assertEquals("objet bleu vif", c.cible("Je vois un objet bleu vif à gauche, qui contraste."))
-        for (q in listOf("Je vois un robot étranger avec des bras.", "Je vois une structure métallique complexe.", "Je vois Léo avec un chapeau.", "Rien.", "Je vois un homme avec des lunettes")) assertNull(q, c.cible(q))
-        assertTrue(c.peutSortir(0)); c.rentre(1000); assertTrue(!c.peutSortir(30_000)); assertTrue(c.peutSortir(46_000))
-        c.note("Je vois un chat. Il dort.", 1000); assertEquals("Il ronfle.", c.neuf("Je vois un chat. Il ronfle.")); assertEquals("", c.neuf("Il dort."))
+    @Test fun souffle() {
+        val s = Souffle(); val h = List(200) { s.avance(0.2, false, false); s.hauteur }
+        assertTrue(h.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) < 0.2 }); assertTrue(h.max() in 0.4..0.55 && h.min() in -0.55..-0.4)
+        val d = List(200) { s.avance(0.2, false, true); s.hauteur }
+        assertTrue(d.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) < 0.25 }); assertTrue(d.takeLast(60).max() < 0 && d.min() > -1.4)
+        s.pose(); assertEquals(0.0, s.hauteur, 0.0); assertEquals("focused", Souffle.yeux("somnole", 3000)); assertNull(Souffle.yeux("speaking", 0))
+    }
+
+    @Test fun jeu() {
+        val j = Jeu(kotlin.random.Random(1))
+        assertEquals("pot rouge" to "il semble vouloir faire la fête", j.lis("Je vois un pot rouge : il semble vouloir faire la fête !"))
+        for ((q, o) in mapOf("Je vois une petite sphère jaune brillante au centre de la pièce." to "petite sphère jaune brillante", "Je vois un objet bleu vif à gauche, qui contraste." to "objet bleu vif",
+            "« Je vois une chaise bleue : quatre pattes ! »" to "chaise bleue")) assertEquals(q, o, j.lis(q)?.first)
+        for (q in listOf("rien", "Je vois un robot étranger avec des bras.", "Je vois une structure grise : elle danse !", "Je vois un objet gris : il danse", "Je vois Léo avec un chapeau.", "Je vois un homme avec des lunettes")) assertNull(q, j.lis(q))
+        assertEquals("", j.raconte("Qu'est-ce que tu fais ?", 0))
+        j.commence("vase rouge", "il brille", 1000)
+        val g = j.gestes(); assertEquals(Jouer.TOUCHE, g[0]); assertTrue(g.size in 2..3); g.forEach { j.note(it) }
+        assertTrue(j.lassant("grand récipient rouge")); assertTrue(!j.lassant("balle jaune"))
+        j.raconte("Pourquoi tu joues avec ça ?", 2000).let { assertTrue(it, "en train de jouer" in it && "vase rouge" in it && "il brille" in it && "touché de la patte" in it) }
+        assertEquals("", j.raconte("Pourquoi le ciel est bleu ?", 2000)); assertEquals("", j.raconte("Qu'est-ce que tu fais ?", 700_000))
+        assertTrue(Jeu.pareil("doudou bleu", "Le doudou")); assertTrue(!Jeu.pareil("petite balle", "petite chaise"))
+        for ((q, k) in mapOf("Non, c'est interdit !" to Consigne.Interdit(null), "Ne touche pas au vase rouge." to Consigne.Interdit("vase rouge"), "Le vase, c'est interdit" to Consigne.Interdit("vase"),
+            "Touche pas à ça !" to Consigne.Interdit(null), "Laisse le doudou tranquille" to Consigne.Interdit("doudou"), "C’est un objet interdit." to Consigne.Interdit(null), "Pas touche !" to Consigne.Interdit(null),
+            "Tu peux toucher le vase maintenant" to Consigne.Permis("vase"), "Tu as le droit" to Consigne.Permis(null), "Ce n'est plus interdit" to Consigne.Permis(null),
+            "On joue ensemble ?" to Consigne.Ensemble(null), "Joue avec la balle jaune" to Consigne.Ensemble("balle jaune"), "On joue avec le doudou ensemble ?" to Consigne.Ensemble("doudou"),
+            "Tu veux jouer avec moi ?" to Consigne.Ensemble(null))) assertEquals(q, k, Jeu.ecoute(q))
+        for (q in listOf("Pourquoi tu joues avec ce doudou ?", "Qu'est-ce que tu fais ?", "J'aime jouer aux échecs avec mon père le dimanche", "Avance vers la balle jaune")) assertNull(q, Jeu.ecoute(q))
+        val f = java.io.File.createTempFile("memoire", ".json").apply { delete() }; val m = Memoire(f)
+        m.interdis("vase rouge"); m.interdis("doudou"); m.note("chat : Moustache", "Mon chat s'appelle Moustache")
+        assertEquals(listOf("vase rouge", "doudou"), m.interdits()); assertTrue("vase" !in m.demande("x")); assertTrue(m.permets("grand vase")); assertEquals(listOf("doudou"), Memoire(f).interdits()); f.delete()
+        val c = Curiosite(); c.note("Je vois un chat. Il dort.", 1000); assertEquals("Il ronfle.", c.neuf("Je vois un chat. Il ronfle."))
     }
     @Test fun voir() {
         for (q in listOf("Qu'est-ce que tu vois ?", "Alors est-ce que tu me vois là ?", "Est-ce que tu vois quelque chose avec la caméra ?",

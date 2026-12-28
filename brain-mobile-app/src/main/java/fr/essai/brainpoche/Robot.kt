@@ -64,6 +64,11 @@ class Robot(private val change: () -> Unit) {
     @Volatile private var calmeA = 0L          // quand le corps sera revenu à sa pose neutre, d'après nos ordres
     @Volatile var nezLeve = false
         private set
+    private val souffle = Souffle()
+    @Volatile private var plat = false         // vrai pendant un geste qui demande un corps immobile
+    @Volatile private var enMarche = false
+    private var corps = Triple(0.0, 0.0, 0.0)
+    private var poumons: ScheduledFuture<*>? = null
     private var battement: ScheduledFuture<*>? = null
     private var visage: ScheduledFuture<*>? = null
     private var essais = 0
@@ -77,11 +82,14 @@ class Robot(private val change: () -> Unit) {
         essais = 0
         ouvre(a)
         battement = rythme.scheduleWithFixedDelay({ runCatching { bat() } }, BATTEMENT_MS, BATTEMENT_MS, TimeUnit.MILLISECONDS)
+        poumons = rythme.scheduleWithFixedDelay({ runCatching { respire() } }, SOUFFLE_MS, SOUFFLE_MS, TimeUnit.MILLISECONDS)
     }
 
     @Synchronized fun debranche() {
         geste++
         battement?.cancel(false); battement = null
+        poumons?.cancel(false); poumons = null
+        synchronized(souffle) { souffle.pose(); corps = Triple(0.0, 0.0, 0.0) }
         visage?.cancel(false); visage = null
         prise?.let {
             if (etat.relie) { freine(it); it.send("""{"cmd":"rocky_face","state":"standby"}""") }
@@ -193,7 +201,7 @@ class Robot(private val change: () -> Unit) {
     private fun lance(g: Int, action: () -> Unit) {
         enCours.incrementAndGet()
         gestes.execute {
-            try { if (g == geste) action() } catch (_: Exception) { } finally { enCours.decrementAndGet() }
+            try { if (g == geste) action() } catch (_: Exception) { } finally { if (enCours.decrementAndGet() == 0) plat = false }
         }
     }
 
@@ -232,8 +240,8 @@ class Robot(private val change: () -> Unit) {
             Ordre.DEFEND -> emote("defensive_aggressive", 6600, g)
             Ordre.DANSE -> danse("hula", g)
             Ordre.BALANCE -> danse("sway", g)
-            Ordre.RIT -> { immobile(g); if (va(g)) { envoie("rocky_laugh"); retient(2000) } }
-            Ordre.HAUT -> { immobile(g); if (va(g)) { envoie("rocky_look", "tilt" to 1.0); nezLeve = true } }
+            Ordre.RIT -> { retientSouffle(); immobile(g); if (va(g)) { envoie("rocky_laugh"); retient(2000) } }
+            Ordre.HAUT -> { immobile(g); if (va(g)) { pose(nez = 1.0) } }
             Ordre.VERS_GAUCHE -> regarde(-0.8, g)
             Ordre.VERS_DROITE -> regarde(0.8, g)
             Ordre.BAS -> nezDroit()
@@ -249,19 +257,59 @@ class Robot(private val change: () -> Unit) {
     private fun va(g: Int) = g == geste && etat.autonome
 
     /** Le robot s'arrête seul 0,8 s après le dernier message : on les répète. */
-    private fun roule(g: Int, duree: Long, ly: Double = 0.0, rx: Double = 0.0) {
+    private fun roule(g: Int, duree: Long, ly: Double = 0.0, rx: Double = 0.0, lx: Double = 0.0) {
         immobile(g)
         val fin = maintenant() + duree
+        enMarche = true
         while (maintenant() < fin && va(g)) {
-            envoie("rocky_sticks", "lx" to 0.0, "ly" to ly, "rx" to rx, "ry" to 0.0)
+            envoie("rocky_sticks", "lx" to lx, "ly" to ly, "rx" to rx, "ry" to 0.0)
             Thread.sleep(100)
         }
+        enMarche = false
         prise?.let { freine(it) }
     }
 
     private fun freine(p: WebSocket) = repeat(3) { p.send("""{"cmd":"rocky_sticks","lx":0,"ly":0,"rx":0,"ry":0}""") }
 
+    /** Un jeu devant un objet. droite : de quel côté il est. Sans attendre : voir attends(). */
+    fun joue(j: Jouer, droite: Boolean) = (++geste).let { g -> lance(g) {
+        nezDroit()
+        retientSouffle()
+        immobile(g)
+        if (va(g)) when (j) {
+            Jouer.TOUCHE -> repeat(2) {
+                if (!va(g)) return@repeat
+                envoie("curious_hold", "pressed" to true, "leg" to if (droite) "R1" else "L1")
+                patiente(g, 1900)
+                envoie("curious_hold", "pressed" to false)
+                patiente(g, 1500)
+            }
+            Jouer.TAPE -> { envoie("rocky_tap", "period" to 0.5, "count" to 6); retient(5500) }
+            Jouer.POUSSE -> { roule(g, 1200, ly = -0.6); roule(g, 1500, ly = 0.6) }
+            Jouer.AUTOUR -> roule(g, 4500, lx = if (droite) 0.6 else -0.6, rx = if (droite) -0.45 else 0.45)
+            Jouer.PENCHE -> {
+                pose(roulis = if (droite) 0.8 else -0.8)
+                patiente(g, 1800)
+                nezDroit()
+            }
+            Jouer.DANSE -> {
+                envoie("rocky_dance", "style" to "nod", "period" to 1.0, "amp" to 1.0)
+                retient(4500)
+                patiente(g, 4000)
+                envoie("rocky_dance")
+                retient(1500)
+            }
+            Jouer.RECULE -> { roule(g, 1200, ly = 0.6); immobile(g); if (va(g)) { envoie("rocky_laugh"); retient(2000) } }
+        }
+    } }
+
+    private fun patiente(g: Int, duree: Long) {
+        val fin = maintenant() + duree
+        while (maintenant() < fin && va(g)) Thread.sleep(30)
+    }
+
     private fun danse(style: String, g: Int) {
+        retientSouffle()
         immobile(g)
         if (!va(g)) return
         envoie("rocky_dance", "style" to style, "period" to 2.0, "amp" to 1.0)
@@ -275,6 +323,7 @@ class Robot(private val change: () -> Unit) {
     /** duree : mesurée dans le simulateur, avec un peu de marge. */
     private fun emote(nom: String, duree: Long, g: Int) {
         nezDroit()
+        retientSouffle()
         immobile(g)
         if (va(g)) { envoie("rocky_emote", "name" to nom); retient(duree) }
     }
@@ -283,8 +332,7 @@ class Robot(private val change: () -> Unit) {
     private fun regarde(cote: Double, g: Int) {
         immobile(g)
         if (!va(g)) return
-        envoie("rocky_look", "tilt" to 0.0, "yaw" to cote)
-        nezLeve = true
+        pose(cote = cote)
         val fin = maintenant() + REGARD_MS
         while (maintenant() < fin && va(g)) Thread.sleep(50)
         nezDroit()
@@ -292,9 +340,31 @@ class Robot(private val change: () -> Unit) {
 
     private fun nezDroit() {
         if (!nezLeve) return
-        nezLeve = false
-        envoie("rocky_look", "tilt" to 0.0)
+        pose()
         retient(RETOUR_MS)
+    }
+
+    /** Le corps, pattes fixes : le nez levé, tourné, penché. Sans rien : droit. La respiration s'y ajoute. */
+    private fun pose(nez: Double = 0.0, cote: Double = 0.0, roulis: Double = 0.0) = synchronized(souffle) {
+        corps = Triple(nez, cote, roulis)
+        nezLeve = nez != 0.0 || cote != 0.0 || roulis != 0.0
+        envoieCorps()
+    }
+
+    private fun envoieCorps() = envoie("rocky_look", "tilt" to corps.first, "yaw" to corps.second, "roll" to corps.third,
+        "height" to Math.round(souffle.hauteur * 100) / 100.0, "nose" to Math.round(souffle.nez * 100) / 100.0)
+
+    /** Il respire, immobile comme en marche ; plus bas et plus lentement quand il somnole. */
+    private fun respire() = synchronized(souffle) {
+        if (!etat.autonome || !etat.debout || !etat.arme || plat || maintenant() < calmeA) return@synchronized
+        souffle.avance(SOUFFLE_MS / 1000.0, enMarche, humeur == "somnole" || humeur == "dort")
+        envoieCorps()
+    }
+
+    /** Le robot refuse une emote hors de sa pose neutre : il retient son souffle jusqu'à la fin du geste. */
+    private fun retientSouffle() {
+        val h = synchronized(souffle) { plat = true; abs(souffle.hauteur).also { if (it > 0) { souffle.pose(); envoieCorps() } } }
+        if (h > 0) Thread.sleep(400 + (h * 500).toLong())
     }
 
     private fun retient(duree: Long) { calmeA = maintenant() + duree }
@@ -314,6 +384,7 @@ class Robot(private val change: () -> Unit) {
         geste++
         prise?.let { freine(it) }
         envoie("rocky_dance")
+        envoie("curious_hold", "pressed" to false)
     }
 
     /** Coupe tous les moteurs : s'il est debout, il tombe. */
@@ -345,7 +416,7 @@ class Robot(private val change: () -> Unit) {
 
     // ------------------------------------------------------------ l'œil
 
-    /** standby, listening, thinking ou speaking ; null rend l'œil à sa vie normale et n'envoie plus rien. */
+    /** standby, listening, thinking, speaking, somnole (yeux mi-clos) ou dort ; null rend l'œil à sa vie normale et n'envoie plus rien. */
     @Synchronized fun humeur(nouvelle: String?, son: () -> Float = { 0f }) {
         niveau = son
         if (humeur == nouvelle) return
@@ -355,12 +426,15 @@ class Robot(private val change: () -> Unit) {
         if (nouvelle == null) envoie("rocky_face", "state" to "standby")
         else if (adresse != null) visage = rythme.scheduleWithFixedDelay({
             // L'œil oublie après 1,5 s ; pendant la parole, il suit le volume
-            runCatching { envoie("rocky_face", "state" to nouvelle, "level" to (niveau() * 100).toInt() / 100.0, "look" to "ahead") }
+            val yeux = Souffle.yeux(nouvelle, maintenant())
+            runCatching { if (yeux != null) envoie("rocky_face", "state" to "standby", "look" to org.json.JSONArray(listOf(0.5, 0.75)), "expr" to yeux)
+                else envoie("rocky_face", "state" to nouvelle, "level" to (niveau() * 100).toInt() / 100.0, "look" to "ahead") }
         }, 0, if (nouvelle == "speaking") 100 else 500, TimeUnit.MILLISECONDS)
     }
 
     companion object {
         const val PORT_CAMERA = 8080
+        private const val SOUFFLE_MS = 200L
         private const val IMAGE_MAX = 2_000_000
 
         /** La première image JPEG d'un flux MJPEG : de FF D8 à FF D9 (ce dernier n'apparaît jamais au milieu des données). */

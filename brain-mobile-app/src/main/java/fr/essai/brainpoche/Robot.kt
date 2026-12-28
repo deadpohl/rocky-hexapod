@@ -59,6 +59,8 @@ class Robot(private val change: () -> Unit) {
     @Volatile private var distance: Double? = null
     @Volatile private var signes = 0
     @Volatile private var humeur: String? = null
+    /** Le regard du moment (« tender », « happy »...), jusqu'à la fin de la réponse. */
+    @Volatile var expression: String? = null
     @Volatile private var niveau: () -> Float = { 0f }
     private var arrets = -1
     @Volatile private var calmeA = 0L          // quand le corps sera revenu à sa pose neutre, d'après nos ordres
@@ -419,6 +421,7 @@ class Robot(private val change: () -> Unit) {
     /** standby, listening, thinking, speaking, somnole (yeux mi-clos) ou dort ; null rend l'œil à sa vie normale et n'envoie plus rien. */
     @Synchronized fun humeur(nouvelle: String?, son: () -> Float = { 0f }) {
         niveau = son
+        if (nouvelle == null) expression = null
         if (humeur == nouvelle) return
         humeur = nouvelle
         visage?.cancel(false)
@@ -428,7 +431,7 @@ class Robot(private val change: () -> Unit) {
             // L'œil oublie après 1,5 s ; pendant la parole, il suit le volume
             val yeux = Souffle.yeux(nouvelle, maintenant())
             runCatching { if (yeux != null) envoie("rocky_face", "state" to "standby", "look" to org.json.JSONArray(listOf(0.5, 0.75)), "expr" to yeux)
-                else envoie("rocky_face", "state" to nouvelle, "level" to (niveau() * 100).toInt() / 100.0, "look" to "ahead") }
+                else envoie("rocky_face", "state" to nouvelle, "level" to (niveau() * 100).toInt() / 100.0, "look" to "ahead", *(expression?.let { arrayOf<Pair<String, Any>>("expr" to it) } ?: emptyArray())) }
         }, 0, if (nouvelle == "speaking") 100 else 500, TimeUnit.MILLISECONDS)
     }
 

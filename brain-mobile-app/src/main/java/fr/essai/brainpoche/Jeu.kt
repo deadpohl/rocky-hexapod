@@ -1,14 +1,14 @@
 package fr.essai.brainpoche
 
 /** Ce qu'il fait avec un objet, une fois devant. fait : pour qu'il puisse le raconter. mots : ce qu'il laisse échapper, parfois. */
-enum class Jouer(val fait: String, val mots: List<String>) {
-    TOUCHE("tu l'as touché de la patte", listOf("Toc toc !", "Coucou, toi !", "Oh, c'est solide !")),
-    TAPE("tu as tapé du pied devant", listOf("Boum, boum !", "Tu danses ?")),
-    POUSSE("tu l'as poussé un peu", listOf("Allez, bouge !", "Hop !")),
-    AUTOUR("tu as tourné autour", listOf("Et derrière, il y a quoi ?", "Je fais le tour !")),
-    PENCHE("tu as penché la tête pour mieux le voir", listOf("Hmm...", "Drôle de forme !")),
-    DANSE("tu as dansé pour lui", listOf("La la la !", "Hihi !")),
-    RECULE("tu as fait semblant d'avoir peur", listOf("Oh ! Il a bougé ?", "Ouh là !")),
+enum class Jouer(val fait: String, val mots: List<String>, val rocky: List<String>) {
+    TOUCHE("tu l'as touché de la patte", listOf("Toc toc !", "Coucou, toi !", "Oh, c'est solide !"), listOf("Toc, toc. Matière solide.", "Bonjour, objet.")),
+    TAPE("tu as tapé du pied devant", listOf("Boum, boum !", "Tu danses ?"), listOf("Boum, boum. Il ne répond pas.")),
+    POUSSE("tu l'as poussé un peu", listOf("Allez, bouge !", "Hop !"), listOf("Lourd. Je pousse.", "Bouge, objet !")),
+    AUTOUR("tu as tourné autour", listOf("Et derrière, il y a quoi ?", "Je fais le tour !"), listOf("Je mesure. Derrière, c'est pareil.")),
+    PENCHE("tu as penché la tête pour mieux le voir", listOf("Hmm...", "Drôle de forme !"), listOf("Forme bizarre.", "Qui a construit ça ?")),
+    DANSE("tu as dansé pour lui", listOf("La la la !", "Hihi !"), listOf("Musique dans les pattes !")),
+    RECULE("tu as fait semblant d'avoir peur", listOf("Oh ! Il a bougé ?", "Ouh là !"), listOf("Attention ! Ah non. Tout va bien.")),
 }
 
 /** Ce qu'on lui dit au sujet de ses jeux. objet : null pour celui avec lequel il joue. */
@@ -61,7 +61,10 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
     fun note(geste: Jouer) { parties.lastOrNull()?.gestes?.add(geste) }
     fun finit() { parties.lastOrNull()?.fini = true }
     /** Un mot de temps en temps, le plus souvent rien. */
-    fun mot(geste: Jouer): String? = if (hasard.nextInt(3) == 0) geste.mots.random(hasard) else null
+    fun mot(geste: Jouer): String? = if (hasard.nextInt(3) == 0) dit(geste) else null
+    /** Parle-t-il comme un ingénieur d'Erid ? */
+    @Volatile var rocky = true
+    fun dit(geste: Jouer) = (if (rocky) geste.rocky else geste.mots).random(hasard)
     fun parle() = hasard.nextInt(3) == 0
 
     /** Il ne voit que ses pattes : il s'en rend compte, et le dit une fois sur quatre. */

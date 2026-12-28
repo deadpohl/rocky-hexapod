@@ -79,6 +79,7 @@ class MainActivity : Activity() {
     private val curiosite = Curiosite()
     @Volatile private var regarde = false
     private val jeu = Jeu()
+    @Volatile private var rocky = true         // le caractère : l'ingénieur d'Erid, ou le curieux d'avant
     @Volatile private var eveil = 0L
     @Volatile private var finSieste = 0L
     private var prochaineP = 0L                // quand jouer de nouveau tout seul
@@ -108,6 +109,8 @@ class MainActivity : Activity() {
         sonRobot = reglages.getBoolean("son_robot", true)
         curieux = reglages.getBoolean("curieux", false)
         microRobot = reglages.getBoolean("micro_robot", false)
+        rocky = reglages.getBoolean("rocky", true)
+        jeu.rocky = rocky
         explore = curieux && reglages.getBoolean("explore", false)
         robot = Robot {
             runOnUiThread {
@@ -246,9 +249,11 @@ class MainActivity : Activity() {
                     if (voix == null) voix = Voix(applicationContext, choisie, sonVers)
                     if (visages == null) visages = ouvreVisages()
                     if (cerveau == null) {
-                        val base = assets.open("consigne.txt").bufferedReader().use { it.readText().trim() }
+                        val (base, exemples) = assets.open(if (rocky) "caractere-rocky.txt" else "consigne.txt").bufferedReader().use { it.readText() }.split("---\n").let { p ->
+                            p[0].trim() to p.getOrElse(1) { "" }.lines().filter { " | " in it }.map { it.substringBefore(" | ") to it.substringAfter(" | ").trim() }
+                        }
                         val m = memoire
-                        cerveau = Cerveau(modele.fichier, cacheDir) { base + "\n" + m.consigne().trim() }
+                        cerveau = Cerveau(modele.fichier, cacheDir, exemples) { base + "\n" + m.consigne().trim() }
                         rappel = ""
                     }
                 } catch (e: Throwable) { mesure.termine(); throw e }
@@ -449,18 +454,19 @@ class MainActivity : Activity() {
             // Les ordres et les calculs se font sans le modèle
             trajet.clear()
             val deja = dernierBut
-            val rencontre = Rencontre.lis(question, inconnu != null && SystemClock.elapsedRealtime() - inconnuA < INCONNU_MS)
+            val rencontre = if (Coeur.grave(question) != null) null else Rencontre.lis(question, inconnu != null && SystemClock.elapsedRealtime() - inconnuA < INCONNU_MS)
                 ?.takeIf { visages != null && (it is Rencontre.Oublie || robot.etat.relie) }
-            val loin = DISTANCE.containsMatchIn(simplifie(question)) && robot.etat.relie
-            val consigne = if (robot.etat.relie) Jeu.ecoute(question) else null
-            var plan = if (rencontre != null || loin || consigne != null) null else Plans.lis(question, memoire.nom, deja, empreintes.noms())
+            val loin = Coeur.grave(question) == null && DISTANCE.containsMatchIn(simplifie(question)) && robot.etat.relie
+            val consigne = if (robot.etat.relie && Coeur.grave(question) == null) Jeu.ecoute(question) else null
+            val grave = Coeur.grave(question)
+            var plan = if (grave != null || rencontre != null || loin || consigne != null) null else Plans.lis(question, memoire.nom, deja, empreintes.noms())
             // Il s'agit peut-être de bouger, dit autrement : le modèle traduit
-            val traduit = plan == null && rencontre == null && consigne == null && !loin && robot.etat.relie && Plans.douteux(question, deja)
+            val traduit = plan == null && grave == null && rencontre == null && consigne == null && !loin && robot.etat.relie && Plans.douteux(question, deja)
             if (traduit) plan = Plans.traduit(c.seul(Plans.demande(question, deja), null, 24, Plans.CONSIGNE), question, deja)
             if (t != tour) return
             if (plan == null || plan.actions.none { it is But }) dernierBut = deja?.copy(propose = false)
             val ordre = (plan?.actions?.singleOrNull() as? Geste)?.ordre?.takeIf { !plan.suite }
-            var direct = if (ordre != null) obeis(ordre) else if (plan != null || consigne != null) null else if (loin) quelleDistance() else if (rencontre != null) {
+            var direct = grave ?: if (ordre != null) obeis(ordre) else if (plan != null || consigne != null) null else if (loin) quelleDistance() else if (rencontre != null) {
                     // « c'est Léo, mon fils » : le visage, et aussi le carnet
                     if (rencontre is Rencontre.Presente && memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question)
                     rencontre(rencontre, t)
@@ -483,6 +489,14 @@ class MainActivity : Activity() {
             if (consigne != null) {
                 fait = suis(consigne, c, t) { parle(it) }
                 direct = fait
+            }
+            // Il réagit d'abord sans mots : un petit air, un regard, un geste
+            val coeur = if (rocky && direct == null) Coeur.lis(question) else null
+            if (coeur != null && t == tour) {
+                robot.expression = coeur.oeil
+                robot.humeur("speaking") { v.niveau() }
+                v.joue(coeur.notes)
+                if (robot.empeche(Ordre.RIT) == null && !robot.occupe) { if (coeur == Coeur.JOIE) robot.fais(Ordre.RIT) else robot.joue(Jouer.PENCHE, true) }
             }
             val reponse = if (direct != null) { if (fait.isEmpty()) parle(direct); direct } else {
                 val voir = Ordres.veutVoir(question)
@@ -512,7 +526,7 @@ class MainActivity : Activity() {
                         if (phrase.isNotEmpty()) ditVrai(phrase)
                     } else if (!promesse && fait.isEmpty()) { promesse = true; ditVrai(Plans.PAS_BOUGE) }
                 }
-                val r = c.repond(question, listOf(rappel, memoire.utile(question), jeu.raconte(question, SystemClock.elapsedRealtime()), if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null && Curiosite.concerne(question)) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
+                val r = c.repond(question, listOf(coeur?.aide ?: "", rappel, memoire.utile(question), jeu.raconte(question, SystemClock.elapsedRealtime()), if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null && Curiosite.concerne(question)) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
                     dernier = SystemClock.elapsedRealtime()
                     if (morceaux++ == 0) premier = dernier
                     if (t == tour) phrases.ajoute(m)
@@ -699,7 +713,7 @@ class MainActivity : Activity() {
                 carnet.append(" ${g.name.lowercase()}")
                 jeu.note(g)
                 robot.joue(g, pilote.aDroite)
-                jeu.mot(g)?.let { ditSeul(it, v, t) }
+                jeu.mot(g)?.let { ditSeul(it, v, t, if (rocky) Notes.CURIEUX else null) }
                 if (!robot.attends { t == tour }) return
             }
             jeu.finit()
@@ -746,7 +760,7 @@ class MainActivity : Activity() {
                     for (g in jeu.gestes().take(2)) {
                         jeu.note(g)
                         robot.joue(g, pilote.aDroite)
-                        dis(g.mots[0])
+                        dis(jeu.dit(g))
                         if (!robot.attends { t == tour }) return dits.joinToString(" ")
                     }
                     dis("À ton tour !")
@@ -768,11 +782,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun ditSeul(texte: String, v: Voix, t: Int) {
+    private fun ditSeul(texte: String, v: Voix, t: Int, notes: Notes? = null) {
         if (t != tour || entend) return   // il ne coupe pas la parole
         runOnUiThread { if (t == tour) { phase = Phase.REPOND; montre() } }
         v.commence()
         robot.humeur("speaking") { v.niveau() }
+        notes?.let { v.joue(it) }
         v.dis(texte)
         v.attends()
         runOnUiThread { if (t == tour) { robot.humeur(null); pretA = SystemClock.elapsedRealtime(); if (texte.endsWith("?")) conversationA = pretA; phase = Phase.PRET; montre() } }
@@ -1182,6 +1197,7 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(context).setItems(arrayOf("Ce qu'il retient",
                     "Curiosité : " + if (explore) "il joue" else if (curieux) "il regarde" else "éteinte",
                     "Micro du robot : " + if (microRobot) "allumé" else "éteint",
+                    "Caractère : " + if (rocky) "Rocky, l'ingénieur d'Erid" else "le curieux",
                     "Copier le bilan")) { _, i ->
                     if (i == 0) montreMemoire()
                     else if (i == 1) {
@@ -1192,6 +1208,13 @@ class MainActivity : Activity() {
                         message = if (microRobot) "Dites son nom pour lui parler, sans toucher le téléphone." else ""
                         dernierUsage = SystemClock.elapsedRealtime()
                         if (microRobot) veille()
+                        montre()
+                    } else if (i == 3) {
+                        rocky = !rocky
+                        jeu.rocky = rocky
+                        reglages.edit().putBoolean("rocky", rocky).apply()
+                        // Le caractère se lit au réveil
+                        if (cerveau != null) { coupe(); travail.execute { libere() }; reveille() }
                         montre()
                     } else getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("bilan", bilan))
                 }.show()

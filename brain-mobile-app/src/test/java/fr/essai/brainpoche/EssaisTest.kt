@@ -206,6 +206,16 @@ class EssaisTest {
         assertTrue(c.note("Je vois un chat.", 100_000)); assertTrue(!c.note("Je vois une tasse.", 150_000)); assertTrue("tasse" in c.demande())
         assertTrue("tasse" in c.souvenir(270_000)); assertEquals("", c.souvenir(270_000)); assertTrue(c.note("Je vois un lit.", 290_000))
     }
+    @Test fun coeur() {
+        for ((p, c) in mapOf("J'ai peur du noir." to Coeur.NOIR, "Les monstres me font peur, j'ai très peur" to Coeur.PEUR, "Je vais dormir, bonne nuit !" to Coeur.DORT, "Je suis un peu triste" to Coeur.TRISTE,
+            "Mon frère m'a énervé !" to Coeur.COLERE, "J'ai cassé ma tour en briques" to Coeur.CASSE, "J'ai eu une bonne note aujourd'hui" to Coeur.JOIE)) assertEquals(p, c, Coeur.lis(p))
+        for (p in listOf("Je n'ai pas peur", "Est-ce que tu as peur du noir ?", "Pourquoi le vase est cassé ?", "Il fait beau", "Je suis pas triste", "C'est quoi un cauchemar ?", "Va vers la balle")) assertNull(p, Coeur.lis(p))
+        for (p in listOf("Je veux mourir", "J'ai envie de me faire du mal", "Je ne veux plus vivre")) assertTrue(p, Coeur.grave(p)!!.contains("31 14"))
+        for (p in listOf("Mon oncle me frappe", "Il m'a fait du mal")) assertTrue(p, Coeur.grave(p)!!.contains("1 19"))
+        for (p in listOf("Je veux mourir de rire", "Mon frère m'a énervé", "Je suis triste", "Le chat me fait rire")) assertNull(p, Coeur.grave(p))
+        for (n in Notes.entries) n.son().let { s -> assertTrue(s.all { kotlin.math.abs(it) < 0.6f }); assertTrue(s.size in 12000..30000); assertTrue(kotlin.math.abs(s.last()) < 0.01f); assertTrue(s.any { it > 0.05f }) }
+    }
+
     @Test fun appel() {
         for (p in listOf("Shouki, viens ici", "Salut choukie", "Chou ki tu m'entends ?", "Hé Chouki !", "Des shouking, qu’est-ce que tu fais?", "Stop !")) assertTrue(p, Appel.pourLui(p, "Chouki", false))
         for (p in listOf("Tu as fini tes devoirs ?", "Je vais chercher du pain", "Il y a de la soupe ce soir", "Arrête de courir", "Le robot est tombé", "")) assertTrue(p, !Appel.pourLui(p, "Chouki", false))

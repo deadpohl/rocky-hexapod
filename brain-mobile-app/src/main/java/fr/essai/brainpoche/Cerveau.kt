@@ -20,7 +20,7 @@ import java.util.concurrent.CountDownLatch
  * avec la puce graphique (tickets 1850 et 1860). À utiliser depuis un seul fil, sauf annule().
  */
 @OptIn(ExperimentalApi::class)
-class Cerveau(modele: File, cache: File, private val consigne: () -> String) : AutoCloseable {
+class Cerveau(modele: File, cache: File, private val exemples: List<Pair<String, String>> = emptyList(), private val consigne: () -> String) : AutoCloseable {
     private val moteur = Engine(EngineConfig(
         modelPath = modele.path,
         backend = Backend.CPU(threadCount = 4),
@@ -44,7 +44,8 @@ class Cerveau(modele: File, cache: File, private val consigne: () -> String) : A
     private fun ouvre(debut: List<Message>) {
         val nouvelle = moteur.createConversation(ConversationConfig(
             systemInstruction = Contents.of(consigne()),
-            initialMessages = debut,
+            // Des échanges à imiter : le modèle les suit bien mieux que des règles
+            initialMessages = exemples.flatMap { (q, r) -> listOf(Message.user(q), Message.model(r)) } + debut,
             samplerConfig = SamplerConfig(topK = 40, topP = 0.95, temperature = 0.6),
             prefillPrefaceOnInit = true,   // la consigne est lue maintenant, pas à la première question
             maxOutputToken = 160,
@@ -127,7 +128,7 @@ class Cerveau(modele: File, cache: File, private val consigne: () -> String) : A
     }
 
     private companion object {
-        const val CONTEXTE = 1536
+        const val CONTEXTE = 2048
         val BOITE = Regex("\\[\\s*(\\d{1,4})\\s*,\\s*(\\d{1,4})\\s*,\\s*(\\d{1,4})\\s*,\\s*(\\d{1,4})\\s*]")
     }
 }

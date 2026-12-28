@@ -112,8 +112,15 @@ personne pris pour un autre. Ce sont des adultes : les enfants et les frères et
 
 ## Son caractère
 
-Un ingénieur extraterrestre curieux, comme Rocky, dans une version courte et en français. Tout est dans `consigne.txt` : c'est le seul
-fichier à changer pour un autre personnage.
+Deux au choix, dans « Plus », « Caractère » :
+- **Rocky, l'ingénieur d'Erid** (au départ), d'après le personnage du roman « Projet Dernière Chance » d'Andy Weir : `caractere-rocky.txt`. Au-dessus
+  de la ligne `---`, qui il est ; en dessous, des échanges à imiter (« question | réponse »), donnés au modèle comme déjà vécus. Le petit modèle les
+  suit bien mieux que des règles. Textes écrits pour cette app.
+- **Le curieux** : l'ancien caractère, `consigne.txt`.
+
+`Coeur.kt` repère la peur, la tristesse, la colère, la joie, le coucher, ce qui est cassé : il glisse au modèle comment réagir, joue un petit air fabriqué
+par le code (sur Erid, on parle en musique) et fait un geste. Pour des mots très graves (envie de mourir, violence), la réponse est écrite d'avance, quel que soit
+le caractère : en parler à un adulte de confiance, et le 3114 ou le 119. **Ce repérage peut manquer une phrase : il ne remplace pas un adulte.**
 
 ## Ce qui protège la batterie
 

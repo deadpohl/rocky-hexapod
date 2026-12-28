@@ -130,6 +130,9 @@ class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : 
 
     fun dis(phrase: String) { attente.put(Triple(tour, phrase, null)) }
 
+    /** Un petit air, avant de parler. */
+    fun joue(notes: Notes) { attente.put(Triple(tour, AIR + notes.name, null)) }
+
     /** Attend que tout soit dit (ou coupé). */
     fun attends() {
         val fin = CountDownLatch(1)
@@ -152,6 +155,7 @@ class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : 
             }
             if (t != tour) continue
             try {
+                if (phrase.startsWith(AIR)) { joue(t, Notes.valueOf(phrase.removePrefix(AIR)).son(TAUX)); premierSon = 0; continue }
                 val son = fabrique(Lettres.dis(phrase))
                 joue(t, son.samples)
                 joue(t, FloatArray(son.sampleRate / 7))
@@ -202,5 +206,5 @@ class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : 
         synthese.release()
     }
 
-    private companion object { const val TAUX = 24000 }
+    private companion object { const val TAUX = 24000; const val AIR = "♪" }
 }

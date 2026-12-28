@@ -96,6 +96,7 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
     }
 
     companion object {
+        val ECHAPPE = listOf("Il s'échappe ! Je le rattrape.", "Hé, reviens !", "Il roule ! J'arrive.")
         const val RECENT_MS = 600_000L
         const val DEMANDE = "Tu es un petit robot extraterrestre curieux. Choisis dans cette image un seul objet posé dans la pièce, et parle-lui ou parle de lui en une seule phrase courte, drôle et simple. " +
             "Les pièces grises, beiges et noires au premier plan sont tes propres pattes : n'en parle pas. Pas de mur, pas de sol, pas de personne. S'il n'y a que cela, réponds seulement « rien ». " +

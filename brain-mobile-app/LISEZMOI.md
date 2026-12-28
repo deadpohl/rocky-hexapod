@@ -60,6 +60,7 @@ en parle au plus une fois par minute.
 choisit un objet, va le toucher deux fois de la patte (`curious_hold`), fait un ou deux autres gestes (taper du pied, pousser, tourner autour,
 pencher la tête, danser, reculer), puis se tourne et cherche un autre objet, différent des deux derniers. Il parle peu. Le modèle ne sert qu'à
 choisir et à trouver l'objet. **Au sol seulement, sous surveillance** : il ne voit ni les marches ni les petits obstacles.
+- Entre deux gestes, il regarde où l'objet est parti et le rattrape : dans la pièce 3D comme en vrai, un ballon touché roule.
 - « Qu'est-ce que tu fais ? », « pourquoi tu joues avec ça ? » : il raconte ses jeux des dix dernières minutes.
 - « On joue ensemble ? », « joue avec la balle » : il y va, joue, puis dit « à ton tour ».
 - « C'est interdit », « ne touche pas au vase » : c'est noté dans son carnet (« interdit : vase ») ; « tu peux toucher le vase » l'efface.

@@ -714,7 +714,9 @@ class MainActivity : Activity() {
             val pilote = piloteDeJeu(c, t, carnet)
             val fin = pilote.va(But(objet, true))
             carnet.append(" ${fin.name.lowercase()}")
-            if (fin == Pilote.Fin.ARRIVE) for (g in jeu.gestes()) {
+            if (fin == Pilote.Fin.ARRIVE) for ((i, g) in jeu.gestes().withIndex()) {
+                // Touché ou poussé, il a pu rouler plus loin : il regarde où il est, et le rattrape
+                if (i > 0 && !rattrape(objet, c, v, t, carnet)) break
                 if (t != tour) return
                 carnet.append(" ${g.name.lowercase()}")
                 jeu.note(g)
@@ -733,6 +735,14 @@ class MainActivity : Activity() {
             val e = gardien.etat()
             runOnUiThread { bilan.append("[jeu]%s%s | %.0f s, %.0f J | %.1f °C, %d %%\n".format(carnet, if (t != tour) " (interrompu)" else "", secondes, joules, e.temperature, e.niveau)) }
         }
+    }
+
+    private fun rattrape(objet: String, c: Cerveau, v: Voix, t: Int, carnet: StringBuilder): Boolean {
+        val p = Pilote(robot, { o, i -> situe(o, i, c) }, { }, note = { carnet.append(" $it,") }, dureeS = 25.0, tours = 2, proche = TOUCHER_M,
+            apercu = { if (jeu.parle()) ditSeul(Jeu.ECHAPPE.random(), v, t) }) { t == tour }
+        val fin = p.va(But(objet, true))
+        if (fin != Pilote.Fin.ARRIVE) carnet.append(" parti")
+        return fin == Pilote.Fin.ARRIVE
     }
 
     private fun piloteDeJeu(c: Cerveau, t: Int, carnet: StringBuilder) = Pilote(robot, { objet, p -> situe(objet, p, c) }, { },

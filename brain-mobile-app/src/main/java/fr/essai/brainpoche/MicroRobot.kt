@@ -55,19 +55,37 @@ class MicroRobot(hote: String, port: Int = PORT) : Micro {
 
 /** Lui parle-t-on ? Le micro du robot entend toute la pièce : il faut dire son nom, ou être déjà en conversation avec lui. */
 object Appel {
-    fun pourLui(phrase: String, nom: String, enConversation: Boolean): Boolean {
-        val mots = simplifie(phrase).split(" ").filter { it.isNotEmpty() }
+    /** attend : il vient de poser une question, alors un simple « oui » compte. */
+    fun pourLui(phrase: String, nom: String, enConversation: Boolean, attend: Boolean = false): Boolean {
+        val mots = mots(phrase)
         if (mots.isEmpty()) return false
-        if (enConversation || simplifie(phrase) in ARRETS) return true
-        val noms = if (nom.isBlank()) listOf("rocky", "robot") else listOf(nom)
-        return noms.any { n -> val s = son(simplifie(n)); (mots + mots.zipWithNext { a, b -> a + b }).any { proche(son(it), s) } }
+        if (simplifie(phrase) in ARRETS) return true
+        if (enConversation && (attend || mots.any { it !in VAGUES })) return true
+        return places(mots, nom).isNotEmpty()
     }
 
+    /** Il n'a entendu que son nom : la suite va venir. */
+    fun nomSeul(phrase: String, nom: String): Boolean {
+        val mots = mots(phrase)
+        val p = places(mots, nom)
+        return p.isNotEmpty() && mots.indices.all { it in p || mots[it] in VAGUES }
+    }
+
+    private fun mots(phrase: String) = simplifie(phrase).split(" ").filter { it.isNotEmpty() }
+
+    /** Où est son nom dans la phrase, en un mot ou en deux. */
+    private fun places(mots: List<String>, nom: String): Set<Int> {
+        val noms = (if (nom.isBlank()) listOf("rocky", "robot") else listOf(nom)).map { son(simplifie(it)) }
+        fun lui(m: String) = son(m).let { s -> noms.any { proche(s, it) } }
+        return mots.indices.filter { lui(mots[it]) }.toSet().ifEmpty { (0 until mots.size - 1).firstOrNull { lui(mots[it] + mots[it + 1]) }?.let { setOf(it, it + 1) } ?: emptySet() }
+    }
+
+    private val VAGUES = setOf("oui", "ouais", "non", "ok", "d", "accord", "ah", "oh", "eh", "he", "hey", "euh", "hum", "hein", "bon", "ben", "bah", "voila", "et", "dis", "mais", "alors", "donc")
     private val ARRETS = setOf("stop", "arrete toi", "arrete", "stop arrete toi")
 
     /** La reconnaissance écrit un prénom inventé comme elle peut : on compare les sons. */
     private fun son(mot: String) = mot.replace("sch", "ch").replace("sh", "ch").replace("ph", "f").replace("ck", "k").replace("qu", "k")
-        .replace('c', 'k').replace("kh", "ch").replace('y', 'i').replace('z', 's').replace(Regex("(.)\\1"), "$1").replace(Regex("(?<=...)ng$"), "").replace(Regex("(?<=..)[estxd]+$"), "")
+        .replace('c', 'k').replace("kh", "ch").replace("ou", "o").replace('y', 'i').replace('z', 's').replace(Regex("(.)\\1"), "$1").replace(Regex("(?<=...)(?:ng|e)$"), "").replace(Regex("(?<=..)[estxd]+$"), "")
 
     private fun proche(a: String, b: String): Boolean {
         if (a == b) return true

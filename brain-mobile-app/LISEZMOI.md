@@ -74,6 +74,7 @@ téléphone, lui, ne s'ouvre toujours que pendant l'appui. Pour l'essayer : `pyt
 - Le robot n'envoie le son que s'il y a quelque chose à entendre ; dans le silence, le téléphone ne calcule rien.
 - Il répond si la phrase contient son nom (« Rocky » ou « robot » s'il n'en a pas), ou dans les trente secondes après sa dernière réponse. Une phrase sans
   son nom s'affiche à l'écran et reste dans le bilan ; le son n'est pas gardé. « Stop » marche toujours.
+- Son nom seul : il répond « Oui, je t'écoute ? » et attend la suite. Un simple « ouais » ou « ah d'accord » n'arrête pas son jeu, sauf s'il vient de poser une question.
 - Il n'entend pas pendant qu'il parle, sinon il s'écouterait lui-même : pour lui couper la parole, il faut toucher le bouton.
 - Pendant sa sieste (dix minutes, écran presque noir), son nom le réveille. Ensuite, il faut toucher « Réveiller ».
 - L'écran baisse après 45 secondes sans y toucher.

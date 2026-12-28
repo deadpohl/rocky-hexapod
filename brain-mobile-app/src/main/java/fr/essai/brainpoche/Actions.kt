@@ -61,7 +61,7 @@ object Plans {
     fun lis(phrase: String, nom: String = "", dernier: Dernier? = null, gens: List<String> = emptyList()): Plan? {
         if (dernier != null) {
             val t = phrase.lowercase().replace('’', '\'').replace(Regex("[.,!?;]"), " ").replace(Regex(" +"), " ").trim()
-            if (dernier.propose && OUI.matches(t)) return Plan(listOf(dernier.but.copy(marcher = true)), false)
+            if (dernier.propose && (OUI.matches(t) || VAS_Y.containsMatchIn(t) && !PAS.containsMatchIn(t))) return Plan(listOf(dernier.but.copy(marcher = true)), false)
             if (RELANCE.containsMatchIn(t)) return Plan(listOf(dernier.but), false)
         }
         val simple = phrase.lowercase().replace('’', '\'').trim(' ', '.', ',', '!', '?')
@@ -96,6 +96,8 @@ object Plans {
 
     // ------------------------------------------------------------ l'aide du modèle
 
+    private val VAS_Y = Regex("\\bvas[- ]y\\b")
+    private val PAS = Regex("\\b(?:pas|non|plus)\\b")
     private val INDICE = Regex("\\b(?:va|vas|aller|ailles|avances?|avancer|marches?|marcher|déplaces?|déplacer|diriges?|r?approches?|r?approcher|rejoins|rejoindre|" +
         "(?:re)?cherches?|(?:re)?chercher|trouves?|trouver|tournes?|tourner|bouges?|bouger|viens|venir|recules?|reculer|suis-moi|vers|demi-tour|pivote|ramène|rapporte)\\b")
     private val FAUX_INDICE = Regex("\\b(?:ça (?:va|marche|vient)|(?:tu|je) (?:viens|vas) de|comment (?:tu vas|vas-tu))\\b")

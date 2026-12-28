@@ -56,12 +56,14 @@ class Curiosite {
 
     private val salues = HashMap<String, Long>()
     private var demandeA = -QUI_MS
+    private var connuA = -CONNU_MS - 1   // un ami vu à l'instant, puis de profil, n'est pas un inconnu
 
     /** Ce qu'il dit des visages, sans réveiller le modèle : bonjour toutes les dix minutes au plus, « qui est-ce » toutes les trois. */
     fun salue(vus: List<Vu>, maintenant: Long): String? {
         val nouveaux = vus.mapNotNull { it.nom }.distinct().filter { maintenant - (salues[it] ?: -OUBLI_MS) >= OUBLI_MS }
+        if (vus.any { it.nom != null }) connuA = maintenant
         if (nouveaux.isNotEmpty()) { nouveaux.forEach { salues[it] = maintenant }; return "Oh ! Bonjour ${nouveaux.joinToString(" et ")} !" }
-        return if (vus.count { it.nom == null && it.net } == 1 && vus.none { it.nom != null } && demande(maintenant)) "Oh, un humain que je ne connais pas ! $QUI" else null
+        return if (vus.count { it.nom == null && it.net } == 1 && vus.none { it.nom != null } && maintenant - connuA > CONNU_MS && demande(maintenant)) "Oh, un humain que je ne connais pas ! $QUI" else null
     }
 
     /** Il décrirait quelqu'un, alors qu'il a déjà salué une personne qu'il connaît. */
@@ -89,6 +91,7 @@ class Curiosite {
             return if (PAS_LA.containsMatchIn(simple) || simple.split(" ").size > 5) null else o
         }
         private val QUELQU_UN = Regex("\\b(?:homme|femme|personne|humain|visage|garcon|fille|enfant|quelqu un)s?\\b")
+        const val CONNU_MS = 60_000L
         const val QUI_MS = 180_000L
         const val QUI = "Qui est-ce ?"
         const val OUBLI_MS = 600_000L

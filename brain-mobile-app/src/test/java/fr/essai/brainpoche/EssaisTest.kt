@@ -135,8 +135,8 @@ class EssaisTest {
         val loin = Pilote.distance(Pilote.corps(floatArrayOf(0.48f, 0.3f, 0.505f, 0.33f))); val pres = Pilote.distance(Pilote.corps(floatArrayOf(0.4f, 0.3f, 0.5f, 0.42f)))
         assertTrue("$loin $pres", loin in 1.2..1.8 && pres == 0.0)
         val k = Curiosite(); val leo = Vu("Léo", floatArrayOf(0f, 0f, 1f, 1f), e()); val autre = Vu(null, leo.boite, e()); assertNull("trop loin", k.salue(listOf(Vu(null, leo.boite, e(), 15f)), 500))
-        assertEquals("Oh ! Bonjour Léo !", k.salue(listOf(leo), 1000)); assertNull(k.salue(listOf(leo), 60_000)); assertTrue(k.salue(listOf(autre), 70_000)!!.endsWith(Curiosite.QUI))
-        assertNull(k.salue(listOf(autre), 80_000)); assertNull(k.salue(emptyList(), 90_000))
+        assertEquals("Oh ! Bonjour Léo !", k.salue(listOf(leo), 1000)); assertNull(k.salue(listOf(leo), 60_000)); assertTrue(k.salue(listOf(autre), 121_000)!!.endsWith(Curiosite.QUI))
+        assertNull(k.salue(listOf(autre), 130_000)); assertNull(k.salue(emptyList(), 140_000))
     }
     @Test fun plans() {
         fun g(vararg o: Ordre, suite: Boolean = false) = Plan(o.map { Geste(it) }, suite)
@@ -221,6 +221,17 @@ class EssaisTest {
         for (p in listOf("Tu as fini tes devoirs ?", "Je vais chercher du pain", "Il y a de la soupe ce soir", "Arrête de courir", "Le robot est tombé", "")) assertTrue(p, !Appel.pourLui(p, "Chouki", false))
         assertTrue(!Appel.pourLui("Une chouette passe", "Chouki", false)); assertEquals(Geste(Ordre.STOP), Plans.lis("Et shouki arrête-toi.", "Chouki", null)?.actions?.single())
         assertTrue(Appel.pourLui("Et celui-là ?", "Chouki", true)); assertTrue(Appel.pourLui("Dis robot, danse", "", false)); assertTrue(Appel.pourLui("Rocki danse", "", false))
+    }
+
+    @Test fun appelMalEntendu() {
+        val n = "Choukie"
+        for (p in listOf("Shoukie et", "Shokkin.", "Et shoukie", "Chouki !")) { assertTrue(p, Appel.pourLui(p, n, false)); assertTrue(p, Appel.nomSeul(p, n)) }
+        assertTrue(!Appel.nomSeul("Shoukie, tu peux chercher la balle", n)); assertTrue(!Appel.nomSeul("Et", n))
+        for (p in listOf("Ouais.", "Et", "Ah d'accord")) { assertTrue(p, !Appel.pourLui(p, n, true)); assertTrue(p, Appel.pourLui(p, n, true, true)) }
+        val d = Dernier(But("balle jaune", false), true)
+        assertEquals("balle jaune", (Plans.lis("Oui, je suis au pays vas-y.", "", d)?.actions?.single() as But).objet)
+        assertTrue((Plans.lis("Non, n'y vas pas, pas vas-y", "", d)?.actions?.none { it is But }) ?: true)
+        assertEquals(Consigne.Ensemble(null), Jeu.ecoute("Oui, je suis au pays vas-y et jouer avec."))
     }
 
     @Test fun microDuRobot() {

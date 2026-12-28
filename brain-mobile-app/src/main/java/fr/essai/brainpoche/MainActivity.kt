@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     @Volatile private var microRobot = false   // on lui parle par le micro du robot, sans toucher le téléphone
     @Volatile private var entend = false       // quelqu'un parle devant ce micro
     @Volatile private var conversationA = -CONVERSATION_MS   // la fin du dernier échange
+    @Volatile private var attend = false       // il vient de poser une question
     @Volatile private var pretA = 0L           // depuis quand il se tait
     private var enAttente: String? = null      // ce qui l'a réveillé
     private var dernierToucher = 0L
@@ -394,7 +395,7 @@ class MainActivity : Activity() {
             }
         } finally { entend = false; mesure.termine() }
         if (texte.none { it.isLetterOrDigit() }) { if (oeil) robot.humeur(null); return }
-        val lui = Appel.pourLui(texte, memoire.nom, !dort && SystemClock.elapsedRealtime() - conversationA < CONVERSATION_MS)
+        val lui = Appel.pourLui(texte, memoire.nom, !dort && SystemClock.elapsedRealtime() - conversationA < CONVERSATION_MS, attend)
         runOnUiThread {
             if (!disponible()) return@runOnUiThread
             if (!lui) { bilan.append("[micro] pas pour lui, ou sans son nom : $texte\n"); ecris("(Entendu, sans son nom : $texte)"); if (oeil) robot.humeur(null) }
@@ -466,7 +467,7 @@ class MainActivity : Activity() {
             if (t != tour) return
             if (plan == null || plan.actions.none { it is But }) dernierBut = deja?.copy(propose = false)
             val ordre = (plan?.actions?.singleOrNull() as? Geste)?.ordre?.takeIf { !plan.suite }
-            var direct = grave ?: if (ordre != null) obeis(ordre) else if (plan != null || consigne != null) null else if (loin) quelleDistance() else if (rencontre != null) {
+            var direct = grave ?: if (entendu != null && Appel.nomSeul(question, memoire.nom)) "Oui, je t'écoute ?" else if (ordre != null) obeis(ordre) else if (plan != null || consigne != null) null else if (loin) quelleDistance() else if (rencontre != null) {
                     // « c'est Léo, mon fils » : le visage, et aussi le carnet
                     if (rencontre is Rencontre.Presente && memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question)
                     rencontre(rencontre, t)
@@ -487,7 +488,7 @@ class MainActivity : Activity() {
             }
             var reponduParModele = ""
             if (consigne != null) {
-                fait = suis(consigne, c, t) { parle(it) }
+                fait = suis(consigne, c, t, deja) { parle(it) }
                 direct = fait
             }
             // Il réagit d'abord sans mots : un petit air, un regard, un geste
@@ -539,6 +540,7 @@ class MainActivity : Activity() {
                 dites.joinToString(" ")
             }
             if (t == tour) {
+                attend = reponse.trimEnd().endsWith("?")
                 runOnUiThread { ecris("Lui : $reponse") }
                 v.attends()
                 if (v.repli) runOnUiThread { message = "Le robot n'a pas pris le son : j'ai parlé par le téléphone." }
@@ -733,11 +735,11 @@ class MainActivity : Activity() {
         note = { carnet.append(" $it,") }, dureeS = 45.0, tours = 2, proche = TOUCHER_M) { t == tour }
 
     /** « On joue ensemble ? », « c'est interdit » : rend ce qu'il a dit. */
-    private fun suis(k: Consigne, c: Cerveau, t: Int, parle: (String) -> Unit): String {
+    private fun suis(k: Consigne, c: Cerveau, t: Int, deja: Dernier?, parle: (String) -> Unit): String {
         val dits = mutableListOf<String>()
         fun dis(phrase: String) { dits += phrase; parle(phrase) }
         val objet = when (k) { is Consigne.Interdit -> k.objet; is Consigne.Permis -> k.objet; is Consigne.Ensemble -> k.objet }
-            ?: jeu.objet(SystemClock.elapsedRealtime()) ?: dernierBut?.but?.objet?.takeIf { it != "personne" }
+            ?: deja?.takeIf { it.propose }?.but?.objet?.takeIf { it != "personne" } ?: jeu.objet(SystemClock.elapsedRealtime()) ?: dernierBut?.but?.objet?.takeIf { it != "personne" }
         when {
             k is Consigne.Interdit && objet == null -> dis("D'accord. À quoi je ne dois pas toucher ?")
             k is Consigne.Interdit -> { memoire.interdis(objet!!); dis("D'accord, je n'y touche plus. Interdit : $objet."); robot.fais(Ordre.RECULE) }
@@ -790,7 +792,7 @@ class MainActivity : Activity() {
         notes?.let { v.joue(it) }
         v.dis(texte)
         v.attends()
-        runOnUiThread { if (t == tour) { robot.humeur(null); pretA = SystemClock.elapsedRealtime(); if (texte.endsWith("?")) conversationA = pretA; phase = Phase.PRET; montre() } }
+        runOnUiThread { if (t == tour) { robot.humeur(null); pretA = SystemClock.elapsedRealtime(); if (texte.endsWith("?")) { conversationA = pretA; attend = true }; phase = Phase.PRET; montre() } }
     }
 
     /** « À quelle distance es-tu ? » : le capteur du robot s'il en a un, sinon la dernière estimation faite en marchant. */

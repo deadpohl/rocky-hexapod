@@ -109,7 +109,7 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
             Regex("\\b(?:tu (?:peux|as le droit) (?:d')?(?:y )?(?:re)?toucher|ce n'est plus interdit|c'est (?:permis|autorisé)|tu as le droit)[ .!]*$"))
         private val ENSEMBLE = listOf(
             Regex("\\b(?:joue(?:r|s|z)?|on joue|jouons)(?: (?:ensemble|avec moi|tous les deux))? (?:avec|à|au) $LE([\\p{L}' -]{3,40}?)(?: (?:ensemble|avec moi|avec nous))?[ .!?]*$"),
-            Regex("\\b(?:on joue|jouons|joue avec moi|jouer avec moi|jouer ensemble|joue ensemble|on peut jouer|à (?:ton|mon) tour)(?: (?:ensemble|avec moi|tous les deux|avec $CELA))?[ .!?]*$"))
+            Regex("\\b(?:joue[rsz]? avec(?: $CELA)?|on joue|jouons|joue avec moi|jouer avec moi|jouer ensemble|joue ensemble|on peut jouer|à (?:ton|mon) tour)(?: (?:ensemble|avec moi|tous les deux|avec $CELA))?[ .!?]*$"))
 
         fun ecoute(phrase: String): Consigne? {
             val p = phrase.lowercase().replace('’', '\'').trim()

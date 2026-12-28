@@ -63,6 +63,8 @@ choisir et à trouver l'objet. **Au sol seulement, sous surveillance** : il ne v
 - « Qu'est-ce que tu fais ? », « pourquoi tu joues avec ça ? » : il raconte ses jeux des dix dernières minutes.
 - « On joue ensemble ? », « joue avec la balle » : il y va, joue, puis dit « à ton tour ».
 - « C'est interdit », « ne touche pas au vase » : c'est noté dans son carnet (« interdit : vase ») ; « tu peux toucher le vase » l'efface.
+- « Va voir tous les jouets », « va jouer » : il se met à jouer seul, même si le réglage était éteint.
+- « Cet objet, c'est un jeu d'empilement » : il retient le nom de l'objet qu'il a devant lui, dans son carnet.
 - Quand il ne voit que ses pattes, il le comprend et se tourne.
 
 Sans qu'on lui parle, il s'endort en le disant : après dix minutes, ou un quart d'heure s'il joue.
@@ -84,6 +86,11 @@ téléphone, lui, ne s'ouvre toujours que pendant l'appui. Pour l'essayer : `pyt
 Quand il a la main, son corps monte et descend doucement (4 mm environ), immobile comme en marche (`Souffle.kt`, commande `rocky_look`). Il retient
 son souffle pendant une emote, que le robot refuserait sinon. Après 45 secondes sans rien faire, il s'affaisse un peu, respire plus lentement et
 garde les yeux mi-clos. Quand il fait la sieste, le modèle est déchargé et l'écran reste allumé cinq minutes, presque noir, pour garder le lien.
+
+## Aller vers un objet
+
+Le modèle cherche l'objet dans l'image, puis on lui montre cet objet seul, agrandi : « est-ce bien une balle jaune ? ». De loin, il prenait un jouet pour un autre.
+S'il le perd en route, il regarde un peu de chaque côté : ses pattes le cachent souvent.
 
 ## Les distances
 

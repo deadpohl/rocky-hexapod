@@ -223,6 +223,21 @@ class EssaisTest {
         assertTrue(Appel.pourLui("Et celui-là ?", "Chouki", true)); assertTrue(Appel.pourLui("Dis robot, danse", "", false)); assertTrue(Appel.pourLui("Rocki danse", "", false))
     }
 
+    @Test fun questionsPasOrdres() {
+        val d = Dernier(But("ballon jaune", false))
+        for (p in listOf("Et tu viens d’où toi, Chouki.", "Tu viens d'où?", "Tu trouves que c’est le camion ça?", "Comme le lapin, tu as vu le lapin qui était sur ta droite")) { assertNull(p, Plans.lis(p, "Chouki", d)); assertTrue(p, !Plans.douteux(p, d)) }
+        assertEquals(But("camion", true), Plans.lis("Ok j’oublie alors va vers le camion.", "", d)?.actions?.single())
+        assertNull(Plans.lis("Hier le chat va vers la porte", "", null))
+        assertNull(Plans.traduit("ALLER ballon jaune", "Avance donc jusqu'au bout", d)); assertEquals(But("ballon jaune", true), Plans.traduit("ALLER ballon jaune", "Tu devrais t'approcher de lui", d)?.actions?.single())
+        for (p in listOf("Eh bien regarde autour de toi et tu vas aller voir tous les jouets.", "Va jouer !", "Explore", "Joue avec tes jouets")) assertEquals(p, Consigne.Tous, Jeu.ecoute(p))
+        for (p in listOf("Ne touche pas aux jouets", "Il y a plein de jouets")) assertTrue(p, Jeu.ecoute(p) != Consigne.Tous)
+        assertEquals("Combien tu as de pattes?", Ordres.corrige("Combien tu as de pâtes?")); assertEquals("Tu aimes les pâtes ?", Ordres.corrige("Tu aimes les pâtes ?"))
+        val j = Jeu(); assertNull(j.apprend("Cet objet, c'est un jeu", 0)); j.commence("petit jouet multicolore", "il brille", 0)
+        assertEquals("petit jouet multicolore" to "jeu d'empilement", j.apprend("Alors cet objet multicolore, c’est un jeu d’empilement.", 10)); assertNull(j.apprend("C'est un beau jour", 10))
+        assertTrue("jeu d'empilement" in j.raconte("Tu joues à quoi ?", 20))
+        assertEquals(18.0, Pilote.duCorps(33.0, 0.15), 1.5); assertTrue(Pilote.duCorps(-40.0, 3.0) in -40.0..-37.0)
+    }
+
     @Test fun appelMalEntendu() {
         val n = "Choukie"
         for (p in listOf("Shoukie et", "Shokkin.", "Et shoukie", "Chouki !")) { assertTrue(p, Appel.pourLui(p, n, false)); assertTrue(p, Appel.nomSeul(p, n)) }

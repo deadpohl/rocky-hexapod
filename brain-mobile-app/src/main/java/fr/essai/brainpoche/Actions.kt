@@ -27,6 +27,7 @@ object Plans {
     // « Tu n'avances pas », « recommence » : il reprend le dernier objet
     private val RELANCE = Regex("\\btu (?:n'|ne )?(?:avances?|bouges?|(?:re)?cherches?|tournes?|marches?|y vas?|y es)(?: \\S+)? (?:pas|plus)\\b|" +
         "^(?:non |mais |allez )*(?:recommence|continue|réessaie|essaie encore|essaye encore|cherche encore|cherche mieux|encore)$")
+    private val AU_BOUT = Regex("(?:^|[,.;!?] ?|\\b(?:alors|donc|maintenant|et|bon|ok|puis|plutôt|oublie) )(?:va|vas|avance|marche|retourne|dirige-toi) (?:vers|voir|jusqu'à|près de) $ARTICLE([^,.;!?]+)$")
     private val VERS_SEUL = Regex("^(?:non )?vers $ARTICLE(.+)$")
     private val FIN = Regex("(?: s'il te plaît| maintenant| un peu| là| pardon| et| alors| stp| encore| juste| (?:qui|que|qu'|quelque part|devant|derrière|à côté|autour)\\b.*)+$")
 
@@ -81,7 +82,11 @@ object Plans {
             else lus += action(m, nom, avant?.let { Dernier(it) } ?: dernier, gens)
         }
         val debut = lus.indexOfFirst { it != null }
-        if (debut < 0) return null
+        if (debut < 0) {
+            // « ok, j'oublie, alors va vers le camion » : l'ordre est au bout de la phrase
+            val objet = AU_BOUT.find(simple)?.groupValues?.get(1)?.replace(FIN, "")?.trim() ?: return null
+            return if (PRONOM.matches(objet) || PAS_UN_OBJET.matches(objet) || objet.length !in 2..40) null else Plan(listOf(But(objet, true)), false)
+        }
         val fin = lus.drop(debut).indexOfFirst { it == null }.let { if (it < 0) lus.size else debut + it }
         // Après les gestes, seulement une vraie demande : sinon c'est un récit (« il avance, puis le dragon... »)
         var reste = morceaux.takeLast(lus.size - fin)
@@ -101,6 +106,9 @@ object Plans {
     private val INDICE = Regex("\\b(?:va|vas|aller|ailles|avances?|avancer|marches?|marcher|déplaces?|déplacer|diriges?|r?approches?|r?approcher|rejoins|rejoindre|" +
         "(?:re)?cherches?|(?:re)?chercher|trouves?|trouver|tournes?|tourner|bouges?|bouger|viens|venir|recules?|reculer|suis-moi|vers|demi-tour|pivote|ramène|rapporte)\\b")
     private val FAUX_INDICE = Regex("\\b(?:ça (?:va|marche|vient)|(?:tu|je) (?:viens|vas) de|comment (?:tu vas|vas-tu))\\b")
+    private val QUESTION = Regex("\\bd'où(?!\\p{L})|\\btu (?:trouves (?:que|ça)|penses|crois|sais|as (?:déjà )?(?:vu|trouvé))(?!\\p{L})|\\bquel(?:le)?s?\\b|\\bcombien\\b")
+    // Ce qui renvoie au dernier objet sans le nommer
+    private val RENVOI = Regex("(?<!\\p{L})(?:elle|lui|eux|y|ça|cela|dessus|celui|celle|objet|truc)(?!\\p{L})|-(?:le|la|les)\\b|\\b(?:le|la|les) (?:re)?(?:cherch|trouv|rejoin|voir|touch|suivre)|\\bl'(?:approch|attein|attrap)")
     private val QUI = Regex("\\b(?:(?:il y a|c'est|vois|voir|voilà) qui|qui (?:est|c'est|vois|il y a|y a))\\b")
     private val PLACE = Regex("\\b(?:autour|devant|derrière|gauche|droite|à côté|là-bas|plus loin|pardon|plutôt|je voulais dire)\\b")
     private val RECIT = Regex("^(?:on|je|j'|nous|il|elle|ils|elles|raconte|pourquoi|comment|hier|demain|quand)\\b")
@@ -111,6 +119,7 @@ object Plans {
     fun douteux(phrase: String, dernier: Dernier?): Boolean {
         val t = phrase.lowercase().replace('’', '\'').replace(FAUX_INDICE, " ").trim()
         if (Rencontre.lis(phrase) != null || QUI.containsMatchIn(t) || (Ordres.veutVoir(phrase) && !INDICE.containsMatchIn(t))) return false
+        if (QUESTION.containsMatchIn(t)) return false
         if (dernier != null && PLACE.containsMatchIn(t)) return true
         return INDICE.containsMatchIn(t) && !RECIT.containsMatchIn(t)
     }
@@ -149,7 +158,8 @@ Exemples :
         // Le dernier objet ne compte que si la phrase n'en nomme pas un autre
         val phraseSimple = simplifie(phrase)
         val nommes = actions.filterIsInstance<But>().filter { simplifie(it.objet) in phraseSimple }
-        val utiles = actions.filter { it !is But || nommes.isEmpty() || it in nommes }.let { l -> l.filterIndexed { i, a -> !(a is But && (l.getOrNull(i + 1) as? But)?.objet == a.objet) } }
+        val renvoie = RENVOI.containsMatchIn(phrase.lowercase().replace('’', '\'')) || PLACE.containsMatchIn(phrase.lowercase())
+        val utiles = actions.filter { it !is But || it in nommes || nommes.isEmpty() && renvoie }.let { l -> l.filterIndexed { i, a -> !(a is But && (l.getOrNull(i + 1) as? But)?.objet == a.objet) } }
         return if (utiles.isEmpty()) null else Plan(utiles, false)
     }
 

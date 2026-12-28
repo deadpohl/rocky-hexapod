@@ -63,8 +63,12 @@ object Ordres {
         Ordre.BAS to "regarde (?:devant(?: toi)?|tout droit|en bas|par terre)|baisse (?:la tete|le nez|les yeux)",
     ).map { (o, f) -> o to Regex("^(?:$f)$") }
 
-    private val VOIR = Regex("\\b(?:vois|voir|verras|regarde|regardes|regarder|decris|decrire|camera|devant toi|(?:dans|sur) ma main|combien de doigts|" +
+    private val VOIR = Regex("\\b(?:vois|voir|verras|as vu|as tu vu|regarde|regardes|regarder|decris|decrire|camera|devant toi|(?:dans|sur) ma main|combien de doigts|" +
         "c est quoi ca|qu est ce que c est(?: que)? ca|qu est ce que je (?:tiens|porte|montre|fais))\\b")
+
+    /** Le micro entend « pâtes » : à un robot, on parle de ses pattes. */
+    fun corrige(phrase: String) = if (Regex("\\b(?:mang|cui|recette|sauce|aim)").containsMatchIn(simplifie(phrase)) || !Regex("\\b(?:tu|t|tes|ta)\\b").containsMatchIn(simplifie(phrase))) phrase
+        else phrase.replace("pâtes", "pattes").replace("Pâtes", "Pattes").replace("pâte", "patte")
 
     /** Faut-il une image de la caméra pour répondre ? */
     fun veutVoir(phrase: String) = VOIR.containsMatchIn(simplifie(phrase))

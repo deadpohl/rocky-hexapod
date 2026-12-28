@@ -16,6 +16,8 @@ sealed interface Consigne {
     data class Interdit(val objet: String?) : Consigne
     data class Permis(val objet: String?) : Consigne
     data class Ensemble(val objet: String?) : Consigne
+    /** « Va voir tous les jouets » : il joue seul, un objet après l'autre. */
+    data object Tous : Consigne
 }
 
 /**
@@ -60,6 +62,18 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
 
     fun note(geste: Jouer) { parties.lastOrNull()?.gestes?.add(geste) }
     fun finit() { parties.lastOrNull()?.fini = true }
+    private val noms = LinkedHashMap<String, String>()
+    /** « Cet objet, c'est un jeu d'empilement » : il apprend comment s'appelle ce qu'il a devant lui. Rend (ce qu'il voyait, son nom). */
+    fun apprend(phrase: String, maintenant: Long): Pair<String, String>? {
+        val vu = objet(maintenant) ?: return null
+        val nom = NOM.find(phrase.lowercase().replace('’', '\''))?.groupValues?.get(1)?.trim() ?: return null
+        if (nom.split(" ").size > 5) return null
+        noms[vu] = nom
+        return vu to nom
+    }
+    /** Le nom appris, sinon ce qu'il voit. */
+    fun nomme(objet: String) = noms[objet]?.let { "$it ($objet)" } ?: objet
+
     /** Un mot de temps en temps, le plus souvent rien. */
     fun mot(geste: Jouer): String? = if (hasard.nextInt(3) == 0) dit(geste) else null
     /** Parle-t-il comme un ingénieur d'Erid ? */
@@ -76,8 +90,8 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
         val p = recentes.lastOrNull() ?: return ""
         if (!SUR_LE_JEU.containsMatchIn(simplifie(question))) return ""
         val quoi = p.gestes.distinct().joinToString(", ") { it.fait }.ifEmpty { "tu t'en approches" }
-        val avant = recentes.dropLast(1).map { it.objet }.distinct().takeLast(3)
-        return "${if (p.fini) "Tu viens de jouer" else "Tu es en train de jouer"} tout seul avec cet objet : ${p.objet}. Tu l'as choisi car ${p.raison}. En jouant, $quoi" +
+        val avant = recentes.dropLast(1).map { nomme(it.objet) }.distinct().takeLast(3)
+        return "${if (p.fini) "Tu viens de jouer" else "Tu es en train de jouer"} tout seul avec cet objet : ${nomme(p.objet)}. Tu l'as choisi car ${p.raison}. En jouant, $quoi" +
             (if (avant.isEmpty()) "" else ". Avant, tu as joué avec : ${avant.joinToString(", ")}") + ". Réponds en racontant cela avec tes mots"
     }
 
@@ -111,6 +125,8 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
             Regex("\\b(?:joue(?:r|s|z)?|on joue|jouons)(?: (?:ensemble|avec moi|tous les deux))? (?:avec|à|au) $LE([\\p{L}' -]{3,40}?)(?: (?:ensemble|avec moi|avec nous))?[ .!?]*$"),
             Regex("\\b(?:joue[rsz]? avec(?: $CELA)?|on joue|jouons|joue avec moi|jouer avec moi|jouer ensemble|joue ensemble|on peut jouer|à (?:ton|mon) tour)(?: (?:ensemble|avec moi|tous les deux|avec $CELA))?[ .!?]*$"))
 
+        private val NOM = Regex("(?:^|[,.!?] ?|\\balors )(?:ça,?|cela,?|(?:cet objet|ce jouet|ce truc|cette chose|ce que tu (?:vois|touches|as touché))(?: [\\p{L}' -]{2,25}?)?,?) (?:c'est|est|s'appelle) (?:un |une |le |la |l'|ton |mon |ma )([\\p{L}' -]{3,40}?)[ .!]*$")
+        private val TOUS = Regex("\\b(?:va|vas|aller|regarde|explore|cherche|joue|jouer|visite|trouve|amuse-toi)\\b.*\\b(?:les|tes|ces|des) (?:autres |différents )?(?:jouets|objets|choses|trucs)\\b|\\b(?:va jouer|joue|amuse-toi) (?:tout(?:e)? seule?)\\b|^(?:allez |maintenant )?(?:va jouer|explore|amuse-toi)[ .!]*$")
         fun ecoute(phrase: String): Consigne? {
             val p = phrase.lowercase().replace('’', '\'').trim()
             if (Regex("\\b(?:pourquoi|est-ce que c'est|qu'est-ce)\\b").containsMatchIn(p)) return null
@@ -118,6 +134,7 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
                 for (r in l) r.find(p)?.let { m -> return true to m.groupValues.getOrNull(1)?.trim()?.ifEmpty { null }?.takeIf { !Regex("(?:$CELA|moi|nous)").matches(it) } }
                 return false to null
             }
+            if (TOUS.containsMatchIn(p) && !Regex("\\b(?:pas|plus|interdits?|laisse)\\b").containsMatchIn(p)) return Consigne.Tous
             cherche(PERMIS).let { (oui, o) -> if (oui) return Consigne.Permis(o) }
             cherche(INTERDITS).let { (oui, o) -> if (oui) return Consigne.Interdit(o) }
             cherche(ENSEMBLE).let { (oui, o) -> if (oui) return Consigne.Ensemble(o) }

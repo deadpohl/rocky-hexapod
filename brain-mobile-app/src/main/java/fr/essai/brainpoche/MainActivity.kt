@@ -427,10 +427,10 @@ class MainActivity : Activity() {
         try {
             c.prepare()
             v.commence()
-            val question = entendu ?: o.ecoute({ if (t == tour) appuye else Appui.FINI }) { texte, volume ->
+            val question = Ordres.corrige(entendu ?: o.ecoute({ if (t == tour) appuye else Appui.FINI }) { texte, volume ->
                 val barre = "▮".repeat((volume * 60).toInt().coerceIn(0, 12))
                 runOnUiThread { if (t == tour && phase == Phase.ECOUTE) info.text = "$texte\n$barre" }
-            }
+            })
             val relache = SystemClock.elapsedRealtime()
             if (t != tour) return
             if (question.none { it.isLetterOrDigit() }) {
@@ -473,6 +473,10 @@ class MainActivity : Activity() {
                     rencontre(rencontre, t)
                 } else Calcul.reponse(question)
                 ?: (if (memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question) else null)
+                ?: jeu.apprend(question, SystemClock.elapsedRealtime())?.let { (vu, nom) ->
+                    memoire.change(memoire.nom, memoire.prenoms, memoire.faits + "$vu : $nom")
+                    "D'accord ! Ça s'appelle : $nom. Je retiens."
+                }
                 ?: memoire.apprend(question)?.let { r -> rappelle(); r + (memoire.cEstMoi?.let { " " + (presente(it, t, seulementSiVu = true) ?: "") } ?: "") }?.trim()
             if (t != tour) return
             fun parle(phrase: String) {
@@ -593,7 +597,7 @@ class MainActivity : Activity() {
                     vuPar = null
                     trajet.append("${a.objet} :")
                     val pilote = Pilote(robot, { objet, p -> situe(objet, p, c) }, { p -> runOnUiThread { if (t == tour) montreImage(p) } },
-                        note = { trajet.append(" $it,") }, apercu = { if (t == tour) dis("Je le vois, j'y vais !") }) { t == tour }
+                        note = { trajet.append(" $it,") }, apercu = { if (t == tour) dis("Je le vois, j'y vais !") }, verifie = { objet, p, b -> objet == "personne" || objet in empreintes.noms() || c.estCe(objet, decoupe(p, b)) }) { t == tour }
                     val fin = pilote.va(a)
                     derniereDistance = pilote.reste?.let { enMots(it, pilote.mesure) }
                     trajet.append(" ${fin.name.lowercase()}")
@@ -738,9 +742,14 @@ class MainActivity : Activity() {
     private fun suis(k: Consigne, c: Cerveau, t: Int, deja: Dernier?, parle: (String) -> Unit): String {
         val dits = mutableListOf<String>()
         fun dis(phrase: String) { dits += phrase; parle(phrase) }
-        val objet = when (k) { is Consigne.Interdit -> k.objet; is Consigne.Permis -> k.objet; is Consigne.Ensemble -> k.objet }
+        val objet = when (k) { is Consigne.Interdit -> k.objet; is Consigne.Permis -> k.objet; is Consigne.Ensemble -> k.objet; Consigne.Tous -> null }
             ?: deja?.takeIf { it.propose }?.but?.objet?.takeIf { it != "personne" } ?: jeu.objet(SystemClock.elapsedRealtime()) ?: dernierBut?.but?.objet?.takeIf { it != "personne" }
         when {
+            k == Consigne.Tous && robot.empeche(Ordre.AVANCE) != null -> dis(robot.empeche(Ordre.AVANCE)!!)
+            k == Consigne.Tous -> {
+                dis("Oh oui ! Je vais les voir, un par un.")
+                runOnUiThread { curieux = true; explore = true; prochaineP = 0; message = "Il joue tout seul. Pour l'arrêter : « Plus », « Curiosité »."; montre() }
+            }
             k is Consigne.Interdit && objet == null -> dis("D'accord. À quoi je ne dois pas toucher ?")
             k is Consigne.Interdit -> { memoire.interdis(objet!!); dis("D'accord, je n'y touche plus. Interdit : $objet."); robot.fais(Ordre.RECULE) }
             k is Consigne.Permis && objet != null && memoire.permets(objet) -> dis("Chouette ! J'ai de nouveau le droit : $objet.")
@@ -1059,6 +1068,16 @@ class MainActivity : Activity() {
     }
 
     /** Ce qu'il a vu, dans la conversation. L'image n'est gardée nulle part ailleurs. */
+    /** Un objet seul, avec un peu de ce qui l'entoure. */
+    private fun decoupe(jpeg: ByteArray, b: FloatArray): ByteArray {
+        val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return jpeg
+        val x = ((b[0] - 0.03f).coerceAtLeast(0f) * photo.width).toInt().coerceAtMost(photo.width - 2)
+        val y = ((b[1] - 0.03f).coerceAtLeast(0f) * photo.height).toInt().coerceAtMost(photo.height - 2)
+        val l = ((b[2] + 0.03f).coerceAtMost(1f) * photo.width).toInt().coerceAtLeast(x + 1) - x
+        val h = ((b[3] + 0.03f).coerceAtMost(1f) * photo.height).toInt().coerceAtLeast(y + 1) - y
+        return java.io.ByteArrayOutputStream().also { Bitmap.createScaledBitmap(Bitmap.createBitmap(photo, x, y, l, h), 320, 320, true).compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
     private fun montreImage(jpeg: ByteArray) {
         val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return
         val large = (200 * resources.displayMetrics.density).toInt()

@@ -91,6 +91,9 @@ class Cerveau(modele: File, cache: File, private val exemples: List<Pair<String,
         return floatArrayOf(x1, y1, x2, y2).takeIf { x2 > x1 && y2 > y1 }
     }
 
+    /** gros : l'image de l'objet seul, agrandie. */
+    fun estCe(objet: String, gros: ByteArray): Boolean = !simplifie(seul("Est-ce que cet objet est : $objet ? Réponds seulement oui ou non.", gros, 4)).startsWith("non")
+
     /** Une question à part, avec ou sans image, sans rien laisser dans la conversation. */
     fun seul(demande: String, image: ByteArray?, longueur: Int, consigne: String? = null): String {
         if (annule) return ""

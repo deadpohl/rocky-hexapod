@@ -19,6 +19,7 @@ class Pilote(
     private val dureeS: Double = DUREE_S,
     private val tours: Int = TOURS,               // combien de regards de côté pour le trouver
     private val proche: Double = PROCHE_M,        // où finir, du devant du corps à l'objet
+    private val verifie: (String, ByteArray, FloatArray) -> Boolean = { _, _, _ -> true },   // est-ce bien lui, vu de près ?
     private val encore: () -> Boolean,
 ) {
     enum class Fin { ARRIVE, FACE, INTROUVABLE, PERDU, BLOQUE, SANS_CAMERA, COUPE }
@@ -39,16 +40,23 @@ class Pilote(
         var trouve = false
         var hauteur = 0f       // de l'objet dans l'image, au dernier contrôle
         var fait = 0.0         // mètres marchés depuis
+        var bascules = 0       // l'objet passe d'un côté à l'autre : tourner encore ne sert à rien
+        var precedent = 0.0
         while (encore() && robot.etat.autonome && (System.nanoTime() - debut) / 1e9 < dureeS) {
             Thread.sleep(reposMs)
             val photo = robot.photo() ?: return Fin.SANS_CAMERA
             vu(photo)
-            val boite = situe(but.objet, photo)
+            var boite = situe(but.objet, photo)
+            if (!encore()) return Fin.COUPE
+            // De loin, le modèle prend un jouet pour un autre : il regarde l'image de près avant d'y aller, et quand il l'avait perdu
+            if (boite != null && (!trouve || perdus > 0) && !verifie(but.objet, photo, boite)) { note("un autre objet"); boite = null }
             if (!encore()) return Fin.COUPE
             if (boite == null) {
                 note("rien")
+                hauteur = 0f; fait = 0.0
                 if (++perdus > tours) return if (trouve) Fin.PERDU else Fin.INTROUVABLE
-                robot.tourne(cote * PAS_DE_RECHERCHE)
+                // Perdu en route, il est souvent caché par une patte : un petit coup d'œil de chaque côté d'abord
+                robot.tourne(if (trouve && perdus == 1) cote * 20 else if (trouve && perdus == 2) -cote * 40 else (if (trouve) -cote else cote) * PAS_DE_RECHERCHE)
             } else {
                 perdus = 0
                 val angle = angle(boite)
@@ -62,8 +70,11 @@ class Pilote(
                 reste = distance
                 note("%.0f° %.2f m%s".format(angle, distance, if (mesure) " mesuré" else ""))
                 if (!trouve) { trouve = true; if (but.marcher && distance >= ARRET_M) apercu() }
+                bascules = if (abs(angle) <= PRECISION) 0 else if (angle * precedent < 0) bascules + 1 else bascules
+                precedent = angle
+                val devant = duCorps(angle, distance)
                 when {
-                    but.marcher && distance < ARRET_M && abs(angle) < 35 -> {
+                    but.marcher && distance < ARRET_M && (abs(angle) < 35 || bascules > 0) -> {
                         // Le dernier pas se fait sans regarder : l'objet est trop près pour être bien vu. Avec le capteur, il s'arrête de lui-même
                         if (!mesure && distance - proche > 0.04) {
                             robot.marche(distance - proche)
@@ -73,12 +84,12 @@ class Pilote(
                         robot.mesure()?.takeIf { it < 1 }?.let { reste = it; mesure = true }
                         return Fin.ARRIVE
                     }
-                    !but.marcher && abs(angle) <= PRECISION -> return Fin.FACE
-                    !but.marcher || abs(angle) > 45 || distance < ARRET_M -> robot.tourne(angle)
+                    !but.marcher && (abs(angle) <= PRECISION || bascules > 1) -> return Fin.FACE
+                    !but.marcher || abs(angle) > 45 || distance < ARRET_M -> robot.tourne(devant)
                     else -> {
                         // Il se tourne et avance dans la foulée, sans reprendre d'image entre les deux
                         if (abs(angle) > PRECISION) {
-                            robot.tourne(angle)
+                            robot.tourne(devant)
                             if (!robot.attends(encore)) return Fin.COUPE
                         }
                         // Il marche mais l'objet ne grandit pas : pattes bloquées, ou caméra qui n'est pas la sienne
@@ -110,6 +121,10 @@ class Pilote(
         private const val VISAGE_M = 0.15      // largeur d'un visage
         private const val HAUTEUR_M = 0.13     // de la caméra au sol, debout
         private val LARGE = tan(CHAMP / 2 * PI / 180)
+
+        private const val AVANCEE_M = 0.12     // de l'axe où il tourne à la caméra
+        /** De combien tourner : la caméra est devant l'axe du corps, et de près, l'angle vu serait trop grand. */
+        fun duCorps(angle: Double, distance: Double): Double = (angle * PI / 180).let { a -> kotlin.math.atan2(distance * kotlin.math.sin(a), AVANCEE_M + distance * kotlin.math.cos(a)) * 180 / PI }
 
         /** Loin, de grands pas ; près, de petits, car la distance est alors bien mesurée. */
         fun pas(distance: Double) = if (distance > 1.5) 0.8 else (distance - ARRET_M + 0.1).coerceIn(0.15, 0.5)

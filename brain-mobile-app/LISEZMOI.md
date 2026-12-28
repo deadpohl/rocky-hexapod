@@ -70,6 +70,12 @@ choisir et à trouver l'objet. **Au sol seulement, sous surveillance** : il ne v
 
 Sans qu'on lui parle, il s'endort en le disant : après dix minutes, ou un quart d'heure s'il joue.
 
+## Faire le tour, et jouer de la musique
+
+- « Fais le tour et décris-moi les objets », « combien d'objets dans la pièce ? » : il tourne sur place, s'arrête huit fois et nomme chaque objet. Cela prend une minute et demie environ. Il en manque parfois, cachés par ses pattes, et se trompe parfois de nom.
+- « Fais un tour sur toi-même » : il tourne, sans rien raconter.
+- « Fais-moi une musique douce » (ou gaie, rapide, triste) : il la joue en se balançant. Les notes sont calculées par le code : aucun enregistrement.
+
 ## Lui parler sans toucher le téléphone
 
 « Plus », puis « Micro du robot » (éteint au départ) : l'app écoute par le micro du robot (port 8092, voir docs/protocol.md). Le micro du

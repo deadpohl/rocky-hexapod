@@ -51,12 +51,42 @@ enum class Coeur(val aide: String, val notes: Notes, val oeil: String, private v
     }
 }
 
+/** Une mélodie écrite d'un trait : des notes, et des points pour les temps où l'on n'appuie pas. tenue : durée d'une note, en temps. */
+private fun air(notes: String, temps: Double, tenue: Double) =
+    notes.split(" ").mapIndexedNotNull { i, n -> n.toIntOrNull()?.let { Triple(it, i * temps, temps * tenue) } }.toTypedArray()
+
+/** « Fais-moi une musique douce » : il la joue vraiment, au lieu de le promettre. */
+object Musique {
+    private val QUOI = Regex("\\b(?:musiques?|melodies?|chansons?|berceuse|notes? de musique|un (?:petit )?air de)\\b|\\b(?:chante|chanter)\\b")
+    private val FAIRE = Regex("\\b(?:fais|fait|faire|joue|jouer|chante|chanter|mets|mettre|recommence|encore|veux|voudrais|aimerais|envie|invente)\\b|^(?:oui |non |et |alors |maintenant |plutot )*(?:une |de la )(?:autre |petite )?(?:musique|melodie|chanson|berceuse)")
+    private val AUTRE = Regex("\\b(?:pas|arrete|stop|pourquoi|comment|connais|preferee?|aimes|c est quoi|qui (?:chante|a)|ecole|cours de|(?:je|j ai|il|elle|on|maman|papa) (?:\\w+ )?(?:joue|chante|fait|fais|jouer|apprends?))\\b")
+
+    fun lis(phrase: String): Notes? {
+        val p = simplifie(phrase)
+        if (!QUOI.containsMatchIn(p) || !FAIRE.containsMatchIn(p) || AUTRE.containsMatchIn(p)) return null
+        fun a(mots: String) = Regex("\\b(?:$mots)").containsMatchIn(p)
+        return when {
+            a("douce|doux|calme|lente|berceuse|dormir|tranquille") -> Notes.MUSIQUE_DOUCE
+            a("rapide|vite|forte|rock|folle") -> Notes.MUSIQUE_RAPIDE
+            a("triste|melancoli") -> Notes.MUSIQUE_TRISTE
+            a("gaie|joyeu|drole|danse|rigolote|fete") -> Notes.MUSIQUE_GAIE
+            else -> listOf(Notes.MUSIQUE_GAIE, Notes.MUSIQUE_DOUCE, Notes.MUSIQUE_RAPIDE)[tour++ % 3]
+        }
+    }
+    private var tour = 0
+}
+
 /** Ses petits airs : (note en demi-tons depuis le la 220, début, durée en secondes). Fabriqués ici : aucun son enregistré. */
 enum class Notes(private vararg val airs: Triple<Int, Double, Double>) {
     JOIE(Triple(3, .0, .25), Triple(7, .11, .25), Triple(10, .22, .25), Triple(15, .33, .5), Triple(19, .33, .5)),
     TRISTE(Triple(8, .0, .45), Triple(5, .0, .45), Triple(3, .32, .65), Triple(0, .32, .65)),
     DOUX(Triple(-2, .0, .55), Triple(3, .0, .55), Triple(3, .35, .75), Triple(7, .35, .75)),
-    CURIEUX(Triple(5, .0, .18), Triple(8, .14, .18), Triple(14, .28, .32));
+    CURIEUX(Triple(5, .0, .18), Triple(8, .14, .18), Triple(14, .28, .32)),
+    // Les musiques qu'on lui demande : une main droite, une main gauche
+    MUSIQUE_DOUCE(*air("10 . 12 . 15 . 12 . 10 . 7 . 5 . 7 . 10 . 15 . 17 . 15 . 12 . 10 . 7 . . .", .30, 3.4), *air("-2 . . . -5 . . . -7 . . . -5 . . . -2 . . . -9 . . . -7 . . . -2 . . .", .30, 5.0)),
+    MUSIQUE_GAIE(*air("3 7 10 15 . 10 12 . 10 7 10 . 5 7 3 . 3 7 10 15 . 19 17 15 17 . 12 . 15 . . .", .19, 1.8), *air("-9 . -2 . -9 . -2 . -4 . 3 . -2 . 5 . -9 . -2 . -9 . -2 . -4 . -2 . -9 . . .", .19, 2.2)),
+    MUSIQUE_RAPIDE(*air("0 3 7 12 7 3 5 8 12 17 12 8 7 10 14 19 14 10 12 7 3 0 3 7 12 15 19 24 . . . .", .125, 1.8), *air("-12 . -12 . -12 . -7 . -7 . -7 . -5 . -5 . -5 . -12 . -12 . -12 . -12 . -12 . . . . .", .125, 2.0)),
+    MUSIQUE_TRISTE(*air("12 . 10 . 8 . 7 . . . 3 . 5 . 7 . 8 . 7 . 3 . 2 . 0 . . .", .33, 3.4), *air("-12 . . . -4 . . . -9 . . . -7 . . . -4 . . . -5 . . . -12 . . .", .33, 5.0));
 
     fun son(taux: Int = 24000): FloatArray {
         val sons = FloatArray((airs.maxOf { it.second + it.third } * taux).toInt() + taux / 20)

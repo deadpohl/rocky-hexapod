@@ -89,20 +89,29 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
         val recentes = parties.filter { maintenant - it.quand < RECENT_MS }
         val p = recentes.lastOrNull() ?: return ""
         if (!SUR_LE_JEU.containsMatchIn(simplifie(question))) return ""
-        val quoi = p.gestes.distinct().joinToString(", ") { it.fait }.ifEmpty { "tu t'en approches" }
+        val quoi = p.gestes.distinct().joinToString(", ") { it.fait }.ifEmpty { "tu t'en approchais, mais tu ne l'as pas encore touché ni poussé" }
         val avant = recentes.dropLast(1).map { nomme(it.objet) }.distinct().takeLast(3)
         return "${if (p.fini) "Tu viens de jouer" else "Tu es en train de jouer"} tout seul avec cet objet : ${nomme(p.objet)}. Tu l'as choisi car ${p.raison}. En jouant, $quoi" +
             (if (avant.isEmpty()) "" else ". Avant, tu as joué avec : ${avant.joinToString(", ")}") + ". Réponds en racontant cela avec tes mots"
     }
 
+    /** « Qu'est-ce que tu fais ? » alors qu'on l'a coupé en chemin : le modèle raconterait un jeu qui n'a pas eu lieu. */
+    fun enChemin(question: String, maintenant: Long): String? {
+        val p = parties.lastOrNull()?.takeIf { maintenant - it.quand < ENCORE_MS && it.gestes.isEmpty() && !it.fini } ?: return null
+        if (!QUE_FAIS_TU.containsMatchIn(simplifie(question))) return null
+        return "Un objet m'intéresse : ${nomme(p.objet)}. Je m'en approchais, mais je ne l'ai pas encore touché."
+    }
+
     companion object {
+        const val ENCORE_MS = 120_000L
+        private val QUE_FAIS_TU = Regex("\\b(?:(?:qu est )?ce que tu (?:fais|faisais|es en train de faire)|que (?:fais|faisais) tu|tu (?:fais|faisais) quoi)\\b(?! (?:la nuit|demain|quand|si|pour|sur erid))")
         val ECHAPPE = listOf("Il s'échappe ! Je le rattrape.", "Hé, reviens !", "Il roule ! J'arrive.")
         const val RECENT_MS = 600_000L
         const val DEMANDE = "Tu es un petit robot extraterrestre curieux. Choisis dans cette image un seul objet posé dans la pièce, et parle-lui ou parle de lui en une seule phrase courte, drôle et simple. " +
             "Les pièces grises, beiges et noires au premier plan sont tes propres pattes : n'en parle pas. Pas de mur, pas de sol, pas de personne. S'il n'y a que cela, réponds seulement « rien ». " +
             "Exemples : « Je vois une plante verte : elle boit la lumière, incroyable ! » « Je vois une chaise bleue : quatre pattes, et elle ne marche jamais ? » Commence par « Je vois »."
         private val PATTES = listOf("Oh, ce sont mes pattes ! Elles me cachent la vue.", "Encore mes pattes ! Je me tourne.", "Poussez-vous, mes pattes, je veux voir derrière !")
-        private val SUR_LE_JEU = Regex("\\b(?:tu (?:fais|faisais|fabriques|joues|jouais|touches|touchais|trouves|aimes|preferes|as (?:fait|joue|touche|trouve|vu))|fais tu|joues tu|interess\\w*|jouet|jouer|prefere|pourquoi (?:tu|lui|ca|celui la)|raconte moi ce que tu)\\b")
+        private val SUR_LE_JEU = Regex("\\b(?:tu (?:fais|faisais|fabriques|joues|jouais|touches|touchais|trouves|aimes|preferes|as (?:fait|joue|touche|trouve|vu))|tu ne l as pas|fais tu|joues tu|interess\\w*|jouet|jouer|prefere|pourquoi (?:tu|lui|ca|celui la)|raconte moi ce que tu)\\b")
 
         private val COULEURS = setOf("rouge", "bleu", "bleue", "vert", "verte", "jaune", "orange", "rose", "violet", "violette", "marron", "blanc", "blanche", "dore", "doree")
         private val VAGUES = setOf("petit", "petite", "grand", "grande", "gros", "grosse", "vif", "vive", "objet", "truc", "chose", "fonce", "clair", "joli", "jolie", "le", "la", "les", "un", "une", "ce", "cette", "de", "en")
@@ -127,7 +136,7 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
             Regex("\\b(?:joue[rsz]? avec(?: $CELA)?|on joue|jouons|joue avec moi|jouer avec moi|jouer ensemble|joue ensemble|on peut jouer|à (?:ton|mon) tour)(?: (?:ensemble|avec moi|tous les deux|avec $CELA))?[ .!?]*$"))
 
         private val NOM = Regex("(?:^|[,.!?] ?|\\balors )(?:ça,?|cela,?|(?:cet objet|ce jouet|ce truc|cette chose|ce que tu (?:vois|touches|as touché))(?: [\\p{L}' -]{2,25}?)?,?) (?:c'est|est|s'appelle) (?:un |une |le |la |l'|ton |mon |ma )([\\p{L}' -]{3,40}?)[ .!]*$")
-        private val TOUS = Regex("\\b(?:va|vas|aller|regarde|explore|cherche|joue|jouer|visite|trouve|amuse-toi)\\b.*\\b(?:les|tes|ces|des) (?:autres |différents )?(?:jouets|objets|choses|trucs)\\b|\\b(?:va jouer|joue|amuse-toi) (?:tout(?:e)? seule?)\\b|^(?:allez |maintenant )?(?:va jouer|explore|amuse-toi)[ .!]*$")
+        private val TOUS = Regex("\\b(?:va|vas|aller|regarde|explore|cherche|joue|jouer|visite|trouve|amuse-toi)\\b.*\\b(?:les|tes|ces|des) (?:autres |différents )?(?:jouets|objets|choses|trucs)\\b|^(?:tu peux )?voir (?:tous )?(?:les|tes) (?:jouets|objets)[ .!]*$|\\b(?:va jouer|joue|amuse-toi) (?:tout(?:e)? seule?)\\b|^(?:allez |maintenant )?(?:va jouer|explore|amuse-toi)[ .!]*$")
         fun ecoute(phrase: String): Consigne? {
             val p = phrase.lowercase().replace('’', '\'').trim()
             if (Regex("\\b(?:pourquoi|est-ce que c'est|qu'est-ce)\\b").containsMatchIn(p)) return null

@@ -51,6 +51,9 @@ class Curiosite {
         return true
     }
 
+    /** Ce que le tour de la pièce lui a appris, pour la question suivante. */
+    fun retiens(texte: String, maintenant: Long) { vu = texte; vuA = maintenant }
+
     /** Le modèle recopie parfois ce qu'il a déjà dit : on enlève ces phrases-là. */
     fun neuf(texte: String): String = texte.trim().split(Regex("(?<=[.!?])\\s+")).filter { p -> remarques.none { simplifie(p) in simplifie(it) } }.joinToString(" ")
 

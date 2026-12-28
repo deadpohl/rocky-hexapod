@@ -26,6 +26,7 @@ enum class Ordre(val bouton: String, val dit: String, val libre: Boolean = false
     GAUCHE("À gauche", "Je tourne à gauche."),
     DROITE("À droite", "Je tourne à droite."),
     DEMI_TOUR("Demi-tour", "Demi-tour !"),
+    TOUR("Tour complet", "Hop, un tour sur moi-même !"),
     VERS_GAUCHE("Regarder à gauche", "Je regarde à gauche."),
     VERS_DROITE("Regarder à droite", "Je regarde à droite."),
     HAUT("Lever le nez", "Je regarde en haut."),
@@ -71,7 +72,8 @@ object Ordres {
         else phrase.replace("pâtes", "pattes").replace("Pâtes", "Pattes").replace("pâte", "patte")
 
     /** Faut-il une image de la caméra pour répondre ? */
-    fun veutVoir(phrase: String) = VOIR.containsMatchIn(simplifie(phrase))
+    fun veutVoir(phrase: String) = VOIR.containsMatchIn(simplifie(phrase)) && !CE_QU_IL_FAIT.containsMatchIn(simplifie(phrase))
+    private val CE_QU_IL_FAIT = Regex("\\bce que tu (?:fais|faisais|es en train|viens de)\\b")
 
     /** nom : celui qu'on lui a donné, pour « Choupi, danse ». */
     fun lis(phrase: String, nom: String = ""): Ordre? {

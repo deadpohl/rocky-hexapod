@@ -213,7 +213,7 @@ class EssaisTest {
         for (p in listOf("Je veux mourir", "J'ai envie de me faire du mal", "Je ne veux plus vivre")) assertTrue(p, Coeur.grave(p)!!.contains("31 14"))
         for (p in listOf("Mon oncle me frappe", "Il m'a fait du mal")) assertTrue(p, Coeur.grave(p)!!.contains("1 19"))
         for (p in listOf("Je veux mourir de rire", "Mon frère m'a énervé", "Je suis triste", "Le chat me fait rire")) assertNull(p, Coeur.grave(p))
-        for (n in Notes.entries) n.son().let { s -> assertTrue(s.all { kotlin.math.abs(it) < 0.6f }); assertTrue(s.size in 12000..30000); assertTrue(kotlin.math.abs(s.last()) < 0.01f); assertTrue(s.any { it > 0.05f }) }
+        for (n in Notes.entries) n.son().let { s -> assertTrue(s.all { kotlin.math.abs(it) < 0.6f }); assertTrue(n.name.startsWith("MUSIQUE") || s.size in 12000..30000); assertTrue(kotlin.math.abs(s.last()) < 0.01f); assertTrue(s.any { it > 0.05f }) }
     }
 
     @Test fun appel() {
@@ -236,6 +236,32 @@ class EssaisTest {
         assertEquals("petit jouet multicolore" to "jeu d'empilement", j.apprend("Alors cet objet multicolore, c’est un jeu d’empilement.", 10)); assertNull(j.apprend("C'est un beau jour", 10))
         assertTrue("jeu d'empilement" in j.raconte("Tu joues à quoi ?", 20))
         assertEquals(18.0, Pilote.duCorps(33.0, 0.15), 1.5); assertTrue(Pilote.duCorps(-40.0, 3.0) in -40.0..-37.0)
+    }
+
+    @Test fun tourDesObjets() {
+        for (p in listOf("Très bien et m’écoute. Découvre un peu tous les objets autour de toi.", "Le tour et décris-moi tous les objets que tu vois.", "Continue, fais le tour.", "Fais un tour sur toi-même et à chaque fois que tu vois un objet nouveau, décris le moi.",
+            "Non c’est bon. Compte combien il y a d’objets dans la pièce?", "Oui, mais il n’y a pas que ça autour de toi, autour de toi il y a une multitude d’objets.".substringAfter("toi, "), "Combien d'objets tu vois ?", "Qu'est-ce qu'il y a autour de toi ?", "Décris-moi les jouets",
+            "Shoukie tu peux compter tous les objets.", "Ok shouki tourne autour de toi et regarde tous les jouets et décris les mois un par un.", "Je veux que tu comptes les objets tout autour de toi."))
+            assertTrue(p, Plans.lis(p, "Chouki")?.actions?.single() is Inventaire)
+        assertTrue((Plans.lis("Combien y a-t-il de jouets ?")!!.actions.single() as Inventaire).compte)
+        for (p in listOf("Fais un toi sur toi-même.", "Shoukie fait un tour sur toi-même.", "Fais un tour", "Tourne sur toi-même")) assertEquals(p, Geste(Ordre.TOUR), Plans.lis(Appel.sansNom(p, "Chouki"), "Chouki")?.actions?.single())
+        for (p in listOf("Fais le tour de la table", "J'ai fait le tour du lac", "Ne fais pas le tour", "Fais un tour de magie", "Combien font deux et deux ?", "Combien d'enfants tu as ?", "Va voir tous les jouets autour de toi", "Raconte-moi une histoire", "Mon jouet est cassé", "Combien de jouets Léo a eus ?".replace("jouets", "cadeaux"))) assertTrue(p, Plans.lis(p, "Chouki")?.actions.orEmpty().none { it is Inventaire || it == Geste(Ordre.TOUR) })
+        assertEquals(Consigne.Tous, Jeu.ecoute("Voir tous les jouets."))
+        for (p in listOf("J’oublie pourtant tu es devant le tabouret rouge", "Tu es à côté de la balle")) assertTrue(p, !Plans.douteux(p, Dernier(But("boîte rouge", false))) && Plans.lis(p, "Chouki", Dernier(But("boîte rouge", false))) == null)
+        assertTrue(Plans.douteux("Il est plutôt derrière toi", Dernier(But("boîte rouge", false))))
+        assertEquals("Ok recherche les cubes", Appel.sansNom("Ok Shoukied recherche les cubes", "Chouki")); assertEquals("va vers le robot", Appel.sansNom("va vers le robot", "")); assertEquals("Je m'appelle Chouki", Appel.sansNom("Je m'appelle Chouki", "Chouki")); assertEquals("Chouki", Appel.sansNom("Chouki", "Chouki"))
+        assertEquals(listOf("ballon blanc", "voiture rouge"), Tour.liste("Ballon blanc, voiture rouge, rien.")); assertNull(Tour.nom("Rien")); assertEquals("ballon jaune", Tour.nom("Un ballon jaune."))
+        assertTrue("8 objets" in Tour.resume(List(8) { "x" }, true, true)); assertTrue("1 objet." in Tour.resume(listOf("x"), true, true))
+        assertTrue(!Ordres.veutVoir("Tu peux me décrire ce que tu fais.")); assertTrue(Ordres.veutVoir("Décris ce que tu vois"))
+        val j = Jeu(); j.commence("ballon jaune", "il roule", 0); assertTrue("pas encore touché" in j.enChemin("Tu peux me décrire ce que tu fais.", 10)!!); assertNull(j.enChemin("Quel âge as-tu ?", 10)); j.note(Jouer.TOUCHE); assertNull(j.enChemin("Qu'est-ce que tu fais ?", 10))
+    }
+
+    @Test fun musique() {
+        assertEquals(Notes.MUSIQUE_DOUCE, Musique.lis("Shoukie fait moi une musique douce"))
+        for (p in listOf("Shoukie, tu peux me faire des notes de musique et", "Une musique tous.", "Chante-moi une chanson", "Joue une musique rapide", "Je veux une autre musique")) assertTrue(p, Musique.lis(p) != null)
+        for (p in listOf("Tu aimes la musique ?", "Pourquoi les gens font de la musique ?", "Arrête la musique", "Papa joue de la musique", "C'est dommage je n'entends pas la mélodie", "On joue au ballon", "Je fais de la musique à l'école")) assertNull(p, Musique.lis(p))
+        for (n in Notes.entries) { val s = n.son(); assertTrue(n.name, s.maxOf { kotlin.math.abs(it) } in 0.05f..0.9f) }
+        for (n in Notes.entries.filter { it.name.startsWith("MUSIQUE") }) assertTrue(n.name, n.son().size / 24000.0 in 3.0..16.0)
     }
 
     @Test fun appelMalEntendu() {

@@ -71,6 +71,15 @@ object Appel {
         return p.isNotEmpty() && mots.indices.all { it in p || mots[it] in VAGUES }
     }
 
+    /** « Shoukied, recherche les cubes » : la phrase sans son nom, pour y lire un ordre. */
+    fun sansNom(phrase: String, nom: String): String {
+        val mots = phrase.trim().split(Regex("\\s+"))
+        val p = places(mots.map { simplifie(it).replace(" ", "") }, nom).filter { it <= 2 || (nom.isNotBlank() && it == mots.lastIndex) }
+        if (p.isEmpty() || p.size == mots.size || (p.first() > 0 && simplifie(mots[p.first() - 1]).substringAfterLast(' ') in LIENS)) return phrase
+        return mots.filterIndexed { i, _ -> i !in p }.joinToString(" ").trimStart(',', ' ')
+    }
+    private val LIENS = setOf("vers", "le", "la", "un", "du", "au", "mon", "ton", "appelle", "appelles", "es", "est", "suis", "de", "avec", "pour", "a")
+
     private fun mots(phrase: String) = simplifie(phrase).split(" ").filter { it.isNotEmpty() }
 
     /** Où est son nom dans la phrase, en un mot ou en deux. */

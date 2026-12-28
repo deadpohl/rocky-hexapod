@@ -252,6 +252,7 @@ class Robot(private val change: () -> Unit) {
             Ordre.GAUCHE -> roule(g, 1600, rx = -1.0)
             Ordre.DROITE -> roule(g, 1600, rx = 1.0)
             Ordre.DEMI_TOUR -> roule(g, 4700, rx = -1.0)
+            Ordre.TOUR -> roule(g, ((360 - ELAN_DEGRES) / DEGRES_PAR_S * 1000).toLong(), rx = 1.0)
             Ordre.STOP -> stop()
         }
     }

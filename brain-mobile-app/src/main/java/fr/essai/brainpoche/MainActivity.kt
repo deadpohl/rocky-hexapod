@@ -458,16 +458,19 @@ class MainActivity : Activity() {
             val rencontre = if (Coeur.grave(question) != null) null else Rencontre.lis(question, inconnu != null && SystemClock.elapsedRealtime() - inconnuA < INCONNU_MS)
                 ?.takeIf { visages != null && (it is Rencontre.Oublie || robot.etat.relie) }
             val loin = Coeur.grave(question) == null && DISTANCE.containsMatchIn(simplifie(question)) && robot.etat.relie
-            val consigne = if (robot.etat.relie && Coeur.grave(question) == null) Jeu.ecoute(question) else null
+            val commande = Appel.sansNom(question, memoire.nom)
+            val musique = if (Coeur.grave(question) == null) Musique.lis(question) else null
+            val inventaire = musique == null && Tour.desObjets(commande)
+            val consigne = if (robot.etat.relie && Coeur.grave(question) == null && !inventaire && musique == null) Jeu.ecoute(commande) else null
             val grave = Coeur.grave(question)
-            var plan = if (grave != null || rencontre != null || loin || consigne != null) null else Plans.lis(question, memoire.nom, deja, empreintes.noms())
+            var plan = if (grave != null || musique != null || rencontre != null || loin || consigne != null) null else Plans.lis(commande, memoire.nom, deja, empreintes.noms())
             // Il s'agit peut-être de bouger, dit autrement : le modèle traduit
-            val traduit = plan == null && grave == null && rencontre == null && consigne == null && !loin && robot.etat.relie && Plans.douteux(question, deja)
+            val traduit = plan == null && musique == null && grave == null && rencontre == null && consigne == null && !loin && robot.etat.relie && Plans.douteux(question, deja)
             if (traduit) plan = Plans.traduit(c.seul(Plans.demande(question, deja), null, 24, Plans.CONSIGNE), question, deja)
             if (t != tour) return
             if (plan == null || plan.actions.none { it is But }) dernierBut = deja?.copy(propose = false)
             val ordre = (plan?.actions?.singleOrNull() as? Geste)?.ordre?.takeIf { !plan.suite }
-            var direct = grave ?: if (entendu != null && Appel.nomSeul(question, memoire.nom)) "Oui, je t'écoute ?" else if (ordre != null) obeis(ordre) else if (plan != null || consigne != null) null else if (loin) quelleDistance() else if (rencontre != null) {
+            var direct = grave ?: if (entendu != null && Appel.nomSeul(question, memoire.nom)) "Oui, je t'écoute ?" else if (ordre != null) obeis(ordre) else if (plan != null || consigne != null) null else if (musique != null) "Écoute !" else jeu.enChemin(question, SystemClock.elapsedRealtime()) ?: if (loin) quelleDistance() else if (rencontre != null) {
                     // « c'est Léo, mon fils » : le visage, et aussi le carnet
                     if (rencontre is Rencontre.Presente && memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question)
                     rencontre(rencontre, t)
@@ -503,7 +506,7 @@ class MainActivity : Activity() {
                 v.joue(coeur.notes)
                 if (robot.empeche(Ordre.RIT) == null && !robot.occupe) { if (coeur == Coeur.JOIE) robot.fais(Ordre.RIT) else robot.joue(Jouer.PENCHE, true) }
             }
-            val reponse = if (direct != null) { if (fait.isEmpty()) parle(direct); direct } else {
+            val reponse = if (direct != null) { if (fait.isEmpty()) parle(direct); if (musique != null && t == tour) { v.joue(musique); robot.fais(Ordre.BALANCE) }; direct } else {
                 val voir = Ordres.veutVoir(question)
                 if (voir && robot.etat.relie) {
                     image = robot.photo()
@@ -588,6 +591,18 @@ class MainActivity : Activity() {
                     if (dernier && !plan.suite) break
                     // Il ne garde la tête tournée que quelques secondes : l'image se prend pendant ce temps
                     if (dernier && a.ordre in REGARDS) Thread.sleep(1500) else robot.attends { t == tour }
+                }
+                is Inventaire -> {
+                    val non = robot.empeche(Ordre.AVANCE)
+                    if (non != null) { dis(non); refuse = true; break }
+                    dis("D'accord, je fais le tour.")
+                    trajet.append("tour :")
+                    val inventaire = Tour(robot, { d, p, n -> c.seul(d, p, n) }, { o, p -> c.situe(o, p) }, ::morceau, vu = { p -> runOnUiThread { if (t == tour) montreImage(p) } },
+                        note = { trajet.append(" $it,") }, trouve = { if (t == tour) dis(it.replaceFirstChar(Char::uppercase) + " !") }) { t == tour }
+                    val fin = inventaire.fais()
+                    trajet.append(" ${fin.name.lowercase()}")
+                    if (t == tour) dis(if (fin == Tour.Fin.SANS_CAMERA) "Ma caméra ne répond pas." else Tour.resume(inventaire.noms, a.compte, fin == Tour.Fin.FINI))
+                    if (inventaire.noms.isNotEmpty()) curiosite.retiens("Tu as fait le tour de la pièce et vu : ${inventaire.noms.joinToString(", ")}", SystemClock.elapsedRealtime())
                 }
                 is But -> {
                     val non = robot.empeche(Ordre.AVANCE)
@@ -1086,6 +1101,16 @@ class MainActivity : Activity() {
         val l = ((b[2] + 0.03f).coerceAtMost(1f) * photo.width).toInt().coerceAtLeast(x + 1) - x
         val h = ((b[3] + 0.03f).coerceAtMost(1f) * photo.height).toInt().coerceAtLeast(y + 1) - y
         return java.io.ByteArrayOutputStream().also { Bitmap.createScaledBitmap(Bitmap.createBitmap(photo, x, y, l, h), 320, 320, true).compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    /** Un morceau de l'image, à la taille voulue. */
+    private fun morceau(jpeg: ByteArray, b: FloatArray, largeur: Int, hauteur: Int): ByteArray {
+        val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return jpeg
+        val x = (b[0] * photo.width).toInt().coerceIn(0, photo.width - 2)
+        val y = (b[1] * photo.height).toInt().coerceIn(0, photo.height - 2)
+        val l = ((b[2] * photo.width).toInt() - x).coerceIn(1, photo.width - x)
+        val h = ((b[3] * photo.height).toInt() - y).coerceIn(1, photo.height - y)
+        return java.io.ByteArrayOutputStream().also { Bitmap.createScaledBitmap(Bitmap.createBitmap(photo, x, y, l, h), largeur, hauteur, true).compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
     }
 
     private fun montreImage(jpeg: ByteArray) {

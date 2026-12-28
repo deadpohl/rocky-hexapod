@@ -3,6 +3,8 @@ package fr.essai.brainpoche
 /** Ce qu'une phrase demande de faire, dans l'ordre. */
 sealed interface Action
 data class Geste(val ordre: Ordre) : Action
+/** Faire le tour des objets de la pièce, et les nommer. */
+data class Inventaire(val compte: Boolean) : Action
 /** Trouver un objet avec la caméra, et y aller si marcher est vrai. */
 data class But(val objet: String, val marcher: Boolean) : Action
 
@@ -60,6 +62,8 @@ object Plans {
     }
 
     fun lis(phrase: String, nom: String = "", dernier: Dernier? = null, gens: List<String> = emptyList()): Plan? {
+        if (Tour.desObjets(phrase)) return Plan(listOf(Inventaire(Tour.compte(phrase))), false)
+        if (Tour.surLuiMeme(phrase)) return Plan(listOf(Geste(Ordre.TOUR)), false)
         if (dernier != null) {
             val t = phrase.lowercase().replace('’', '\'').replace(Regex("[.,!?;]"), " ").replace(Regex(" +"), " ").trim()
             if (dernier.propose && (OUI.matches(t) || VAS_Y.containsMatchIn(t) && !PAS.containsMatchIn(t))) return Plan(listOf(dernier.but.copy(marcher = true)), false)
@@ -106,7 +110,8 @@ object Plans {
     private val INDICE = Regex("\\b(?:va|vas|aller|ailles|avances?|avancer|marches?|marcher|déplaces?|déplacer|diriges?|r?approches?|r?approcher|rejoins|rejoindre|" +
         "(?:re)?cherches?|(?:re)?chercher|trouves?|trouver|tournes?|tourner|bouges?|bouger|viens|venir|recules?|reculer|suis-moi|vers|demi-tour|pivote|ramène|rapporte)\\b")
     private val FAUX_INDICE = Regex("\\b(?:ça (?:va|marche|vient)|(?:tu|je) (?:viens|vas) de|comment (?:tu vas|vas-tu))\\b")
-    private val QUESTION = Regex("\\bd'où(?!\\p{L})|\\btu (?:trouves (?:que|ça)|penses|crois|sais|as (?:déjà )?(?:vu|trouvé))(?!\\p{L})|\\bquel(?:le)?s?\\b|\\bcombien\\b")
+    // « Pourtant tu es devant le tabouret » : une remarque, pas un ordre
+    private val QUESTION = Regex("\\btu es (?:devant|derrière|à côté|près|juste|déjà|dans|sur|sous)(?!\\p{L})|\\bd'où(?!\\p{L})|\\btu (?:trouves (?:que|ça)|penses|crois|sais|as (?:déjà )?(?:vu|trouvé))(?!\\p{L})|\\bquel(?:le)?s?\\b|\\bcombien\\b")
     // Ce qui renvoie au dernier objet sans le nommer
     private val RENVOI = Regex("(?<!\\p{L})(?:elle|lui|eux|y|ça|cela|dessus|celui|celle|objet|truc)(?!\\p{L})|-(?:le|la|les)\\b|\\b(?:le|la|les) (?:re)?(?:cherch|trouv|rejoin|voir|touch|suivre)|\\bl'(?:approch|attein|attrap)")
     private val QUI = Regex("\\b(?:(?:il y a|c'est|vois|voir|voilà) qui|qui (?:est|c'est|vois|il y a|y a))\\b")
@@ -169,7 +174,7 @@ Exemples :
     // Il ne doit jamais dire qu'il bouge quand rien ne bouge
     private val PRETEND = Regex("\\b(?:je (?:(?:re)?cherche|me déplace|me dirige|(?:me )?tourne|marche vers|vais vers|m'approche|me mets en route|pars|fonce|continue de chercher|" +
         "vais (?:(?:re)?chercher|avancer|y aller|aller|(?:me )?tourner|marcher|me déplacer|me diriger|bouger|m'approcher|essayer de (?:trouver|chercher)|la trouver|le trouver|la chercher|le chercher))|" +
-        "j'avance|j'y vais|j'arrive|je suis en train de (?:chercher|avancer|marcher))\\b|^va vers ")
+        "j'avance|je fais (?:un|le) (?:petit )?tour|j'y vais|j'arrive|je suis en train de (?:chercher|avancer|marcher))\\b|^va vers ")
     const val PAS_BOUGE = "Je n'ai pas bougé. Dis-moi par exemple : va vers la porte."
     private val PHRASE = Regex("(?<=[.!?…])\\s+")
     /** La réponse telle qu'il l'a vraiment dite. */

@@ -64,6 +64,9 @@ class Curiosite {
         return if (vus.count { it.nom == null && it.net } == 1 && vus.none { it.nom != null } && demande(maintenant)) "Oh, un humain que je ne connais pas ! $QUI" else null
     }
 
+    /** Il décrirait quelqu'un, alors qu'il a déjà salué une personne qu'il connaît. */
+    fun redit(texte: String, maintenant: Long) = salues.values.any { maintenant - it < OUBLI_MS } && QUELQU_UN.containsMatchIn(simplifie(texte))
+
     fun demande(maintenant: Long): Boolean = (maintenant - demandeA >= QUI_MS).also { if (it) demandeA = maintenant }
 
     /** À glisser dans la question suivante, une seule fois. */
@@ -85,6 +88,7 @@ class Curiosite {
             val simple = simplifie(o)
             return if (PAS_LA.containsMatchIn(simple) || simple.split(" ").size > 5) null else o
         }
+        private val QUELQU_UN = Regex("\\b(?:homme|femme|personne|humain|visage|garcon|fille|enfant|quelqu un)s?\\b")
         const val QUI_MS = 180_000L
         const val QUI = "Qui est-ce ?"
         const val OUBLI_MS = 600_000L

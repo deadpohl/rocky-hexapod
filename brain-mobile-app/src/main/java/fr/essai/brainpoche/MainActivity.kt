@@ -65,7 +65,13 @@ class MainActivity : Activity() {
     private lateinit var urgence: Button
     private lateinit var telecommande: View
 
-    private var phase = Phase.DORT
+    @Volatile private var phase = Phase.DORT
+    @Volatile private var microRobot = false   // on lui parle par le micro du robot, sans toucher le téléphone
+    @Volatile private var entend = false       // quelqu'un parle devant ce micro
+    @Volatile private var conversationA = -CONVERSATION_MS   // la fin du dernier échange
+    @Volatile private var pretA = 0L           // depuis quand il se tait
+    private var enAttente: String? = null      // ce qui l'a réveillé
+    private var dernierToucher = 0L
     private var sonRobot = true
     private var curieux = false
     @Volatile private var explore = false      // curieux, et il va voir de plus près
@@ -74,7 +80,7 @@ class MainActivity : Activity() {
     @Volatile private var regarde = false
     private val jeu = Jeu()
     @Volatile private var eveil = 0L
-    private var finSieste = 0L
+    @Volatile private var finSieste = 0L
     private var prochaineP = 0L                // quand jouer de nouveau tout seul
     private var refuse = false                 // le dernier plan n'a pas pu se faire (utilisé par le fil de travail)
     private var dernierBut: Dernier? = null    // pour « va vers elle », « oui », « recommence »
@@ -101,6 +107,7 @@ class MainActivity : Activity() {
         choix = voix.firstOrNull { it.name == reglages.getString("voix", null) } ?: voix.firstOrNull() ?: Choix.JEUNE
         sonRobot = reglages.getBoolean("son_robot", true)
         curieux = reglages.getBoolean("curieux", false)
+        microRobot = reglages.getBoolean("micro_robot", false)
         explore = curieux && reglages.getBoolean("explore", false)
         robot = Robot {
             runOnUiThread {
@@ -124,6 +131,8 @@ class MainActivity : Activity() {
         // Le lien ne vit que quand l'app est à l'écran
         reglages.getString("robot", null)?.let { Adresse.lis(it) }?.let { robot.relie(it) }
         ecran.post(battement)
+        dernierToucher = SystemClock.elapsedRealtime()
+        if (microRobot) veille()
     }
 
     override fun onStop() {
@@ -160,13 +169,14 @@ class MainActivity : Activity() {
         }
         val maintenant = SystemClock.elapsedRealtime()
         val curieux = curieux && robot.etat.relie
-        if (phase == Phase.PRET && maintenant - dernierUsage > (if (curieux && explore) EXPLORE_MS else if (curieux) CURIEUX_MS else VEILLE_MS)) {
+        if (phase == Phase.DORT && oreille != null && maintenant > finSieste) travail.execute { if (phase == Phase.DORT) libere() }
+        if (phase == Phase.PRET && maintenant - dernierUsage > (if (curieux && explore) EXPLORE_MS else if (curieux || (microRobot && robot.etat.relie)) CURIEUX_MS else VEILLE_MS)) {
             bilan.append("sieste : personne ne lui a parlé depuis ${(maintenant - dernierUsage) / 60_000} min\n")
-            if (curieux) faitLaSieste("J'ai bien joué ! Je fais une petite sieste. Réveille-moi quand tu veux.") else coupe()
+            if (curieux || microRobot) faitLaSieste((if (explore) "J'ai bien joué ! " else "") + "Je fais une petite sieste. Réveille-moi quand tu veux.") else coupe()
         }
         // Rien à faire : ses yeux se ferment à moitié, jusqu'au prochain coup d'œil
-        if (phase == Phase.PRET && robot.etat.relie && !regarde && !robot.occupe && maintenant - dernierUsage > SOMNOLE_MS && maintenant - eveil > 6000) robot.humeur("somnole")
-        if (phase == Phase.PRET && curieux && !regarde) {
+        if (phase == Phase.PRET && robot.etat.relie && !regarde && !robot.occupe && maintenant - dernierUsage > SOMNOLE_MS && maintenant - eveil > 6000 && !entend) robot.humeur("somnole")
+        if (phase == Phase.PRET && curieux && !regarde && !entend) {
             // Jouer demande d'avoir la main, et un téléphone qui n'a pas chaud ; sinon, il se contente de regarder
             val joue = explore && robot.empeche(Ordre.AVANCE) == null && e.temperature < EXPLORE_MAX
             if (if (joue) maintenant >= prochaineP && maintenant - dernierUsage > REPRISE_MS else curiosite.moment(maintenant, robot.occupe)) {
@@ -188,8 +198,10 @@ class MainActivity : Activity() {
         voix?.tais()
         if (phase != Phase.ABSENT && phase != Phase.TELECHARGE && phase != Phase.VERIFIE) phase = Phase.DORT
         robot.humeur(if (phase == Phase.DORT) "dort" else null)
-        finSieste = SystemClock.elapsedRealtime() + SIESTE_MS
-        travail.execute { libere() }
+        finSieste = SystemClock.elapsedRealtime() + (if (microRobot) CURIEUX_MS else SIESTE_MS)
+        // Pendant la sieste, il garde l'oreille ouverte : son nom le réveille
+        val garde = microRobot && visible && arret == null && phase == Phase.DORT
+        travail.execute { libere(garde) }
     }
 
     // ------------------------------------------------------------ le modèle
@@ -244,7 +256,11 @@ class MainActivity : Activity() {
                 val memoire = Debug.getPss() / 1024
                 runOnUiThread {
                     bilan.append("réveil : %.1f s, %.0f J, mémoire %d Mo\n".format(secondes, joules, memoire))
-                    if (t == tour) { phase = Phase.PRET; dernierUsage = SystemClock.elapsedRealtime() }
+                    if (t == tour) {
+                        phase = Phase.PRET; dernierUsage = SystemClock.elapsedRealtime()
+                        enAttente?.let { reponds(it) }
+                    }
+                    enAttente = null
                     montre()
                 }
             } catch (e: Throwable) {
@@ -334,7 +350,69 @@ class MainActivity : Activity() {
             appuye = if (SystemClock.elapsedRealtime() - debutAppui < BREF_MS) Appui.LIBRE else Appui.FINI
     }
 
-    private fun echange(t: Int) {
+    // ------------------------------------------------------------ le micro du robot
+
+    /** Peut-il entendre ? Pas pendant qu'il parle : il s'écouterait lui-même. */
+    private fun disponible() = visible && microRobot && arret == null && robot.etat.relie &&
+        (phase == Phase.PRET && SystemClock.elapsedRealtime() - pretA > ECHO_MS || phase == Phase.DORT && oreille != null && SystemClock.elapsedRealtime() < finSieste)
+
+    private var veilleur: Thread? = null
+    private fun veille() {
+        if (veilleur?.isAlive == true) return
+        veilleur = thread(name = "veille", isDaemon = true) {
+            var manque = false
+            while (visible && microRobot) {
+                if (!disponible()) { Thread.sleep(150); continue }
+                try {
+                    MicroRobot(robot.adresse?.hote ?: continue).use { m ->
+                        manque = false
+                        while (disponible()) if (m.attend()) entends(m)
+                    }
+                } catch (e: Exception) {
+                    if (!manque) { manque = true; runOnUiThread { message = "Le robot n'a pas de micro (${e.message}). Dans le simulateur, ajoutez --mic."; montre() } }
+                    var i = 0; while (i++ < 50 && visible && microRobot) Thread.sleep(100)
+                }
+            }
+        }
+    }
+
+    /** Il y a du son devant le robot : des mots ? pour lui ? */
+    private fun entends(m: MicroRobot) {
+        val o = oreille ?: return
+        val dort = phase == Phase.DORT
+        val mesure = gardien.Mesure()
+        var oeil = false
+        val texte = try {
+            o.ecoute(m, { Appui.LIBRE }, { disponible() }) { t, _ ->
+                // Il ouvre l'œil et se tait dès les premiers mots
+                if (t.isNotBlank() && !oeil && !dort) { oeil = true; entend = true; robot.humeur("listening") }
+            }
+        } finally { entend = false; mesure.termine() }
+        if (texte.none { it.isLetterOrDigit() }) { if (oeil) robot.humeur(null); return }
+        val lui = Appel.pourLui(texte, memoire.nom, !dort && SystemClock.elapsedRealtime() - conversationA < CONVERSATION_MS)
+        runOnUiThread {
+            if (!disponible()) return@runOnUiThread
+            if (!lui) { bilan.append("[micro] pas pour lui, ou sans son nom : $texte\n"); ecris("(Entendu, sans son nom : $texte)"); if (oeil) robot.humeur(null) }
+            else if (phase == Phase.DORT) { enAttente = texte; reveille(); montre() }
+            else reponds(texte)
+        }
+    }
+
+    /** Répond à ce que le robot a entendu, comme après un appui. */
+    private fun reponds(texte: String) {
+        val t = ++tour
+        cerveau?.annule()
+        voix?.tais()
+        appuye = Appui.FINI
+        phase = Phase.REPOND
+        message = ""
+        montre()
+        travail.execute { echange(t, texte) }
+    }
+
+    override fun onUserInteraction() { dernierToucher = SystemClock.elapsedRealtime() }
+
+    private fun echange(t: Int, entendu: String? = null) {
         val o = oreille
         val v = voix
         val c = cerveau
@@ -343,7 +421,7 @@ class MainActivity : Activity() {
         try {
             c.prepare()
             v.commence()
-            val question = o.ecoute({ if (t == tour) appuye else Appui.FINI }) { texte, volume ->
+            val question = entendu ?: o.ecoute({ if (t == tour) appuye else Appui.FINI }) { texte, volume ->
                 val barre = "▮".repeat((volume * 60).toInt().coerceIn(0, 12))
                 runOnUiThread { if (t == tour && phase == Phase.ECOUTE) info.text = "$texte\n$barre" }
             }
@@ -456,7 +534,7 @@ class MainActivity : Activity() {
             val vitesse = if (dernier > premier) (morceaux - 1) * 1000.0 / (dernier - premier) else 0.0
             val chaleur = gardien.etat().temperature
             runOnUiThread {
-                bilan.append("[${choix.nom}] %s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
+                bilan.append("[${choix.nom}]${if (entendu != null) "[micro]" else ""} %s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
                     question + (if (traduit) " (traduit)" else "") + " → $reponse" + (if (trajet.isEmpty()) "" else " {${trajet}}"), son, if (ordre != null || (plan != null && direct != null)) "ordre" else if (direct != null) "calcul" else "%.1f jetons/s".format(vitesse) + if (image != null) " | image, réponse en %.1f s".format((premier - relache) / 1000.0) else "",
                     secondes, joules, 100 * joules / Gardien.BATTERIE_JOULES, chaleur, if (t != tour) " | coupé" else ""))
             }
@@ -467,7 +545,7 @@ class MainActivity : Activity() {
             if (mesure.isAlive) mesure.termine()
             if (t == tour) robot.humeur(null)
             runOnUiThread {
-                if (t == tour) { phase = Phase.PRET; dernierUsage = SystemClock.elapsedRealtime() }
+                if (t == tour) { pretA = SystemClock.elapsedRealtime(); conversationA = pretA; phase = Phase.PRET; dernierUsage = pretA }
                 montre()
             }
         }
@@ -504,6 +582,7 @@ class MainActivity : Activity() {
                     derniereDistance = pilote.reste?.let { enMots(it, pilote.mesure) }
                     trajet.append(" ${fin.name.lowercase()}")
                     dernierBut = Dernier(a, propose = fin == Pilote.Fin.FACE)
+                    if (fin == Pilote.Fin.ARRIVE && a.objet != "personne") jeu.visite = a.objet
                     if (t == tour) dis(when (fin) {
                         Pilote.Fin.ARRIVE -> "Voilà, j'y suis !"
                         Pilote.Fin.FACE -> if (a.objet == "personne") "Te voilà${vuPar?.let { ", $it" } ?: ""} ! Je viens ?" else if (i < plan.actions.lastIndex || plan.suite) "Trouvé !" else "Trouvé ! C'est devant moi. Tu veux que j'y aille ?"
@@ -542,7 +621,8 @@ class MainActivity : Activity() {
         if (t != tour) return
         val mesure = gardien.Mesure()
         try {
-            val texte = curiosite.neuf(c.seul(curiosite.demande(), photo, 60))
+            val brut = curiosite.neuf(c.seul(curiosite.demande(), photo, 60))
+            val texte = if (curiosite.redit(brut, SystemClock.elapsedRealtime())) "" else brut
             val (joules, secondes) = mesure.termine()
             if (t != tour || texte.isEmpty()) return
             val dire = curiosite.note(texte, SystemClock.elapsedRealtime())
@@ -689,13 +769,13 @@ class MainActivity : Activity() {
     }
 
     private fun ditSeul(texte: String, v: Voix, t: Int) {
-        if (t != tour) return
+        if (t != tour || entend) return   // il ne coupe pas la parole
         runOnUiThread { if (t == tour) { phase = Phase.REPOND; montre() } }
         v.commence()
         robot.humeur("speaking") { v.niveau() }
         v.dis(texte)
         v.attends()
-        runOnUiThread { if (t == tour) { robot.humeur(null); phase = Phase.PRET; montre() } }
+        runOnUiThread { if (t == tour) { robot.humeur(null); pretA = SystemClock.elapsedRealtime(); if (texte.endsWith("?")) conversationA = pretA; phase = Phase.PRET; montre() } }
     }
 
     /** « À quelle distance es-tu ? » : le capteur du robot s'il en a un, sinon la dernière estimation faite en marchant. */
@@ -973,11 +1053,11 @@ class MainActivity : Activity() {
     private fun montre() {
         val e = robot.etat
         // Relié et maître du robot, l'écran reste allumé cinq minutes après le dernier geste : l'éteindre rendrait la main
-        val pilote = (e.autonome || (curieux && e.relie && phase == Phase.PRET)) && SystemClock.elapsedRealtime() - maxOf(dernierGeste, dernierUsage) < (if (explore) EXPLORE_MS else if (curieux) CURIEUX_MS else PILOTE_MS)
+        val pilote = (e.autonome || ((curieux || microRobot) && e.relie && phase == Phase.PRET)) && SystemClock.elapsedRealtime() - maxOf(dernierGeste, dernierUsage) < (if (explore) EXPLORE_MS else if (curieux || microRobot) CURIEUX_MS else PILOTE_MS)
         val occupe = pilote || phase == Phase.ECOUTE || phase == Phase.REPOND || phase == Phase.REVEIL
         // Écran éteint, le lien se coupe et l'œil s'arrête : pendant la sieste, il reste allumé mais presque noir
-        val sieste = phase == Phase.DORT && e.autonome && arret == null && SystemClock.elapsedRealtime() < finSieste
-        window.attributes = window.attributes.apply { screenBrightness = if (sieste) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        val sieste = phase == Phase.DORT && (e.autonome || (microRobot && e.relie)) && arret == null && SystemClock.elapsedRealtime() < finSieste
+        window.attributes = window.attributes.apply { screenBrightness = if (sieste) 0.01f else if (pilote && SystemClock.elapsedRealtime() - dernierToucher > SOMNOLE_MS) 0.05f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
         if (occupe || sieste) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val bloque = arret.takeIf { modele.present() }
@@ -1101,10 +1181,18 @@ class MainActivity : Activity() {
             setOnClickListener {
                 AlertDialog.Builder(context).setItems(arrayOf("Ce qu'il retient",
                     "Curiosité : " + if (explore) "il joue" else if (curieux) "il regarde" else "éteinte",
+                    "Micro du robot : " + if (microRobot) "allumé" else "éteint",
                     "Copier le bilan")) { _, i ->
                     if (i == 0) montreMemoire()
                     else if (i == 1) {
                         proposeCuriosite()
+                    } else if (i == 2) {
+                        microRobot = !microRobot
+                        reglages.edit().putBoolean("micro_robot", microRobot).apply()
+                        message = if (microRobot) "Dites son nom pour lui parler, sans toucher le téléphone." else ""
+                        dernierUsage = SystemClock.elapsedRealtime()
+                        if (microRobot) veille()
+                        montre()
                     } else getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("bilan", bilan))
                 }.show()
             }
@@ -1165,6 +1253,8 @@ class MainActivity : Activity() {
         const val EXPLORE_MS = 900_000L        // il joue un quart d'heure sans qu'on lui parle, puis fait la sieste
         const val SOMNOLE_MS = 45_000L         // sans qu'on lui parle, il somnole
         const val SIESTE_MS = 300_000L         // on le voit dormir cinq minutes, l'écran presque noir
+        const val CONVERSATION_MS = 30_000L    // après une réponse, on peut lui parler sans redire son nom
+        const val ECHO_MS = 800L               // la fin de sa voix résonne encore
         const val PAUSE_MS = 2000L             // entre deux parties
         const val REPRISE_MS = 8000L           // après une réponse : le temps qu'on lui parle encore
         const val REGARDS_PAR_PARTIE = 4
@@ -1182,11 +1272,11 @@ class MainActivity : Activity() {
         @Volatile var voix: Voix? = null
         @Volatile var visages: Visages? = null
 
-        fun libere() {
+        fun libere(gardeOreille: Boolean = false) {
             visages = null
             cerveau?.let { cerveau = null; runCatching { it.close() } }
             voix?.let { voix = null; runCatching { it.close() } }
-            oreille?.let { oreille = null; runCatching { it.close() } }
+            if (!gardeOreille) oreille?.let { oreille = null; runCatching { it.close() } }
         }
     }
 }

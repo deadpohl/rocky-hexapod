@@ -38,10 +38,16 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
     }
 
     /** Les deux derniers ne l'intéressent plus : il lui faut du neuf. */
-    fun lassant(objet: String) = parties.takeLast(2).any { pareil(it.objet, objet) }
+    fun lassant(objet: String) = parties.takeLast(2).any { pareil(it.objet, objet) } || pareil(visite, objet)
+
+    /** Il vient d'y aller à la demande de quelqu'un : ce n'est plus du neuf pour jouer seul. */
+    @Volatile var visite = ""
+        set(objet) { field = objet; depuis = 0 }
+    private var depuis = 0
 
     fun commence(objet: String, raison: String, maintenant: Long) {
         parties += Partie(objet, raison, maintenant)
+        if (visite.isNotEmpty() && ++depuis > 2) visite = ""
         if (parties.size > 6) parties.removeFirst()
     }
 

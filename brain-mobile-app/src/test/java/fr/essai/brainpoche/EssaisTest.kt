@@ -64,7 +64,7 @@ class EssaisTest {
         val m = Memoire(f)
         // Des phrases telles que la reconnaissance les écrit
         assertEquals("D'accord, maintenant je m'appelle Choupy !", m.apprend("Non, tu t’appelles Choupy."))
-        assertEquals("D'accord, maintenant je m'appelle Choupi !", m.apprend("Je veux que tu t’appelles choupi maintenant."))
+        assertEquals("D'accord, maintenant je m'appelle Chouki !", m.apprend("Je veux que tu t’appelles chouki maintenant."))
         assertEquals("Enchanté, Camille ! Je m'en souviendrai.", m.apprend("I, je m’appelle Camille."))
         assertEquals("Enchanté, Léo ! Je m'en souviendrai.", m.apprend("Moi c'est Léo"))
         assertEquals("Oui, tu es Camille, je m'en souviens !", m.apprend("je m'appelle camille"))
@@ -72,7 +72,7 @@ class EssaisTest {
         assertEquals("Bien sûr, tu es Camille !", m.apprend("Camille c’est moi."))
         for (q in listOf("Comment tu t'appelles ?", "Tu ne t'appelles pas Bob", "tu t'appelles comment", "Tu te souviens de mon prénom?",
             "Est-ce que j'ai un nez ?", "J'ai une question", "J'ai faim", "Pourquoi le ciel est bleu ?")) assertNull(q, m.apprend(q))
-        assertEquals("Choupi", m.nom); assertEquals(listOf("Léo", "Camille"), m.prenoms); assertEquals(emptyList<String>(), m.faits)
+        assertEquals("Chouki", m.nom); assertEquals(listOf("Léo", "Camille"), m.prenoms); assertEquals(emptyList<String>(), m.faits)
         for (q in listOf("Tu te souviens que j’ai un chat", "Mon chat s’appelle Moustache en fait j’ai deux chats.",
             "Donc mes chats, c’est moustache et neige.", "Retiens que Neige est toute blanche.")) assertNull(q, m.apprend(q))
         assertEquals(listOf("j'ai un chat", "Mon chat s'appelle Moustache en fait j'ai deux chats", "mes chats, c'est moustache et neige",
@@ -82,14 +82,14 @@ class EssaisTest {
         assertEquals(listOf(m.nom, m.prenoms, m.faits), listOf(relu.nom, relu.prenoms, relu.faits))
         repeat(20) { m.apprend("Retiens que le numéro $it compte") }
         assertEquals(Memoire.FAITS, m.faits.size)
-        assertEquals(Ordre.DANSE, Ordres.lis("Choupi, danse !", "Choupi"))
+        assertEquals(Ordre.DANSE, Ordres.lis("Chouki, danse !", "Chouki"))
         f.delete()
     }
     @Test fun carnet() {
         val f = java.io.File.createTempFile("memoire", ".json").apply { delete() }
         val m = Memoire(f)
         for (q in listOf("Il s’appelle Léo, c’est mon fils.", "Le chat noir s'appelle Moustache", "C'est le nom du chat noir.")) assertTrue(q, m.nomme(q))
-        for (q in listOf("Tu te souviens des prénoms de mes chats?", "Je m'appelle Léo", "Tu t'appelles Choupi", "Comment s'appelle mon chat ?", "Non, c'est bien", "Il est très gentil"))
+        for (q in listOf("Tu te souviens des prénoms de mes chats?", "Je m'appelle Léo", "Tu t'appelles Chouki", "Comment s'appelle mon chat ?", "Non, c'est bien", "Il est très gentil"))
             assertTrue(q, !m.nomme(q))
         assertEquals("C'est noté. fils : Léo.", m.note("fils : Léo", "Il s'appelle Léo, c'est mon fils."))
         m.note("chat noir : Moustage", "Le chat noir s'appelle moustage"); assertTrue(m.nomme("Non, c’est moustache."))
@@ -206,6 +206,20 @@ class EssaisTest {
         assertTrue(c.note("Je vois un chat.", 100_000)); assertTrue(!c.note("Je vois une tasse.", 150_000)); assertTrue("tasse" in c.demande())
         assertTrue("tasse" in c.souvenir(270_000)); assertEquals("", c.souvenir(270_000)); assertTrue(c.note("Je vois un lit.", 290_000))
     }
+    @Test fun appel() {
+        for (p in listOf("Shouki, viens ici", "Salut choukie", "Chou ki tu m'entends ?", "Hé Chouki !", "Des shouking, qu’est-ce que tu fais?", "Stop !")) assertTrue(p, Appel.pourLui(p, "Chouki", false))
+        for (p in listOf("Tu as fini tes devoirs ?", "Je vais chercher du pain", "Il y a de la soupe ce soir", "Arrête de courir", "Le robot est tombé", "")) assertTrue(p, !Appel.pourLui(p, "Chouki", false))
+        assertTrue(!Appel.pourLui("Une chouette passe", "Chouki", false)); assertEquals(Geste(Ordre.STOP), Plans.lis("Et shouki arrête-toi.", "Chouki", null)?.actions?.single())
+        assertTrue(Appel.pourLui("Et celui-là ?", "Chouki", true)); assertTrue(Appel.pourLui("Dis robot, danse", "", false)); assertTrue(Appel.pourLui("Rocki danse", "", false))
+    }
+
+    @Test fun microDuRobot() {
+        val s = java.net.ServerSocket(0); val sons = ShortArray(2000) { (it - 1000).toShort() }
+        kotlin.concurrent.thread { s.accept().getOutputStream().let { o -> val b = ByteArray(4000) { i -> (sons[i / 2].toInt() shr (8 * (i % 2))).toByte() }; o.write(b, 0, 1001); o.flush(); Thread.sleep(100); o.write(b, 1001, 2999) }; Thread.sleep(3000) }
+        val m = MicroRobot("localhost", s.localPort); val bloc = ShortArray(1600); assertTrue(m.attend())
+        assertEquals(1600, m.lis(bloc)); assertEquals(sons.take(1600), bloc.toList()); assertEquals(400, m.lis(bloc)); assertEquals(sons.drop(1600), bloc.take(400)); assertEquals(0, m.lis(bloc)); assertTrue(!m.attend()); m.close(); s.close()
+    }
+
     @Test fun souffle() {
         val s = Souffle(); val h = List(200) { s.avance(0.2, false, false); s.hauteur }
         assertTrue(h.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) < 0.2 }); assertTrue(h.max() in 0.4..0.55 && h.min() in -0.55..-0.4)
@@ -223,7 +237,7 @@ class EssaisTest {
         assertEquals("", j.raconte("Qu'est-ce que tu fais ?", 0))
         j.commence("vase rouge", "il brille", 1000)
         val g = j.gestes(); assertEquals(Jouer.TOUCHE, g[0]); assertTrue(g.size in 2..3); g.forEach { j.note(it) }
-        assertTrue(j.lassant("grand récipient rouge")); assertTrue(!j.lassant("balle jaune"))
+        assertTrue(j.lassant("grand récipient rouge")); assertTrue(!j.lassant("balle jaune")); j.visite = "balle jaune"; assertTrue(j.lassant("grand cercle jaune"))
         j.raconte("Pourquoi tu joues avec ça ?", 2000).let { assertTrue(it, "en train de jouer" in it && "vase rouge" in it && "il brille" in it && "touché de la patte" in it) }
         assertEquals("", j.raconte("Pourquoi le ciel est bleu ?", 2000)); assertEquals("", j.raconte("Qu'est-ce que tu fais ?", 700_000))
         assertTrue(Jeu.pareil("doudou bleu", "Le doudou")); assertTrue(!Jeu.pareil("petite balle", "petite chaise"))
@@ -236,6 +250,7 @@ class EssaisTest {
         val f = java.io.File.createTempFile("memoire", ".json").apply { delete() }; val m = Memoire(f)
         m.interdis("vase rouge"); m.interdis("doudou"); m.note("chat : Moustache", "Mon chat s'appelle Moustache")
         assertEquals(listOf("vase rouge", "doudou"), m.interdits()); assertTrue("vase" !in m.demande("x")); assertTrue(m.permets("grand vase")); assertEquals(listOf("doudou"), Memoire(f).interdits()); f.delete()
+        Curiosite().let { k -> val p = "Je vois une personne assise devant un écran."; assertTrue(!k.redit(p, 0)); k.salue(listOf(Vu("Camille", floatArrayOf(0f, 0f, 1f, 1f), FloatArray(128))), 0); assertTrue(k.redit(p, 1000)); assertTrue(!k.redit("Je vois un chat.", 1000)) }
         val c = Curiosite(); c.note("Je vois un chat. Il dort.", 1000); assertEquals("Il ronfle.", c.neuf("Je vois un chat. Il ronfle."))
     }
     @Test fun voir() {

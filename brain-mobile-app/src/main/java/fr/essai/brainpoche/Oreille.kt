@@ -59,17 +59,29 @@ class Oreille(assets: AssetManager) : AutoCloseable {
     @Volatile var sommet = 0f
         private set
 
-    /** Écoute selon l'appui (30 s au plus), puis rend le texte. partiel reçoit le texte et le volume du moment. */
+    /** Le micro du téléphone. */
     @SuppressLint("MissingPermission") // vérifiée par l'écran avant l'appel
-    fun ecoute(appui: () -> Appui, partiel: (String, Float) -> Unit): String {
-        val bloc = ShortArray(TAUX / 10)
+    private class MicroTelephone : Micro {
         val taille = AudioRecord.getMinBufferSize(TAUX, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val micro = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, TAUX, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(taille, TAUX * 4))
+        init {
+            if (micro.state != AudioRecord.STATE_INITIALIZED) { micro.release(); error("micro indisponible") }
+            micro.startRecording()
+        }
+        override fun lis(bloc: ShortArray): Int = micro.read(bloc, 0, bloc.size).also { check(it > 0) { "le micro ne répond pas ($it)" } }
+        override fun close() { runCatching { micro.stop() }; micro.release() }
+    }
+
+    /** Écoute selon l'appui (30 s au plus), puis rend le texte. partiel reçoit le texte et le volume du moment. */
+    fun ecoute(appui: () -> Appui, partiel: (String, Float) -> Unit): String = MicroTelephone().use { ecoute(it, appui, { true }, partiel) }
+
+    /** encore : faux abandonne tout de suite, et rend un texte vide. */
+    @Synchronized fun ecoute(micro: Micro, appui: () -> Appui, encore: () -> Boolean, partiel: (String, Float) -> Unit): String {
+        if (ferme) return ""
+        val bloc = ShortArray(TAUX / 10)
         val flux = modele.createStream()
         try {
-            check(micro.state == AudioRecord.STATE_INITIALIZED) { "micro indisponible" }
-            micro.startRecording()
             var lus = 0
             var avant = ""
             var haut = 0f
@@ -77,8 +89,9 @@ class Oreille(assets: AssetManager) : AutoCloseable {
             sommet = 0f
             while (lus < 30 * TAUX) {
                 if (!fin.encore(appui(), avant, haut)) break
-                val n = micro.read(bloc, 0, bloc.size)
-                check(n > 0) { "le micro ne répond pas ($n)" }
+                if (!encore()) return ""
+                val n = micro.lis(bloc)
+                if (n == 0) break
                 lus += n
                 flux.acceptWaveform(FloatArray(n) { bloc[it] / 32768f }, TAUX)
                 while (modele.isReady(flux)) modele.decode(flux)
@@ -88,19 +101,18 @@ class Oreille(assets: AssetManager) : AutoCloseable {
                 sommet = maxOf(sommet, haut)
                 partiel(avant, haut)
             }
-            micro.stop()
             // Le modèle rend ses derniers mots avec du retard : du silence les fait sortir (calcul seul, sans attente).
             flux.acceptWaveform(FloatArray(TAUX * 2), TAUX)
             flux.inputFinished()
             while (modele.isReady(flux)) modele.decode(flux)
             return modele.getResult(flux).text.trim()
         } finally {
-            micro.release()
             flux.release()
         }
     }
 
-    override fun close() = modele.release()
+    private var ferme = false
+    @Synchronized override fun close() { if (!ferme) { ferme = true; modele.release() } }
 
     private companion object { const val TAUX = 16000 }
 }

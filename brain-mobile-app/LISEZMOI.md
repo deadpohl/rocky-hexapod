@@ -67,6 +67,17 @@ choisir et à trouver l'objet. **Au sol seulement, sous surveillance** : il ne v
 
 Sans qu'on lui parle, il s'endort en le disant : après dix minutes, ou un quart d'heure s'il joue.
 
+## Lui parler sans toucher le téléphone
+
+« Plus », puis « Micro du robot » (éteint au départ) : l'app écoute par le micro du robot (port 8092, voir docs/protocol.md). Le micro du
+téléphone, lui, ne s'ouvre toujours que pendant l'appui. Pour l'essayer : `python sim/extended/run.py --lan --mic`, sur la branche `full-test`.
+- Le robot n'envoie le son que s'il y a quelque chose à entendre ; dans le silence, le téléphone ne calcule rien.
+- Il répond si la phrase contient son nom (« Rocky » ou « robot » s'il n'en a pas), ou dans les trente secondes après sa dernière réponse. Une phrase sans
+  son nom s'affiche à l'écran et reste dans le bilan ; le son n'est pas gardé. « Stop » marche toujours.
+- Il n'entend pas pendant qu'il parle, sinon il s'écouterait lui-même : pour lui couper la parole, il faut toucher le bouton.
+- Pendant sa sieste (dix minutes, écran presque noir), son nom le réveille. Ensuite, il faut toucher « Réveiller ».
+- L'écran baisse après 45 secondes sans y toucher.
+
 ## La respiration et le sommeil
 
 Quand il a la main, son corps monte et descend doucement (4 mm environ), immobile comme en marche (`Souffle.kt`, commande `rocky_look`). Il retient

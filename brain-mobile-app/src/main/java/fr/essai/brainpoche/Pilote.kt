@@ -16,18 +16,26 @@ class Pilote(
     private val reposMs: Long = 400,   // l'image de la caméra a un peu de retard sur le corps
     private val note: (String) -> Unit = {},      // le trajet, pour le bilan
     private val apercu: () -> Unit = {},          // la première fois qu'il voit l'objet
+    private val dureeS: Double = DUREE_S,
+    private val tours: Int = TOURS,               // combien de regards de côté pour le trouver
     private val encore: () -> Boolean,
 ) {
     enum class Fin { ARRIVE, FACE, INTROUVABLE, PERDU, BLOQUE, SANS_CAMERA, COUPE }
 
+    /** Mètres jusqu'au but quand il s'est arrêté, et si le capteur du robot l'a mesuré. */
+    var reste: Double? = null
+        private set
+    var mesure = false
+        private set
+
     fun va(but: But): Fin {
         val debut = System.nanoTime()
-        var tours = 0          // regards sans le trouver, de suite
+        var perdus = 0         // regards sans le trouver, de suite
         var cote = 1.0         // de quel côté chercher
         var trouve = false
         var hauteur = 0f       // de l'objet dans l'image, au dernier contrôle
         var fait = 0.0         // mètres marchés depuis
-        while (encore() && robot.etat.autonome && (System.nanoTime() - debut) / 1e9 < DUREE_S) {
+        while (encore() && robot.etat.autonome && (System.nanoTime() - debut) / 1e9 < dureeS) {
             Thread.sleep(reposMs)
             val photo = robot.photo() ?: return Fin.SANS_CAMERA
             vu(photo)
@@ -35,17 +43,31 @@ class Pilote(
             if (!encore()) return Fin.COUPE
             if (boite == null) {
                 note("rien")
-                if (++tours > TOURS) return if (trouve) Fin.PERDU else Fin.INTROUVABLE
+                if (++perdus > tours) return if (trouve) Fin.PERDU else Fin.INTROUVABLE
                 robot.tourne(cote * PAS_DE_RECHERCHE)
             } else {
-                tours = 0
+                perdus = 0
                 val angle = angle(boite)
                 cote = if (angle < 0) -1.0 else 1.0
-                val distance = distance(boite)
-                note("%.0f° %.1f m".format(angle, distance))
+                var distance = distance(boite)
+                // Droit devant, le capteur du robot mesure mieux que l'image ; un obstacle plus proche que l'objet compte aussi
+                val capteur = if (abs(angle) < 10) robot.mesure() else null
+                mesure = capteur != null && capteur < distance * 1.6 + 0.2
+                if (mesure) distance = capteur!!
+                reste = distance
+                note("%.0f° %.2f m%s".format(angle, distance, if (mesure) " mesuré" else ""))
                 if (!trouve) { trouve = true; if (but.marcher && distance >= ARRET_M) apercu() }
                 when {
-                    but.marcher && distance < ARRET_M && abs(angle) < 35 -> return Fin.ARRIVE
+                    but.marcher && distance < ARRET_M && abs(angle) < 35 -> {
+                        // Le dernier pas se fait sans regarder : l'objet est trop près pour être bien vu. Avec le capteur, il s'arrête de lui-même
+                        if (!mesure && distance - PROCHE_M > 0.04) {
+                            robot.marche(distance - PROCHE_M)
+                            if (!robot.attends(encore)) return Fin.COUPE
+                            reste = PROCHE_M
+                        }
+                        robot.mesure()?.takeIf { it < 1 }?.let { reste = it; mesure = true }
+                        return Fin.ARRIVE
+                    }
                     !but.marcher && abs(angle) <= PRECISION -> return Fin.FACE
                     !but.marcher || abs(angle) > 45 || distance < ARRET_M -> robot.tourne(angle)
                     else -> {
@@ -77,6 +99,7 @@ class Pilote(
         const val PAS_DE_RECHERCHE = 50.0
         const val PRECISION = 14.0
         const val ARRET_M = 0.35
+        const val PROCHE_M = 0.15              // du devant du corps : ses pattes dépassent d'une dizaine de centimètres
         const val CONTROLE_M = 1.0
         private const val CHAMP = 113.0        // champ de vision horizontal de la caméra du robot, en degrés
         private const val VISAGE_M = 0.15      // largeur d'un visage
@@ -84,7 +107,7 @@ class Pilote(
         private val LARGE = tan(CHAMP / 2 * PI / 180)
 
         /** Loin, de grands pas ; près, de petits, car la distance est alors bien mesurée. */
-        fun pas(distance: Double) = if (distance > 1.5) 0.8 else (distance - ARRET_M + 0.05).coerceIn(0.05, 0.5)
+        fun pas(distance: Double) = if (distance > 1.5) 0.8 else (distance - ARRET_M + 0.1).coerceIn(0.15, 0.5)
 
         /** Degrés à tourner pour avoir l'objet en face, à droite si positif. */
         fun angle(b: FloatArray): Double = atan(((b[0] + b[2]) / 2 - 0.5) * 2 * LARGE) * 180 / PI

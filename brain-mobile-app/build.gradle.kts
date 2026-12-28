@@ -10,8 +10,8 @@ android {
         applicationId = "fr.essai.brainpoche"
         minSdk = 31
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.1"
+        versionCode = 13
+        versionName = "1.2"
         ndk { abiFilters += "arm64-v8a" }
     }
     // Clé d'essai : la même à chaque version, pour pouvoir mettre à jour sans tout retélécharger.

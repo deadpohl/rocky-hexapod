@@ -206,6 +206,16 @@ class EssaisTest {
         assertTrue(c.note("Je vois un chat.", 100_000)); assertTrue(!c.note("Je vois une tasse.", 150_000)); assertTrue("tasse" in c.demande())
         assertTrue("tasse" in c.souvenir(270_000)); assertEquals("", c.souvenir(270_000)); assertTrue(c.note("Je vois un lit.", 290_000))
     }
+    @Test fun exploration() {
+        val c = Curiosite()
+        assertEquals("petite sphère jaune brillante", c.cible("Je vois une petite sphère jaune brillante au centre de la pièce. Elle semble intéressante !"))
+        assertNull("déjà vue", c.cible("Je vois une petite sphère jaune brillante, là."))
+        assertEquals("porte marron", c.cible("Je vois une porte marron au fond de la pièce."))
+        assertEquals("objet bleu vif", c.cible("Je vois un objet bleu vif à gauche, qui contraste."))
+        for (q in listOf("Je vois un robot étranger avec des bras.", "Je vois une structure métallique complexe.", "Je vois Léo avec un chapeau.", "Rien.", "Je vois un homme avec des lunettes")) assertNull(q, c.cible(q))
+        assertTrue(c.peutSortir(0)); c.rentre(1000); assertTrue(!c.peutSortir(30_000)); assertTrue(c.peutSortir(46_000))
+        c.note("Je vois un chat. Il dort.", 1000); assertEquals("Il ronfle.", c.neuf("Je vois un chat. Il ronfle.")); assertEquals("", c.neuf("Il dort."))
+    }
     @Test fun voir() {
         for (q in listOf("Qu'est-ce que tu vois ?", "Alors est-ce que tu me vois là ?", "Est-ce que tu vois quelque chose avec la caméra ?",
             "Est-ce que tu peux me décrire ?", "Regarde mon dessin", "Combien de doigts ?", "C'est quoi ça ?")) {

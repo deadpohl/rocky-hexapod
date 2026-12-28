@@ -39,7 +39,7 @@ data class Adresse(val hote: String, val port: Int = 8000) {
  * change() est appelé, depuis n'importe quel fil, quand un état affiché a changé.
  */
 class Robot(private val change: () -> Unit) {
-    data class Etat(val relie: Boolean = false, val autonome: Boolean = false, val debout: Boolean = false, val arme: Boolean = true)
+    data class Etat(val relie: Boolean = false, val autonome: Boolean = false, val debout: Boolean = false, val arme: Boolean = true, val telemetre: Boolean = false)
 
     @Volatile var etat = Etat()
         private set
@@ -56,6 +56,8 @@ class Robot(private val change: () -> Unit) {
     @Volatile private var marche = false       // lu dans la télémétrie, seulement pendant qu'un geste attend
     @Volatile private var attendImmobile = false
     @Volatile private var dernierSigne = 0L
+    @Volatile private var distance: Double? = null
+    @Volatile private var signes = 0
     @Volatile private var humeur: String? = null
     @Volatile private var niveau: () -> Float = { 0f }
     private var arrets = -1
@@ -121,7 +123,9 @@ class Robot(private val change: () -> Unit) {
             val n = j.optInt("halt_seq")
             if (arrets != -1 && n != arrets) geste++   // STOP à la manette
             arrets = n
-            montre(Etat(true, j.optBoolean("autonomous"), j.optBoolean("standing"), j.optBoolean("armed", true)))
+            distance = if (!j.optBoolean("tof_ok")) null else if (j.optBoolean("obstacle")) minOf(j.optDouble("tof_mm", 250.0), 250.0) / 1000 else j.optDouble("tof_mm", 9000.0) / 1000
+            signes++
+            montre(Etat(true, j.optBoolean("autonomous"), j.optBoolean("standing"), j.optBoolean("armed", true), distance != null))
         }
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); perdu(webSocket) }
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = perdu(webSocket)
@@ -315,6 +319,18 @@ class Robot(private val change: () -> Unit) {
     /** Coupe tous les moteurs : s'il est debout, il tombe. */
     fun urgence() { geste++; envoie("emergency_stop") }
     fun rearme() { envoie("arm") }
+
+    // ------------------------------------------------------------ le capteur de distance
+
+    /** Mètres jusqu'à ce qui est droit devant, d'après le capteur du robot ; 9 s'il n'y a rien à portée, null s'il n'a pas de capteur. */
+    fun mesure(): Double? {
+        if (!etat.telemetre) return null
+        val avant = signes
+        bats(prise ?: return null)
+        val fin = maintenant() + 500
+        while (signes == avant && maintenant() < fin) Thread.sleep(10)
+        return if (signes == avant) null else distance
+    }
 
     // ------------------------------------------------------------ la caméra
 

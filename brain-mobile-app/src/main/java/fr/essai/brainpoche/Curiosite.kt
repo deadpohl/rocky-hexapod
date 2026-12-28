@@ -37,7 +37,7 @@ class Curiosite {
     /** Rien de neuf devant : un coup d'œil d'un côté, puis de l'autre la fois suivante. */
     fun ailleurs(): Ordre { cote = !cote; deLuiMeme = true; return if (cote) Ordre.VERS_GAUCHE else Ordre.VERS_DROITE }
 
-    fun demande() = DEMANDE + if (remarques.isEmpty()) "" else " Tu as déjà dit : ${remarques.joinToString(" ") { "« $it »" }} Parle d'une autre chose, sans te répéter."
+    fun demande(gens: List<String> = emptyList()) = DEMANDE + (if (gens.isEmpty()) "" else " Tu connais la personne sur l'image, c'est ${gens.joinToString(" et ")} : donne son prénom.") + if (remarques.isEmpty()) "" else " Tu as déjà dit : ${remarques.joinToString(" ") { "« $it »" }} Parle d'une autre chose, sans te répéter."
 
     /** Note ce qu'il a vu. Vrai s'il peut en parler : pas plus d'une remarque par minute. */
     fun note(texte: String, maintenant: Long): Boolean {
@@ -49,6 +49,29 @@ class Curiosite {
         if (deja || maintenant - parle < REMARQUE_MS) return false
         parle = maintenant
         return true
+    }
+
+    /** Le modèle recopie parfois ce qu'il a déjà dit : on enlève ces phrases-là. */
+    fun neuf(texte: String): String = texte.trim().split(Regex("(?<=[.!?])\\s+")).filter { p -> remarques.none { simplifie(p) in simplifie(it) } }.joinToString(" ")
+
+    // -------- l'exploration
+
+    private val visites = ArrayDeque<String>()
+    private var sortie = -SORTIE_MS
+
+    fun peutSortir(maintenant: Long) = maintenant - sortie >= SORTIE_MS
+    fun sort(maintenant: Long) { sortie = maintenant; deLuiMeme = true }
+    /** Fin d'une sortie : on laisse passer un moment avant la suivante. */
+    fun rentre(maintenant: Long) { sortie = maintenant; prochain = maintenant + REGARD_MS }
+
+    /** « Je vois une petite sphère jaune au centre... » -> « petite sphère jaune », si cela vaut le voyage. */
+    fun cible(texte: String): String? {
+        val o = CIBLE.find(texte.replace('’', '\''))?.groupValues?.get(1)?.trim()?.lowercase() ?: return null
+        val simple = simplifie(o)
+        if (PAS_LA.containsMatchIn(simple) || simple.split(" ").size > 5 || simple in visites) return null
+        visites += simple
+        if (visites.size > 4) visites.removeFirst()
+        return o
     }
 
     private val salues = HashMap<String, Long>()
@@ -74,6 +97,9 @@ class Curiosite {
         const val REGARD_MS = 20_000L
         const val POSE_MS = 1000L
         const val REMARQUE_MS = 60_000L
+        const val SORTIE_MS = 45_000L
+        private val CIBLE = Regex("^(?:Tiens ! )?Je vois (?:(?:un|une|le|la|des|deux) |l')(.+?)(?= (?:qui|que|au|aux|à|avec|sur|sous|dans|devant|derrière|près|posée?s?|contre|en face|et) |[,.!?;]|$)")
+        private val PAS_LA = Regex("\\b(?:murs?|sol|plafond|patte|bras|robot|metal|metallique|mecanique|structure|surface|piece|image|homme|femme|personne|humain|visage|garcon|fille|enfant|gris|beige|noire?s?|ecran|fenetre)")
         const val QUI_MS = 180_000L
         const val QUI = "Qui est-ce ?"
         const val OUBLI_MS = 600_000L

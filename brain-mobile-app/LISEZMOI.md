@@ -55,7 +55,17 @@ moyenne (six images), pour environ 50 J par échange.
 « Plus », puis « Curiosité » (éteinte au départ) : il regarde de lui-même après un déplacement, puis toutes les vingt secondes.
 L'image est d'abord comparée aux six dernières, sans le modèle, qui ne sert que si elle est nouvelle. Quand rien n'a changé et
 qu'il a la main, il tourne la tête d'un côté puis de l'autre, sans quitter sa place. Il s'en souvient pour la question suivante et
-en parle au plus une fois par minute. Dix minutes sans lui parler l'endorment, au lieu de deux.
+en parle au plus une fois par minute. 
+« Il explore », dans le même menu, ajoute les déplacements : quand il a la main et que le téléphone est sous 36 °C, il va voir de près un
+objet qu'il vient de remarquer, au plus toutes les 45 secondes, ou se tourne s'il n'y a rien de neuf. **Au sol seulement, sous
+surveillance** : il ne voit ni les marches ni les petits obstacles.
+Dix minutes sans lui parler l'endorment, au lieu de deux.
+
+## Les distances
+
+Sans capteur, il estime la distance d'un objet d'après l'endroit où il touche le sol dans l'image : à un quart près environ dans le
+simulateur. Le robot prévoit un capteur en option (VL53L1X, `tof_mm` dans le protocole) : s'il est là, l'app s'en sert droit devant, et
+le robot s'arrête de lui-même à 25 cm. Pour l'essayer : `python sim/extended/run.py --lan --tof`. « À quelle distance es-tu ? » donne la mesure.
 
 ## Ce qu'il retient
 

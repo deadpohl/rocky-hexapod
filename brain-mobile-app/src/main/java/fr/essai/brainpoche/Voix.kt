@@ -26,6 +26,9 @@ enum class Choix(val nom: String, val timbre: String, val calme: String? = null)
     ROCKY("Rocky d'origine", "rocky"),
     JEUNE("Estelle jeune", "estelle_jeune"),
     POSEE("Posée", "posee"),
+    // La voix d'une personne qui a donné son accord : elle n'est pas dans le dépôt
+    PAYSAN_D1("Paysan dauphinois 1", "dauphinois_1", "dauphinois_calme"),
+    PAYSAN_D2("Paysan dauphinois 2", "dauphinois_2", "dauphinois_calme"),
     PAYSAN_1("Paysan énervé 1", "paysan_1", "paysan_1_calme"),
     PAYSAN_2("Paysan énervé 2", "paysan_2", "paysan_2_calme"),
     PAYSAN_3("Paysan furieux 1", "paysan_3", "paysan_1_calme"),

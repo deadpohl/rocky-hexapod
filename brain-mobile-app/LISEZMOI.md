@@ -164,6 +164,7 @@ Le gros bouton dit pourquoi l'app est en pause. Les gestes du robot restent util
 | Voix | [Pocket TTS français](https://huggingface.co/kyutai/pocket-tts) de Kyutai, export ONNX de [stephvax](https://huggingface.co/stephvax/pocket-tts-onnx) | CC BY 4.0 |
 | Timbres « Estelle jeune » (rendue plus aiguë) et « Posée » | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) | Estelle : CC0 ; Posée : CC BY 4.0 (CML-TTS) |
 | Timbres « Paysan énervé » et « Paysan furieux » | deux voix d'homme de Savoie et de Haute-Savoie, dans [Common Voice 22](https://huggingface.co/datasets/fsicoli/common_voice_22_0) ; rendues plus hautes, plus rapides et plus tendues par `outils/voix-enervees.py` | CC0 |
+| Timbres « Paysan dauphinois » | imitation enregistrée par une personne qui a donné son accord. Ils ne sont pas dans le dépôt ; sans eux, l'app se construit avec les autres voix | privé |
 | Timbre « Rocky d'origine » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Il n'est pas dans le dépôt ; sans lui, l'app se construit avec les deux autres voix | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |
 | Lien avec le robot | OkHttp 4.12 | Apache 2.0 |
 | Calculs simples | `Calcul.kt` : le modèle se trompe sur 7 fois 8 | |

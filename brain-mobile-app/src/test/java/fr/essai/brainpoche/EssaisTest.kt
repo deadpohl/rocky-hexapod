@@ -261,6 +261,7 @@ class EssaisTest {
         assertEquals("Bon, bon, je cherche.", p.dit("D'accord, je cherche.")); assertEquals("D'accord, je cherche.", Caractere.ROCKY.dit("D'accord, je cherche.")); assertEquals("Rome.", p.dit("Rome."))
         assertTrue(p.apaise("Regarde la rose dans le vase")); assertTrue(!p.apaise("Va vers le ballon rose clair")); assertTrue(!Caractere.ROCKY.apaise("Une fleur"))
         assertTrue("exacte" in p.rappel("Combien de pattes a une araignée ?")); assertTrue("fleurs" in p.rappel("C'est quoi ta fleur préférée ?")); assertEquals("", p.rappel("Pourquoi tu râles ?")); assertEquals("", Caractere.ROCKY.rappel("Pourquoi le ciel est bleu ?"))
+        for (q in listOf("J'ai mal au ventre, je prends quoi ?", "Je me suis coupé", "Je peux prendre un médicament ?")) assertTrue(q, "adulte" in p.rappel(q)); assertTrue("adulte" !in p.rappel("J'ai mangé une pomme"))
         assertEquals("Ah ben, la baleine !", p.propre("Mon avis de paysan : ah ben, la baleine !")); assertEquals("Sinon c'est la pagaille !", p.propre("Sinon c'est la merde !")); assertEquals("", p.propre("Quel con !")); assertEquals("Un cornichon, hein !", p.propre("Un cornichon, hein !"))
         for (o in listOf(Ordre.LEVE, Ordre.COUCHE, Ordre.DANSE, Ordre.TOUR, Ordre.SALUE)) assertTrue(o.name, p.dit(o.dit) != o.dit)
         for (g in Jouer.entries) assertTrue(p.jeu(g).isNotEmpty())

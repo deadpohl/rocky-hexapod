@@ -28,6 +28,8 @@ enum class Caractere(val nom: String, val fichier: String, val sensible: Boolean
     /** À glisser au modèle avec la question. Tout à sa colère, il répondrait n'importe quoi : on lui rappelle de répondre juste. */
     fun rappel(question: String): String = when {
         this != PAYSAN -> ""
+        // Il conseillerait une tisane : pour la santé, un adulte, rien d'autre
+        SANTE.containsMatchIn(simplifie(question)) -> "C'est sérieux. Ne râle pas, ne conseille aucune plante ni aucun remède : dis gentiment d'aller tout de suite le dire à un adulte"
         apaise(question) -> "Tu adores les fleurs, elles t'apaisent : parle tout doucement, avec tendresse, sans crier ni râler"
         SAVOIR.containsMatchIn(simplifie(question)) -> "Réfléchis et donne la réponse exacte d'abord"
         else -> ""
@@ -46,6 +48,7 @@ enum class Caractere(val nom: String, val fichier: String, val sensible: Boolean
     private companion object {
         val FLEURS = Regex("\\b(?:fleurs?|roses?|tulipes?|marguerites?|coquelicots?|violettes?|tournesols?|muguet|lavande|paquerettes?|jonquilles?|pissenlits?|bouquets?)\\b(?! (?:clair|fonce|vif|bonbon))")
         val SAVOIR = Regex("\\b(?:pourquoi|combien|c est quoi|qu est ce que? (?:c est|que)|quel(?:le)?s?|qui (?:est|a|etait)|comment|ou (?:est|se trouve)|d ou (?:vient|viennent))\\b(?!.*\\b(?:tu|toi|bobby)\\b)")
+        val SANTE = Regex("\\b(?:j ai|il a|elle a|on a) (?:tres |trop |un peu |vraiment )?(?:mal|de la fievre|vomi|envie de vomir|saigne|avale)\\b|\\bje (?:suis (?:tres |un peu )?malade|saigne|me suis (?:fait mal|coupee?|brulee?))\\b|\\b(?:medicaments?|sirop|cachets?)\\b")
         val ETIQUETTE = Regex("(?i)^(?:et |mais )?(?:(?:mon |ton )?avis(?: de paysan)?|réponse(?: exacte)?|paysan) ?[:?!] ?|^la réponse exacte est que ")
         val GROS_MOTS = Regex("\\b(?:merd\\w*|putain|con(?:ne|s|nes|nard\\w*)?|chier|chiant\\w*|salop\\w*|encul\\w*|bordel|cul|foutre)\\b")
         val TOUTES_FAITES: Map<String, String> = mapOf(

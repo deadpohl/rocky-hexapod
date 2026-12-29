@@ -22,10 +22,32 @@ enum class Caractere(val nom: String, val fichier: String, val sensible: Boolean
         else -> coeur.aide + ". Ne râle pas contre lui"
     }
 
+    /** Les fleurs l'apaisent : il baisse la voix. */
+    fun apaise(question: String) = this == PAYSAN && FLEURS.containsMatchIn(simplifie(question))
+
+    /** À glisser au modèle avec la question. Tout à sa colère, il répondrait n'importe quoi : on lui rappelle de répondre juste. */
+    fun rappel(question: String): String = when {
+        this != PAYSAN -> ""
+        apaise(question) -> "Tu adores les fleurs, elles t'apaisent : parle tout doucement, avec tendresse, sans crier ni râler"
+        SAVOIR.containsMatchIn(simplifie(question)) -> "Réfléchis et donne la réponse exacte d'abord"
+        else -> ""
+    }
+
+    /** Ce que le modèle écrit de travers : une étiquette avant son avis, ou un gros mot. Vide si la phrase ne peut pas être dite. */
+    fun propre(phrase: String): String {
+        if (this != PAYSAN) return phrase
+        val p = phrase.replace(ETIQUETTE, "").replace(Regex("(?i)c'est la merde"), "c'est la pagaille").replace(Regex("(?i)\\bmerde"), "zut").trim()
+        return if (GROS_MOTS.containsMatchIn(simplifie(p))) "" else p.replaceFirstChar { it.uppercase() }
+    }
+
     /** Comment il parle de ce qu'il voit, tout seul. */
     fun regard(demande: String) = if (this != PAYSAN) demande else demande.replace("petit robot extraterrestre curieux", "vieux paysan bourru et drôle, qui râle un peu sur tout, sans gros mots")
 
     private companion object {
+        val FLEURS = Regex("\\b(?:fleurs?|roses?|tulipes?|marguerites?|coquelicots?|violettes?|tournesols?|muguet|lavande|paquerettes?|jonquilles?|pissenlits?|bouquets?)\\b(?! (?:clair|fonce|vif|bonbon))")
+        val SAVOIR = Regex("\\b(?:pourquoi|combien|c est quoi|qu est ce que? (?:c est|que)|quel(?:le)?s?|qui (?:est|a|etait)|comment|ou (?:est|se trouve)|d ou (?:vient|viennent))\\b(?!.*\\b(?:tu|toi|bobby)\\b)")
+        val ETIQUETTE = Regex("(?i)^(?:et |mais )?(?:(?:mon |ton )?avis(?: de paysan)?|réponse(?: exacte)?|paysan) ?[:?!] ?|^la réponse exacte est que ")
+        val GROS_MOTS = Regex("\\b(?:merd\\w*|putain|con(?:ne|s|nes|nard\\w*)?|chier|chiant\\w*|salop\\w*|encul\\w*|bordel|cul|foutre)\\b")
         val TOUTES_FAITES: Map<String, String> = mapOf(
             "D'accord, je cherche." to "Bon, bon, je cherche.",
             "Je le vois, j'y vais !" to "Ah ben le voilà ! J'y vais, j'y vais.",

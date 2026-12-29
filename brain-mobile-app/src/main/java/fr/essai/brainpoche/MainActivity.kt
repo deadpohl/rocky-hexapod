@@ -524,6 +524,7 @@ class MainActivity : Activity() {
             }
             // Il réagit d'abord sans mots : un petit air, un regard, un geste
             val coeur = if (caractere.sensible && direct == null) Coeur.lis(question) else null
+            v.doucement = caractere.apaise(question) || (coeur != null && coeur != Coeur.JOIE)
             if (coeur != null && t == tour) {
                 robot.expression = coeur.oeil
                 robot.humeur("speaking") { v.niveau() }
@@ -551,14 +552,16 @@ class MainActivity : Activity() {
                 sansExclamer++
                 val dites = mutableListOf<String>()
                 fun ditVrai(phrase: String) { dites += phrase; parle(phrase) }
-                val phrases = Phrases {
+                val phrases = Phrases { brute ->
+                    val it = caractere.propre(brute)
+                    if (it.isEmpty()) return@Phrases
                     if (!Plans.pretend(it)) {
                         val (phrase, exclame) = Plans.calme(it, sansExclamer >= CALME)
                         if (exclame) sansExclamer = 0
                         if (phrase.isNotEmpty()) ditVrai(phrase)
                     } else if (!promesse && fait.isEmpty()) { promesse = true; ditVrai(Plans.PAS_BOUGE) }
                 }
-                val r = c.repond(question, listOf(coeur?.let { caractere.aide(it) } ?: "", rappel, memoire.utile(question), jeu.raconte(question, SystemClock.elapsedRealtime()), if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null && Curiosite.concerne(question)) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
+                val r = c.repond(question, listOf(coeur?.let { caractere.aide(it) } ?: caractere.rappel(question), rappel, memoire.utile(question), jeu.raconte(question, SystemClock.elapsedRealtime()), if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null && Curiosite.concerne(question)) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
                     dernier = SystemClock.elapsedRealtime()
                     if (morceaux++ == 0) premier = dernier
                     if (t == tour) phrases.ajoute(m)

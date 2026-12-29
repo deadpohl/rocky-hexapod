@@ -25,7 +25,10 @@ import kotlin.math.abs
 enum class Choix(val nom: String, val timbre: String) {
     ROCKY("Rocky d'origine", "rocky"),
     JEUNE("Estelle jeune", "estelle_jeune"),
-    POSEE("Posée", "posee");
+    POSEE("Posée", "posee"),
+    PAYSAN_1("Vieux paysan 1", "paysan_1"),
+    PAYSAN_2("Vieux paysan 2", "paysan_2"),
+    PAYSAN_3("Vieux paysan 3", "paysan_3");
 
     companion object {
         /** Celles que cette construction contient : le timbre de Rocky n'est pas dans le dépôt. */

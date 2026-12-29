@@ -76,9 +76,8 @@ class Jeu(private val hasard: kotlin.random.Random = kotlin.random.Random) {
 
     /** Un mot de temps en temps, le plus souvent rien. */
     fun mot(geste: Jouer): String? = if (hasard.nextInt(3) == 0) dit(geste) else null
-    /** Parle-t-il comme un ingénieur d'Erid ? */
-    @Volatile var rocky = true
-    fun dit(geste: Jouer) = (if (rocky) geste.rocky else geste.mots).random(hasard)
+    @Volatile var caractere = Caractere.ROCKY
+    fun dit(geste: Jouer) = caractere.jeu(geste).random(hasard)
     fun parle() = hasard.nextInt(3) == 0
 
     /** Il ne voit que ses pattes : il s'en rend compte, et le dit une fois sur quatre. */

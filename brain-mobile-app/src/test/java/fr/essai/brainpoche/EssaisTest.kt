@@ -256,6 +256,16 @@ class EssaisTest {
         val j = Jeu(); j.commence("ballon jaune", "il roule", 0); assertTrue("pas encore touché" in j.enChemin("Tu peux me décrire ce que tu fais.", 10)!!); assertNull(j.enChemin("Quel âge as-tu ?", 10)); j.note(Jouer.TOUCHE); assertNull(j.enChemin("Qu'est-ce que tu fais ?", 10))
     }
 
+    @Test fun paysan() {
+        val p = Caractere.PAYSAN
+        assertEquals("Bon, bon, je cherche.", p.dit("D'accord, je cherche.")); assertEquals("D'accord, je cherche.", Caractere.ROCKY.dit("D'accord, je cherche.")); assertEquals("Rome.", p.dit("Rome."))
+        for (o in listOf(Ordre.LEVE, Ordre.COUCHE, Ordre.DANSE, Ordre.TOUR, Ordre.SALUE)) assertTrue(o.name, p.dit(o.dit) != o.dit)
+        for (g in Jouer.entries) assertTrue(p.jeu(g).isNotEmpty())
+        for (c in Coeur.entries) assertTrue(c.name, "Erid" !in p.aide(c)); assertTrue("Erid" in Caractere.ROCKY.aide(Coeur.NOIR))
+        for (d in listOf(Curiosite.DEMANDE, Jeu.DEMANDE)) assertTrue("paysan" in p.regard(d) && "extraterrestre" !in p.regard(d))
+        for (c in Caractere.entries) java.io.File("src/main/assets/${c.fichier}").readText().split("---\n").let { t -> assertTrue(t[0].length > 300); if (c.sensible) assertTrue(t[1].trim().lines().all { l -> l.split(" | ").size == 2 }) }
+    }
+
     @Test fun musique() {
         assertEquals(Notes.MUSIQUE_DOUCE, Musique.lis("Shoukie fait moi une musique douce"))
         for (p in listOf("Shoukie, tu peux me faire des notes de musique et", "Une musique tous.", "Chante-moi une chanson", "Joue une musique rapide", "Je veux une autre musique")) assertTrue(p, Musique.lis(p) != null)

@@ -127,7 +127,11 @@ personne pris pour un autre. Ce sont des adultes : les enfants et les frères et
 
 ## Son caractère
 
-Deux au choix, dans « Plus », « Caractère » :
+Trois au choix, dans « Plus », « Caractère » :
+- **Le paysan bourru** : `caractere-paysan.txt`, écrit comme celui de Rocky. Il râle sur tout, défend ses choux, se méfie de l'aspirateur, et
+  redevient doux quand on est triste. Dans l'esprit des paysans de comédie comme Guethenoc, dans « Kaamelott » ; aucune réplique n'est reprise,
+  et ses voix n'imitent aucun acteur. Pas de gros mots : l'app s'adresse aussi au jeune public. Ses phrases toutes faites sont dans `Caractere.kt`.
+  Le choisir met aussi la voix « Vieux paysan 1 », qui se change ensuite.
 - **Rocky, l'ingénieur d'Erid** (au départ), d'après le personnage du roman « Projet Dernière Chance » d'Andy Weir : `caractere-rocky.txt`. Au-dessus
   de la ligne `---`, qui il est ; en dessous, des échanges à imiter (« question | réponse »), donnés au modèle comme déjà vécus. Le petit modèle les
   suit bien mieux que des règles. Textes écrits pour cette app.
@@ -159,6 +163,7 @@ Le gros bouton dit pourquoi l'app est en pause. Les gestes du robot restent util
 | Écoute | Kroko français, avec sherpa-onnx 1.13.8 (Apache 2.0) | voir https://huggingface.co/Banafo/Kroko-ASR |
 | Voix | [Pocket TTS français](https://huggingface.co/kyutai/pocket-tts) de Kyutai, export ONNX de [stephvax](https://huggingface.co/stephvax/pocket-tts-onnx) | CC BY 4.0 |
 | Timbres « Estelle jeune » (rendue plus aiguë) et « Posée » | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) | Estelle : CC0 ; Posée : CC BY 4.0 (CML-TTS) |
+| Timbres « Vieux paysan » 1, 2 et 3 | trois lecteurs de CML-TTS (4193, 9834, 5790), dans [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) ; les deux derniers rendus plus graves | CC BY 4.0 |
 | Timbre « Rocky d'origine » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Il n'est pas dans le dépôt ; sans lui, l'app se construit avec les deux autres voix | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |
 | Lien avec le robot | OkHttp 4.12 | Apache 2.0 |
 | Calculs simples | `Calcul.kt` : le modèle se trompe sur 7 fois 8 | |

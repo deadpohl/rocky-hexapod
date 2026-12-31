@@ -34,7 +34,6 @@ class MainActivity : Activity() {
     private val ecran = Handler(Looper.getMainLooper())
     private lateinit var gardien: Gardien
     private lateinit var modele: Modele
-    private lateinit var choix: Choix
     private lateinit var robot: Robot
     private lateinit var memoire: Memoire
     private lateinit var empreintes: Empreintes
@@ -83,8 +82,6 @@ class MainActivity : Activity() {
         memoire = Memoire(File(filesDir, "memoire.json"))
         empreintes = Empreintes(File(filesDir, "visages.json"))
         bilan.append("${Build.MODEL}, Android ${Build.VERSION.RELEASE}, processeur 4 fils\n")
-        val voix = Choix.presentes(assets)
-        choix = voix.firstOrNull { it.name == reglages.getString("voix", null) } ?: voix.firstOrNull() ?: Choix.JEUNE
         sonRobot = reglages.getBoolean("son_robot", true)
         curieux = reglages.getBoolean("curieux", false)
         microRobot = reglages.getBoolean("micro_robot", false)
@@ -220,14 +217,13 @@ class MainActivity : Activity() {
         message = ""
         dernierUsage = SystemClock.elapsedRealtime()
         val t = tour
-        val choisie = choix
         travail.execute {
             try {
                 if (t != tour) return@execute
                 val mesure = gardien.Mesure()
                 try {
                     if (oreille == null) oreille = Oreille(assets)
-                    if (voix == null) voix = Voix(applicationContext, choisie, sonVers)
+                    if (voix == null) voix = Voix(applicationContext, sonVers)
                     if (visages == null) visages = ouvreVisages()
                     if (cerveau == null) {
                         val (base, exemples) = assets.open("caractere-rocky.txt").bufferedReader().use { it.readText() }.split("---\n").let { p ->
@@ -265,37 +261,6 @@ class MainActivity : Activity() {
                 phase = if (cerveau == null) Phase.DORT else Phase.PRET
             }
             montre()
-        }
-    }
-
-    // ------------------------------------------------------------ la voix
-
-    private fun changeVoix(nouvelle: Choix) {
-        if (phase != Phase.PRET && phase != Phase.DORT) return   // l'état a pu changer pendant le choix
-        choix = nouvelle
-        reglages.edit().putString("voix", nouvelle.name).apply()
-        bilan.append("voix : ${nouvelle.nom}\n")
-        if (phase == Phase.DORT) { montre(); return }   // elle servira au prochain réveil
-        phase = Phase.REVEIL
-        montre()
-        val t = tour
-        travail.execute {
-            try {
-                if (t != tour) return@execute
-                voix?.let { voix = null; it.close() }
-                val v = Voix(applicationContext, nouvelle, sonVers)
-                voix = v
-                v.commence()
-                v.dis("Bonjour ! Voilà ma nouvelle voix. Est-ce qu'elle te plaît ?")
-                v.attends()
-                runOnUiThread {
-                    if (t == tour) { phase = Phase.PRET; dernierUsage = SystemClock.elapsedRealtime() }
-                    montre()
-                }
-            } catch (e: Throwable) {
-                libere()
-                panne("La voix n'a pas pu changer", e, t)
-            }
         }
     }
 
@@ -527,7 +492,7 @@ class MainActivity : Activity() {
             val vitesse = if (dernier > premier) (morceaux - 1) * 1000.0 / (dernier - premier) else 0.0
             val chaleur = gardien.etat().temperature
             runOnUiThread {
-                bilan.append("[${choix.nom}]${if (entendu != null) "[micro]" else ""} %s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
+                bilan.append("${if (entendu != null) "[micro] " else ""}%s | premier son %.1f s | %s | %.0f s, %.0f J (%.2f %% de batterie) | %.1f °C%s\n".format(
                     question + (if (traduit) " (traduit)" else "") + " → $reponse" + (if (trajet.isEmpty()) "" else " {${trajet}}"), son, if (ordre != null || (plan != null && direct != null)) "ordre" else if (direct != null) "calcul" else "%.1f jetons/s".format(vitesse) + if (image != null) " | image, réponse en %.1f s".format((premier - relache) / 1000.0) else "",
                     secondes, joules, 100 * joules / Gardien.BATTERIE_JOULES, chaleur, if (t != tour) " | coupé" else ""))
             }
@@ -1031,8 +996,6 @@ class MainActivity : Activity() {
             message = "Bilan copié. Collez-le où vous voulez."; montre()
         }
         override fun jauges() = jauges
-        override val voix get() = Choix.presentes(assets)
-        override var voixChoisie get() = choix; set(v) { if (v != choix) changeVoix(v) }
         override var curiosite get() = if (explore) 2 else if (curieux) 1 else 0
             set(v) {
                 curieux = v > 0; explore = v == 2

@@ -21,7 +21,7 @@ La batterie est passée de 31,8 à 35,1 °C. Mémoire : 2,1 Go. Pas encore essay
 Le premier réveil est plus long : un fichier de travail (0,8 Go) est préparé, une seule fois.
 Permissions : le micro (au premier appui) et internet (pour ce téléchargement). Désinstaller l'app efface tout.
 
-« Options », puis « Voix » change la voix. Les nombres sont écrits en lettres avant d'être lus (`Lettres.kt`).
+Il parle avec la voix d'origine de Rocky. Les nombres sont écrits en lettres avant d'être lus (`Lettres.kt`).
 
 ## Le relier au robot ou au simulateur
 
@@ -40,7 +40,7 @@ Permissions : le micro (au premier appui) et internet (pour ce téléchargement)
 - **Couché** : une manette (marcher et tourner) ou deux (marcher dans toutes les directions, tourner), au choix dans les options.
 - **« Œil »** cache tout le reste : toucher l'écran lui parle.
 - **L'effet hologramme** suit l'inclinaison du téléphone, comme si l'œil était au fond d'un tube.
-- **« Options »** réunit la voix, la manette, les expressions à essayer, la curiosité, le micro et le son du robot, ce qu'il retient et le bilan. Tout en bas, « Qui m'a fabriqué ? » ouvre
+- **« Options »** réunit la manette, les expressions à essayer, la curiosité, le micro et le son du robot, ce qu'il retient et le bilan. Tout en bas, « Qui m'a fabriqué ? » ouvre
   les crédits (`Credits.kt`) ; il répond aussi quand on le lui demande à voix haute.
 
 Les gestes se lancent par le bouton « Gestes », même sans réveiller le modèle, ou à la voix : « danse », « tourne à gauche », « dis
@@ -171,8 +171,8 @@ Le gros bouton dit pourquoi l'app est en pause. Les gestes du robot restent util
 | Réflexion | Gemma 4 E2B, avec LiteRT-LM 0.21.0, sur le processeur | Apache 2.0 |
 | Écoute | Kroko français, avec sherpa-onnx 1.13.8 (Apache 2.0) | voir https://huggingface.co/Banafo/Kroko-ASR |
 | Voix | [Pocket TTS français](https://huggingface.co/kyutai/pocket-tts) de Kyutai, export ONNX de [stephvax](https://huggingface.co/stephvax/pocket-tts-onnx) | CC BY 4.0 |
-| Timbres « Estelle jeune » (rendue plus aiguë) et « Posée » | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) | Estelle : CC0 ; Posée : CC BY 4.0 (CML-TTS) |
-| Timbre « Rocky d'origine » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Il n'est pas dans le dépôt ; sans lui, l'app se construit avec les deux autres voix | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |
+| Timbre de remplacement, « Estelle jeune » (rendue plus aiguë) | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) | CC0 |
+| Timbre « Rocky d'origine » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Il n'est pas dans le dépôt ; sans lui, l'app se construit avec le timbre de remplacement | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |
 | Lien avec le robot | OkHttp 4.12 | Apache 2.0 |
 | Calculs simples | `Calcul.kt` : le modèle se trompe sur 7 fois 8 | |
 

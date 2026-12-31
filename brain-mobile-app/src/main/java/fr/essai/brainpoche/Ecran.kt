@@ -50,8 +50,7 @@ class Ecran(private val a: Activity, private val robot: Robot, private val fais:
         fun conduis(cote: Float, avant: Float, tourne: Float)
         fun leve(); fun stop(); fun coupeMoteurs(); fun geste(o: Ordre)
         fun relier(); fun chercher(); fun souvenirs(); fun bilan(); fun jauges(): String; fun rafraichis()
-        val voix: List<Choix>
-        var voixChoisie: Choix; var curiosite: Int; var microDuRobot: Boolean; var sonDuRobot: Boolean
+        var curiosite: Int; var microDuRobot: Boolean; var sonDuRobot: Boolean
         fun reglage(nom: String, defaut: Int): Int; fun regle(nom: String, valeur: Int)
     }
     data class Vue(val parler: String, val parlerActif: Boolean, val ecoute: Boolean, val parlerDirect: Boolean, val info: String, val robot: String, val alerte: String,
@@ -326,7 +325,6 @@ class Ecran(private val a: Activity, private val robot: Robot, private val fais:
     } }
 
     private fun options() = ouvre { colonne("Options") {
-        choix("Voix", fais.voix.map { it.nom to it }, fais.voixChoisie) { fais.voixChoisie = it }
         choix("Manette", listOf("Une seule" to 1, "Deux : marcher et tourner" to 2), fais.reglage("manettes", 2)) { fais.regle("manettes", it); construit() }
         choix("Essayer une expression", OeilLibre.NOMS.map { (code, nom) -> nom to code }, robot.forcee ?: "") { robot.forcee = if (robot.forcee == it) null else it }
         note("Le robot relié la montre aussi. Fermer ce panneau lui rend son regard.")

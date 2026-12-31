@@ -58,7 +58,7 @@ class EcranTest {
     }
 
     @Test fun credits() {
-        ouvre(); touche("Options"); image("options"); for (n in listOf("Caractère", "Effet hologramme")) assertNull(n, trouve(n)); assertNotNull(trouve("Manette"))
+        ouvre(); touche("Options"); image("options"); for (n in listOf("Voix", "Caractère", "Effet hologramme")) assertNull(n, trouve(n)); assertNotNull(trouve("Manette"))
         touche(Credits.TITRE); image("credits"); assertEquals(2, vues().filterIsInstance<VueOeil>().count())
         touche("Voir la liste : Claude, Gemma, Kyutai, Kroko…"); assertNotNull(trouve(Credits.OUTILS[0])); image("credits-outils")
         touche("Instagram @fabien.bizot")

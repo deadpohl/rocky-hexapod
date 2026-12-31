@@ -1,6 +1,6 @@
 #!/bin/sh
-# Prépare les timbres de référence des voix Kyutai : 12 s de son, plus aiguës pour les voix jeunes. Il faut ffmpeg.
-# Enregistrements : https://huggingface.co/kyutai/tts-voices (Estelle : CC0 ; cml-tts/fr : CC BY 4.0, jeu CML-TTS).
+# Prépare le timbre de remplacement (Estelle) : 12 s de son, plus aigu. Il faut ffmpeg.
+# Enregistrements : https://huggingface.co/kyutai/tts-voices (Estelle : CC0).
 set -e
 C=$1
 T=$(mktemp -d)
@@ -11,6 +11,4 @@ timbre() {
 }
 E=unmute-prod-website/developpeuse-3.wav
 timbre $E 1.15 estelle_jeune
-L=cml-tts/fr
-timbre $L/577_394_000070-0001_enhanced.wav 1.0001 posee
 rm -r "$T"

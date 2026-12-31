@@ -1,7 +1,6 @@
 package fr.essai.brainpoche
 
 import android.content.Context
-import android.content.res.AssetManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -20,21 +19,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
-
-/** Les voix proposées ; timbre : l'enregistrement que le modèle imite. */
-enum class Choix(val nom: String, val timbre: String) {
-    ROCKY("Rocky d'origine", "rocky"),
-    JEUNE("Estelle jeune", "estelle_jeune"),
-    POSEE("Posée", "posee");
-
-    companion object {
-        /** Celles que cette construction contient : le timbre de Rocky n'est pas dans le dépôt. */
-        fun presentes(assets: AssetManager): List<Choix> {
-            val timbres = assets.list("voixk/timbres").orEmpty().toSet()
-            return entries.filter { "${it.timbre}.pcm" in timbres }
-        }
-    }
-}
 
 /** Le haut-parleur du téléphone. */
 class SortieTelephone(private val taux: Int) : Sortie {
@@ -85,8 +69,9 @@ class SortieTelephone(private val taux: Int) : Sortie {
  * La voix (Pocket TTS de Kyutai) : une phrase est préparée pendant que la précédente se dit.
  * robot : l'adresse où envoyer le son, ou null pour le téléphone.
  */
-class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : AutoCloseable {
-    private val timbre = lisTimbre(contexte, choix.timbre)
+class Voix(contexte: Context, private val robot: () -> String?) : AutoCloseable {
+    // La voix d'origine de Rocky n'est pas dans le dépôt : sans elle, l'app construite prend celle d'Estelle
+    private val timbre = lisTimbre(contexte, if ("rocky.pcm" in contexte.assets.list("voixk/timbres").orEmpty()) "rocky" else "estelle_jeune")
     private val synthese = OfflineTts(contexte.assets, OfflineTtsConfig(model = OfflineTtsModelConfig(
         pocket = OfflineTtsPocketModelConfig(
             lmFlow = "voixk/flux.onnx",

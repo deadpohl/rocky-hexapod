@@ -70,7 +70,7 @@ class SortieTelephone(private val taux: Int) : Sortie {
  * robot : l'adresse où envoyer le son, ou null pour le téléphone.
  */
 class Voix(contexte: Context, private val robot: () -> String?) : AutoCloseable {
-    // La voix d'origine de Rocky n'est pas dans le dépôt : sans elle, l'app construite prend celle d'Estelle
+    // Sans la voix d'origine de Rocky (non commerciale, voir rocky-licence.txt), l'app prend celle d'Estelle
     private val timbre = lisTimbre(contexte, if ("rocky.pcm" in contexte.assets.list("voixk/timbres").orEmpty()) "rocky" else "estelle_jeune")
     private val synthese = OfflineTts(contexte.assets, OfflineTtsConfig(model = OfflineTtsModelConfig(
         pocket = OfflineTtsPocketModelConfig(

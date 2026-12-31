@@ -1,0 +1,5 @@
+rocky.pcm : neuf secondes de voix de synthèse, faites avec le modèle XTTS-v2 de Coqui et sa voix fournie « Adde Michal », celle que le Brain de Rocky utilise.
+Son brut, 24 kHz, mono, 16 bits.
+
+Licence : Coqui Public Model License 1.0.0, usage non commercial seulement, pour le modèle et pour ce qu'il produit.
+Texte : https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt (à l'origine https://coqui.ai/cpml.txt)

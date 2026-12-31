@@ -172,7 +172,7 @@ Le gros bouton dit pourquoi l'app est en pause. Les gestes du robot restent util
 | Écoute | Kroko français, avec sherpa-onnx 1.13.8 (Apache 2.0) | voir https://huggingface.co/Banafo/Kroko-ASR |
 | Voix | [Pocket TTS français](https://huggingface.co/kyutai/pocket-tts) de Kyutai, export ONNX de [stephvax](https://huggingface.co/stephvax/pocket-tts-onnx) | CC BY 4.0 |
 | Timbre de remplacement, « Estelle jeune » (rendue plus aiguë) | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) | CC0 |
-| Timbre « Rocky d'origine » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Il n'est pas dans le dépôt ; sans lui, l'app se construit avec le timbre de remplacement | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |
+| Timbre « Rocky d'origine » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Seul son du dépôt : `src/main/assets/voixk/timbres/rocky.pcm` ; sans lui, l'app se construit avec le timbre de remplacement | [CPML](https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt) : non commercial |
 | Lien avec le robot | OkHttp 4.12 | Apache 2.0 |
 | Calculs simples | `Calcul.kt` : le modèle se trompe sur 7 fois 8 | |
 

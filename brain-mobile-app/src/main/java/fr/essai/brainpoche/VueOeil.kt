@@ -64,8 +64,8 @@ class Inclinaison {
  * Il ne se redessine que s'il bouge : 30 images par seconde au plus.
  */
 class VueOeil(contexte: Context, private val robot: Robot) : View(contexte), SensorEventListener {
-    /** L'effet hologramme : 0 éteint, 1 normal, 2 fort. */
-    var relief = 1; set(v) { field = v; capteur(); invalidate() }
+    /** L'effet hologramme, toujours là ; les essais l'éteignent pour comparer les dessins. */
+    var relief = true; set(v) { field = v; capteur(); invalidate() }
 
     private val libre = OeilLibre()
     private val redessine: () -> Unit = { postInvalidateOnAnimation() }
@@ -85,7 +85,7 @@ class VueOeil(contexte: Context, private val robot: Robot) : View(contexte), Sen
     private val rond = Path()
 
     private fun capteur() {
-        val voulu = relief > 0 && isAttachedToWindow && windowVisibility == VISIBLE
+        val voulu = relief && isAttachedToWindow && windowVisibility == VISIBLE
         if (voulu == ecoute) return
         ecoute = voulu
         if (voulu) capteurs?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)?.let { capteurs.registerListener(this, it, 33_000) }
@@ -117,7 +117,7 @@ class VueOeil(contexte: Context, private val robot: Robot) : View(contexte), Sen
         val la = SystemClock.uptimeMillis()
         val dt = if (avant == 0L) 0.033f else ((la - avant) / 1000f).coerceAtMost(0.1f)
         avant = la
-        val (ox, oy) = if (relief > 0) oeilDeLaPersonne() else 0f to 0f
+        val (ox, oy) = if (relief) oeilDeLaPersonne() else 0f to 0f
         val suivi = robot.oeil
         if (suivi != null) {
             peins(c, width.toFloat(), height.toFloat(), suivi.dessin, suivi.image, ox, oy)
@@ -134,13 +134,13 @@ class VueOeil(contexte: Context, private val robot: Robot) : View(contexte), Sen
         c.drawColor(Color.BLACK)
         if (l <= 0 || h <= 0) return
         val r = min(l, h) / 2 * 0.97f
-        val fond = r * if (relief == 2) 0.42f else 0.22f
+        val fond = r * 0.22f
         val dx = versX * fond; val dy = -versY * fond
         c.save()
         c.translate(l / 2, h / 2)
         rond.rewind(); rond.addCircle(0f, 0f, r, Path.Direction.CW)
         // Le tube au fond duquel est l'écran : ses parois s'éclairent à peine, du côté qu'on découvre
-        if (relief > 0) {
+        if (relief) {
             c.save(); c.clipPath(rond)
             plein.shader = RadialGradient(dx, dy, r * 1.35f, intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0xFF2A2F38.toInt()), floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP)
             c.drawCircle(0f, 0f, r, plein)
@@ -150,7 +150,7 @@ class VueOeil(contexte: Context, private val robot: Robot) : View(contexte), Sen
         c.save()
         c.clipPath(rond)
         val s = r / 120
-        val couches = if (relief > 0 && jpeg == null) COUCHES else 1
+        val couches = if (relief && jpeg == null) COUCHES else 1
         for (n in 0 until couches) {
             // De l'arrière vers l'avant : une matière lumineuse un peu épaisse
             val rang = if (couches == 1) 1f else n / (couches - 1f)

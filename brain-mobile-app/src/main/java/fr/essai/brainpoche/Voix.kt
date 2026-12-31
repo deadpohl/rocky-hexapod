@@ -22,17 +22,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /** Les voix proposées ; timbre : l'enregistrement que le modèle imite. */
-enum class Choix(val nom: String, val timbre: String, val calme: String? = null) {
+enum class Choix(val nom: String, val timbre: String) {
     ROCKY("Rocky d'origine", "rocky"),
     JEUNE("Estelle jeune", "estelle_jeune"),
-    POSEE("Posée", "posee"),
-    // La voix d'une personne qui a donné son accord : elle n'est pas dans le dépôt
-    PAYSAN_D1("Paysan dauphinois 1", "dauphinois_1", "dauphinois_calme"),
-    PAYSAN_D2("Paysan dauphinois 2", "dauphinois_2", "dauphinois_calme"),
-    PAYSAN_1("Paysan énervé 1", "paysan_1", "paysan_1_calme"),
-    PAYSAN_2("Paysan énervé 2", "paysan_2", "paysan_2_calme"),
-    PAYSAN_3("Paysan furieux 1", "paysan_3", "paysan_1_calme"),
-    PAYSAN_4("Paysan furieux 2", "paysan_4", "paysan_2_calme");
+    POSEE("Posée", "posee");
 
     companion object {
         /** Celles que cette construction contient : le timbre de Rocky n'est pas dans le dépôt. */
@@ -94,9 +87,6 @@ class SortieTelephone(private val taux: Int) : Sortie {
  */
 class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : AutoCloseable {
     private val timbre = lisTimbre(contexte, choix.timbre)
-    private val timbreCalme = choix.calme?.let { lisTimbre(contexte, it) } ?: timbre
-    /** Pour consoler, ou devant des fleurs : celui qui crie d'habitude baisse la voix. */
-    @Volatile var doucement = false
     private val synthese = OfflineTts(contexte.assets, OfflineTtsConfig(model = OfflineTtsModelConfig(
         pocket = OfflineTtsPocketModelConfig(
             lmFlow = "voixk/flux.onnx",
@@ -131,7 +121,6 @@ class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : 
     /** Avant chaque réponse : choisit par où elle sortira. */
     fun commence() {
         premierSon = 0
-        doucement = false
         repli = false
         val hote = robot()
         sortie = if (hote == null) telephone else SortieRobot(hote)
@@ -179,7 +168,7 @@ class Voix(contexte: Context, choix: Choix, private val robot: () -> String?) : 
     private fun fabrique(texte: String): GeneratedAudio = synthese.generateWithConfig(
         texte.replace(Regex("[«»“”\"()]"), "").replace('’', '\'').replace(':', ','),
         // La graine fixe garde la même façon de parler d'une phrase à l'autre
-        GenerationConfig(referenceAudio = if (doucement) timbreCalme else timbre, referenceSampleRate = TAUX, numSteps = 1,
+        GenerationConfig(referenceAudio = timbre, referenceSampleRate = TAUX, numSteps = 1,
             extra = mapOf("temperature" to "0.3", "seed" to "1", "max_reference_audio_len" to "12")))
 
     private fun lisTimbre(contexte: Context, nom: String): FloatArray {

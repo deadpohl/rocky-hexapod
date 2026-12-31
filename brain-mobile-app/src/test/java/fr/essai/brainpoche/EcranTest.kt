@@ -51,14 +51,15 @@ class EcranTest {
 
     @Test fun premierLancement() {
         ouvre()
-        image("debout"); touche("Options"); image("debout-options"); touche("Fort"); touche("Content"); touche("Fermer"); assertNull(trouve("Fermer"))
+        image("debout"); touche("Options"); image("debout-options"); touche("Content"); touche("Fermer"); assertNull(trouve("Fermer"))
         tourne(true); image("couche"); touche("Options"); image("couche-options"); touche("Une seule"); touche("Fermer"); image("couche-une-manette")
         touche("Œil"); image("oeil-couche"); tourne(false); image("oeil-debout"); touche("✕")
         c.pause().stop().start().resume().pause().stop().destroy()
     }
 
     @Test fun credits() {
-        ouvre(); touche("Options"); touche(Credits.TITRE); image("credits"); assertEquals(2, vues().filterIsInstance<VueOeil>().count())
+        ouvre(); touche("Options"); image("options"); for (n in listOf("Caractère", "Effet hologramme")) assertNull(n, trouve(n)); assertNotNull(trouve("Manette"))
+        touche(Credits.TITRE); image("credits"); assertEquals(2, vues().filterIsInstance<VueOeil>().count())
         touche("Voir la liste : Claude, Gemma, Kyutai, Kroko…"); assertNotNull(trouve(Credits.OUTILS[0])); image("credits-outils")
         touche("Instagram @fabien.bizot")
         assertEquals("https://www.instagram.com/fabien.bizot/", org.robolectric.Shadows.shadowOf(c.get()).nextStartedActivity.dataString)

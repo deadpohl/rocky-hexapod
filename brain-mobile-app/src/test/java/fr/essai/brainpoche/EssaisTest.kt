@@ -256,18 +256,9 @@ class EssaisTest {
         val j = Jeu(); j.commence("ballon jaune", "il roule", 0); assertTrue("pas encore touché" in j.enChemin("Tu peux me décrire ce que tu fais.", 10)!!); assertNull(j.enChemin("Quel âge as-tu ?", 10)); j.note(Jouer.TOUCHE); assertNull(j.enChemin("Qu'est-ce que tu fais ?", 10))
     }
 
-    @Test fun paysan() {
-        val p = Caractere.PAYSAN
-        assertEquals("Bon, bon, je cherche.", p.dit("D'accord, je cherche.")); assertEquals("D'accord, je cherche.", Caractere.ROCKY.dit("D'accord, je cherche.")); assertEquals("Rome.", p.dit("Rome."))
-        assertTrue(p.apaise("Regarde la rose dans le vase")); assertTrue(!p.apaise("Va vers le ballon rose clair")); assertTrue(!Caractere.ROCKY.apaise("Une fleur"))
-        assertTrue("exacte" in p.rappel("Combien de pattes a une araignée ?")); assertTrue("fleurs" in p.rappel("C'est quoi ta fleur préférée ?")); assertEquals("", p.rappel("Pourquoi tu râles ?")); assertEquals("", Caractere.ROCKY.rappel("Pourquoi le ciel est bleu ?"))
-        for (q in listOf("J'ai mal au ventre, je prends quoi ?", "Je me suis coupé", "Je peux prendre un médicament ?")) assertTrue(q, "adulte" in p.rappel(q)); assertTrue("adulte" !in p.rappel("J'ai mangé une pomme"))
-        assertEquals("Ah ben, la baleine !", p.propre("Mon avis de paysan : ah ben, la baleine !")); assertEquals("Sinon c'est la pagaille !", p.propre("Sinon c'est la merde !")); assertEquals("", p.propre("Quel con !")); assertEquals("Un cornichon, hein !", p.propre("Un cornichon, hein !"))
-        for (o in listOf(Ordre.LEVE, Ordre.COUCHE, Ordre.DANSE, Ordre.TOUR, Ordre.SALUE)) assertTrue(o.name, p.dit(o.dit) != o.dit)
-        for (g in Jouer.entries) assertTrue(p.jeu(g).isNotEmpty())
-        for (c in Coeur.entries) assertTrue(c.name, "Erid" !in p.aide(c)); assertTrue("Erid" in Caractere.ROCKY.aide(Coeur.NOIR))
-        for (d in listOf(Curiosite.DEMANDE, Jeu.DEMANDE)) assertTrue("paysan" in p.regard(d) && "extraterrestre" !in p.regard(d))
-        for (c in Caractere.entries) java.io.File("src/main/assets/${c.fichier}").readText().split("---\n").let { t -> assertTrue(t[0].length > 300); if (c.sensible) assertTrue(t[1].trim().lines().all { l -> l.split(" | ").size == 2 }) }
+    @Test fun caractere() {
+        assertTrue("Erid" in Coeur.NOIR.aide); for (g in Jouer.entries) assertTrue(g.mots.isNotEmpty())
+        java.io.File("src/main/assets/caractere-rocky.txt").readText().split("---\n").let { t -> assertTrue(t[0].length > 300); assertTrue(t[1].trim().lines().all { l -> l.split(" | ").size == 2 }) }
     }
 
     @Test fun musique() {

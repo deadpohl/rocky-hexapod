@@ -39,8 +39,8 @@ Permissions : le micro (au premier appui) et internet (pour ce téléchargement)
   mêmes formes et d'après les mêmes ordres ; seuls les coups d'œil au hasard ne tombent pas au même moment.
 - **Couché** : une manette (marcher et tourner) ou deux (marcher dans toutes les directions, tourner), au choix dans les options.
 - **« Œil »** cache tout le reste : toucher l'écran lui parle.
-- **L'effet hologramme** suit l'inclinaison du téléphone, comme si l'œil était au fond d'un tube. Il s'éteint dans les options.
-- **« Options »** réunit le caractère, la voix, les manettes, les expressions à essayer, la curiosité, le micro et le son du robot, ce qu'il retient et le bilan. Tout en bas, « Qui m'a fabriqué ? » ouvre
+- **L'effet hologramme** suit l'inclinaison du téléphone, comme si l'œil était au fond d'un tube.
+- **« Options »** réunit la voix, la manette, les expressions à essayer, la curiosité, le micro et le son du robot, ce qu'il retient et le bilan. Tout en bas, « Qui m'a fabriqué ? » ouvre
   les crédits (`Credits.kt`) ; il répond aussi quand on le lui demande à voix haute.
 
 Les gestes se lancent par le bouton « Gestes », même sans réveiller le modèle, ou à la voix : « danse », « tourne à gauche », « dis
@@ -142,19 +142,12 @@ personne pris pour un autre. Ce sont des adultes : les enfants et les frères et
 
 ## Son caractère
 
-Trois au choix, dans « Options », « Caractère » :
-- **Le paysan bourru** : `caractere-paysan.txt`, écrit comme celui de Rocky. Il s'emporte pour un rien, défend ses choux et déteste Bobby, l'aspirateur.
-  Les fleurs l'apaisent : sa voix se calme aussitôt, comme pour consoler. Dans l'esprit des paysans de comédie comme Guethenoc, dans « Kaamelott » ;
-  aucune réplique n'est reprise, et ses voix n'imitent aucun acteur. Pas de gros mots : l'app s'adresse aussi au jeune public. Le reste est dans
-  `Caractere.kt` : ses phrases toutes faites, et un rappel au modèle, car en colère il répondait faux. Le choisir met aussi une de ses voix.
-- **Rocky, l'ingénieur d'Erid** (au départ), d'après le personnage du roman « Projet Dernière Chance » d'Andy Weir : `caractere-rocky.txt`. Au-dessus
-  de la ligne `---`, qui il est ; en dessous, des échanges à imiter (« question | réponse »), donnés au modèle comme déjà vécus. Le petit modèle les
-  suit bien mieux que des règles. Textes écrits pour cette app.
-- **Le curieux** : l'ancien caractère, `consigne.txt`.
+Rocky, l'ingénieur d'Erid, d'après le personnage du roman « Projet Dernière Chance » d'Andy Weir : `caractere-rocky.txt`. Au-dessus
+de la ligne `---`, qui il est ; en dessous, des échanges à imiter (« question | réponse »), donnés au modèle comme déjà vécus. Le petit modèle les
+suit bien mieux que des règles. Textes écrits pour cette app.
 
 `Coeur.kt` repère la peur, la tristesse, la colère, la joie, le coucher, ce qui est cassé : il glisse au modèle comment réagir, joue un petit air fabriqué
-par le code (sur Erid, on parle en musique) et fait un geste. Pour des mots très graves (envie de mourir, violence), la réponse est écrite d'avance, quel que soit
-le caractère : en parler à un adulte de confiance, et le 3114 ou le 119. **Ce repérage peut manquer une phrase : il ne remplace pas un adulte.**
+par le code (sur Erid, on parle en musique) et fait un geste. Pour des mots très graves (envie de mourir, violence), la réponse est écrite d'avance : en parler à un adulte de confiance, et le 3114 ou le 119. **Ce repérage peut manquer une phrase : il ne remplace pas un adulte.**
 
 ## Ce qui protège la batterie
 
@@ -179,8 +172,6 @@ Le gros bouton dit pourquoi l'app est en pause. Les gestes du robot restent util
 | Écoute | Kroko français, avec sherpa-onnx 1.13.8 (Apache 2.0) | voir https://huggingface.co/Banafo/Kroko-ASR |
 | Voix | [Pocket TTS français](https://huggingface.co/kyutai/pocket-tts) de Kyutai, export ONNX de [stephvax](https://huggingface.co/stephvax/pocket-tts-onnx) | CC BY 4.0 |
 | Timbres « Estelle jeune » (rendue plus aiguë) et « Posée » | [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices) | Estelle : CC0 ; Posée : CC BY 4.0 (CML-TTS) |
-| Timbres « Paysan énervé » et « Paysan furieux » | deux voix d'homme de Savoie et de Haute-Savoie, dans [Common Voice 22](https://huggingface.co/datasets/fsicoli/common_voice_22_0) ; rendues plus hautes, plus rapides et plus tendues par `outils/voix-enervees.py` | CC0 |
-| Timbres « Paysan dauphinois » | imitation enregistrée par une personne qui a donné son accord. Ils ne sont pas dans le dépôt ; sans eux, l'app se construit avec les autres voix | privé |
 | Timbre « Rocky d'origine » | imite une phrase dite par la voix d'origine de Rocky (Adde Michal, XTTS-v2). Il n'est pas dans le dépôt ; sans lui, l'app se construit avec les deux autres voix | [CPML](https://huggingface.co/coqui/XTTS-v2) : non commercial |
 | Lien avec le robot | OkHttp 4.12 | Apache 2.0 |
 | Calculs simples | `Calcul.kt` : le modèle se trompe sur 7 fois 8 | |

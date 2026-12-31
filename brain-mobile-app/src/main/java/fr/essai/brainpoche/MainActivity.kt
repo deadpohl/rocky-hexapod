@@ -59,7 +59,6 @@ class MainActivity : Activity() {
     private val curiosite = Curiosite()
     @Volatile private var regarde = false
     private val jeu = Jeu()
-    @Volatile private var caractere = Caractere.ROCKY
     @Volatile private var eveil = 0L
     @Volatile private var finSieste = 0L
     private var prochaineP = 0L                // quand jouer de nouveau tout seul
@@ -89,9 +88,6 @@ class MainActivity : Activity() {
         sonRobot = reglages.getBoolean("son_robot", true)
         curieux = reglages.getBoolean("curieux", false)
         microRobot = reglages.getBoolean("micro_robot", false)
-        // Avant la version 2.0, seulement deux caractères : oui ou non
-        caractere = Caractere.entries.firstOrNull { it.name == reglages.getString("caractere", null) } ?: if (reglages.getBoolean("rocky", true)) Caractere.ROCKY else Caractere.CURIEUX
-        jeu.caractere = caractere
         explore = curieux && reglages.getBoolean("explore", false)
         robot = Robot {
             runOnUiThread {
@@ -234,7 +230,7 @@ class MainActivity : Activity() {
                     if (voix == null) voix = Voix(applicationContext, choisie, sonVers)
                     if (visages == null) visages = ouvreVisages()
                     if (cerveau == null) {
-                        val (base, exemples) = assets.open(caractere.fichier).bufferedReader().use { it.readText() }.split("---\n").let { p ->
+                        val (base, exemples) = assets.open("caractere-rocky.txt").bufferedReader().use { it.readText() }.split("---\n").let { p ->
                             p[0].trim() to p.getOrElse(1) { "" }.lines().filter { " | " in it }.map { it.substringBefore(" | ") to it.substringAfter(" | ").trim() }
                         }
                         val m = memoire
@@ -273,22 +269,6 @@ class MainActivity : Activity() {
     }
 
     // ------------------------------------------------------------ la voix
-
-    private fun change(nouveau: Caractere) {
-        if (nouveau == caractere) return
-        caractere = nouveau
-        jeu.caractere = nouveau
-        reglages.edit().putString("caractere", nouveau.name).apply()
-        // Le paysan arrive avec sa voix ; elle se change ensuite comme les autres
-        val siennes = Choix.presentes(assets)
-        val paysanne = choix.name.startsWith("PAYSAN")
-        val voulue = if (nouveau == Caractere.PAYSAN && !paysanne) siennes.firstOrNull { it.name.startsWith("PAYSAN") }
-            else if (nouveau != Caractere.PAYSAN && paysanne) siennes.firstOrNull() else null
-        if (voulue != null) { choix = voulue; reglages.edit().putString("voix", voulue.name).apply() }
-        // Le caractère se lit au réveil
-        if (cerveau != null) { coupe(); travail.execute { libere() }; if (arret == null) reveille() }
-        montre()
-    }
 
     private fun changeVoix(nouvelle: Choix) {
         if (phase != Phase.PRET && phase != Phase.DORT) return   // l'état a pu changer pendant le choix
@@ -474,7 +454,7 @@ class MainActivity : Activity() {
             fun parle(phrase: String) {
                 if (t != tour) return
                 robot.humeur("speaking") { v.niveau() }
-                v.dis(caractere.dit(phrase))
+                v.dis(phrase)
             }
             // Plusieurs gestes, ou un objet à rejoindre : chacun attend la fin du précédent
             var fait = ""
@@ -488,12 +468,11 @@ class MainActivity : Activity() {
                 direct = fait
             }
             // Il réagit d'abord sans mots : un petit air, un regard, un geste
-            val coeur = if (caractere.sensible && direct == null) Coeur.lis(question) else null
-            v.doucement = caractere.apaise(question) || (coeur != null && coeur != Coeur.JOIE)
+            val coeur = if (direct == null) Coeur.lis(question) else null
             if (coeur != null && t == tour) {
                 robot.expression = coeur.oeil
                 robot.humeur("speaking") { v.niveau() }
-                if (caractere == Caractere.ROCKY) v.joue(coeur.notes)
+                v.joue(coeur.notes)
                 if (robot.empeche(Ordre.RIT) == null && !robot.occupe) { if (coeur == Coeur.JOIE) robot.fais(Ordre.RIT) else robot.joue(Jouer.PENCHE, true) }
             }
             if (musique != null && t == tour) robot.expression = "dj"
@@ -518,16 +497,14 @@ class MainActivity : Activity() {
                 sansExclamer++
                 val dites = mutableListOf<String>()
                 fun ditVrai(phrase: String) { dites += phrase; parle(phrase) }
-                val phrases = Phrases { brute ->
-                    val it = caractere.propre(brute)
-                    if (it.isEmpty()) return@Phrases
+                val phrases = Phrases {
                     if (!Plans.pretend(it)) {
                         val (phrase, exclame) = Plans.calme(it, sansExclamer >= CALME)
                         if (exclame) sansExclamer = 0
                         if (phrase.isNotEmpty()) ditVrai(phrase)
                     } else if (!promesse && fait.isEmpty()) { promesse = true; ditVrai(Plans.PAS_BOUGE) }
                 }
-                val r = c.repond(question, listOf(coeur?.let { caractere.aide(it) } ?: caractere.rappel(question), rappel, memoire.utile(question), jeu.raconte(question, SystemClock.elapsedRealtime()), if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null && Curiosite.concerne(question)) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
+                val r = c.repond(question, listOf(coeur?.aide ?: "", rappel, memoire.utile(question), jeu.raconte(question, SystemClock.elapsedRealtime()), if (fait.isEmpty()) "" else "Tu viens de dire, en bougeant : $fait", if (image == null && Curiosite.concerne(question)) curiosite.souvenir(SystemClock.elapsedRealtime()) else "", if (traduit) "Tu n'es pas en train de bouger" else "", precise).filter { it.isNotEmpty() }.joinToString(". "), image) { m ->
                     dernier = SystemClock.elapsedRealtime()
                     if (morceaux++ == 0) premier = dernier
                     if (t == tour) phrases.ajoute(m)
@@ -541,7 +518,7 @@ class MainActivity : Activity() {
             }
             if (t == tour) {
                 attend = reponse.trimEnd().endsWith("?")
-                runOnUiThread { ecris("Lui : ${caractere.dit(reponse)}") }
+                runOnUiThread { ecris("Lui : $reponse") }
                 v.attends()
                 if (v.repli) runOnUiThread { message = "Le robot n'a pas pris le son : j'ai parlé par le téléphone." }
             }
@@ -649,7 +626,7 @@ class MainActivity : Activity() {
         if (t != tour) return
         val mesure = gardien.Mesure()
         try {
-            val brut = curiosite.neuf(c.seul(caractere.regard(curiosite.demande()), photo, 60))
+            val brut = curiosite.neuf(c.seul(curiosite.demande(), photo, 60))
             val texte = if (curiosite.redit(brut, SystemClock.elapsedRealtime())) "" else brut
             val (joules, secondes) = mesure.termine()
             if (t != tour || texte.isEmpty()) return
@@ -701,7 +678,7 @@ class MainActivity : Activity() {
                 val photo = regarde() ?: return
                 saluePresent(photo, v, t)
                 if (t != tour) return
-                val texte = c.seul(caractere.regard(Jeu.DEMANDE), photo, 45)
+                val texte = c.seul(Jeu.DEMANDE, photo, 45)
                 if (t != tour) return
                 val vu = jeu.lis(texte)
                 carnet.append(" ${vu?.first ?: "rien"},")
@@ -729,7 +706,7 @@ class MainActivity : Activity() {
                 carnet.append(" ${g.name.lowercase()}")
                 jeu.note(g)
                 robot.joue(g, pilote.aDroite)
-                jeu.mot(g)?.let { ditSeul(it, v, t, if (caractere == Caractere.ROCKY) Notes.CURIEUX else null) }
+                jeu.mot(g)?.let { ditSeul(it, v, t, Notes.CURIEUX) }
                 if (!robot.attends { t == tour }) return
             }
             jeu.finit()
@@ -817,7 +794,7 @@ class MainActivity : Activity() {
         v.commence()
         robot.humeur("speaking") { v.niveau() }
         notes?.let { v.joue(it) }
-        v.dis(caractere.dit(texte))
+        v.dis(texte)
         v.attends()
         runOnUiThread { if (t == tour) { robot.humeur(null); pretA = SystemClock.elapsedRealtime(); if (texte.endsWith("?")) { conversationA = pretA; attend = true }; phase = Phase.PRET; montre() } }
     }
@@ -1056,7 +1033,6 @@ class MainActivity : Activity() {
         override fun jauges() = jauges
         override val voix get() = Choix.presentes(assets)
         override var voixChoisie get() = choix; set(v) { if (v != choix) changeVoix(v) }
-        override var caractere get() = this@MainActivity.caractere; set(v) = change(v)
         override var curiosite get() = if (explore) 2 else if (curieux) 1 else 0
             set(v) {
                 curieux = v > 0; explore = v == 2

@@ -25,7 +25,7 @@ object Credits {
         "sherpa-onnx : fait tourner la voix et l'écoute (Apache 2.0 ; contient espeak-ng, GPL 3)",
         "OpenCV, YuNet et SFace : les visages (Apache 2.0 et MIT)",
         "OkHttp : le lien avec le robot (Apache 2.0)",
-        "Voix : Estelle, de Kyutai (CC0) ; Posée, de CML-TTS (CC BY 4.0) ; paysans énervés et furieux, de Common Voice (CC0) ; paysan dauphinois, enregistré avec l'accord de la personne ; Rocky d'origine, d'après XTTS-v2 de Coqui (CPML, non commercial)")
+        "Voix : Estelle, de Kyutai (CC0) ; Posée, de CML-TTS (CC BY 4.0) ; Rocky d'origine, d'après XTTS-v2 de Coqui (CPML, non commercial)")
 
     private val QUESTION = Regex("\\bqui (?:est ce qui )?(?:t a|t ont|t as|vous a) (?:fabrique|cree|construit|fait|invente|programme|concu|imagine)e?s?$|\\bqui (?:est|sont) (?:ton|tes|votre) (?:createur|createurs|inventeur|constructeur|fabricant|auteur)s?$|\\bpar qui (?:as tu|tu as) ete (?:fabrique|cree|construit|invente|programme)$")
 

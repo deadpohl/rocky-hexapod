@@ -51,7 +51,7 @@ class Ecran(private val a: Activity, private val robot: Robot, private val fais:
         fun leve(); fun stop(); fun coupeMoteurs(); fun geste(o: Ordre)
         fun relier(); fun chercher(); fun souvenirs(); fun bilan(); fun jauges(): String; fun rafraichis()
         val voix: List<Choix>
-        var voixChoisie: Choix; var caractere: Caractere; var curiosite: Int; var microDuRobot: Boolean; var sonDuRobot: Boolean
+        var voixChoisie: Choix; var curiosite: Int; var microDuRobot: Boolean; var sonDuRobot: Boolean
         fun reglage(nom: String, defaut: Int): Int; fun regle(nom: String, valeur: Int)
     }
     data class Vue(val parler: String, val parlerActif: Boolean, val ecoute: Boolean, val parlerDirect: Boolean, val info: String, val robot: String, val alerte: String,
@@ -106,7 +106,6 @@ class Ecran(private val a: Activity, private val robot: Robot, private val fais:
     // ------------------------------------------------------------ la construction
 
     fun construit() {
-        oeil.relief = fais.reglage("relief", 1)
         (oeil.parent as? FrameLayout)?.removeView(oeil)
         panneau = null
         racine = FrameLayout(a).apply { setBackgroundColor(Color.BLACK) }
@@ -327,10 +326,8 @@ class Ecran(private val a: Activity, private val robot: Robot, private val fais:
     } }
 
     private fun options() = ouvre { colonne("Options") {
-        choix("Caractère", Caractere.entries.map { it.nom to it }, fais.caractere, 2) { fais.caractere = it }
         choix("Voix", fais.voix.map { it.nom to it }, fais.voixChoisie) { fais.voixChoisie = it }
-        choix("Manettes, téléphone couché", listOf("Une seule" to 1, "Deux : marcher et tourner" to 2), fais.reglage("manettes", 2)) { fais.regle("manettes", it); construit() }
-        choix("Effet hologramme", listOf("Éteint" to 0, "Normal" to 1, "Fort" to 2), oeil.relief) { fais.regle("relief", it); oeil.relief = it }
+        choix("Manette", listOf("Une seule" to 1, "Deux : marcher et tourner" to 2), fais.reglage("manettes", 2)) { fais.regle("manettes", it); construit() }
         choix("Essayer une expression", OeilLibre.NOMS.map { (code, nom) -> nom to code }, robot.forcee ?: "") { robot.forcee = if (robot.forcee == it) null else it }
         note("Le robot relié la montre aussi. Fermer ce panneau lui rend son regard.")
         choix("Curiosité, quand il a la main", listOf("Éteinte" to 0, "Il regarde" to 1, "Il joue" to 2), fais.curiosite) { fais.curiosite = it }
@@ -351,7 +348,7 @@ class Ecran(private val a: Activity, private val robot: Robot, private val fais:
         panneau = null
         ouvre { colonne(Credits.TITRE) {
             // Couché, l'œil reste visible à côté du panneau
-            if (!couche) addView(VueOeil(a, robot).also { it.relief = oeil.relief }, marge(MATCH_PARENT, dp(150), haut = 10))
+            if (!couche) addView(VueOeil(a, robot), marge(MATCH_PARENT, dp(150), haut = 10))
             addView(mots(17f).apply { text = Credits.PHRASE; gravity = Gravity.CENTER }, marge(MATCH_PARENT, WRAP_CONTENT, haut = 10))
             for (p in Credits.PARTIES) {
                 titre(p.titre)

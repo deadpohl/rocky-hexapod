@@ -26,7 +26,7 @@ class OeilTest {
     /** Les mêmes nombres donnent la même image : au plus quelques points de bord diffèrent. */
     @Test fun memeImage() {
         val vue = VueOeil(Robolectric.buildActivity(android.app.Activity::class.java).get(), Robot { })
-        vue.relief = 0
+        vue.relief = false
         assertEquals(16, noms.size)
         File("build/ecrans").mkdirs()
         for (nom in noms) {

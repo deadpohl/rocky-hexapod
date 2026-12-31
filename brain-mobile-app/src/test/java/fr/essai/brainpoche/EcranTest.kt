@@ -57,6 +57,18 @@ class EcranTest {
         c.pause().stop().start().resume().pause().stop().destroy()
     }
 
+    @Test fun credits() {
+        ouvre(); touche("Options"); touche(Credits.TITRE); image("credits"); assertEquals(2, vues().filterIsInstance<VueOeil>().count())
+        touche("Voir la liste : Claude, Gemma, Kyutai, Kroko…"); assertNotNull(trouve(Credits.OUTILS[0])); image("credits-outils")
+        touche("Instagram @fabien.bizot")
+        assertEquals("https://www.instagram.com/fabien.bizot/", org.robolectric.Shadows.shadowOf(c.get()).nextStartedActivity.dataString)
+        touche("Fermer"); assertEquals(1, vues().filterIsInstance<VueOeil>().count())
+        tourne(true); touche("Options"); touche(Credits.TITRE); image("credits-couche")
+        for (q in listOf("Qui t'a fabriqué ?", "Rocky, qui est-ce qui t'a créé ?", "Qui est ton créateur ?")) assertNotNull(q, Credits.reponse(q))
+        for (q in listOf("Qui t'a fait mal ?", "Qui a construit la tour Eiffel ?", "Qui est là ?")) assertNull(q, Credits.reponse(q))
+        c.pause().stop().destroy()
+    }
+
     /** L'œil vu de face, de côté et d'en haut. */
     @Test fun hologramme() {
         ouvre()

@@ -463,7 +463,7 @@ class MainActivity : Activity() {
                     // « c'est Léo, mon fils » : le visage, et aussi le carnet
                     if (rencontre is Rencontre.Presente && memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question)
                     rencontre(rencontre, t)
-                } else Calcul.reponse(question)
+                } else Credits.reponse(question) ?: Calcul.reponse(question)
                 ?: (if (memoire.nomme(question)) memoire.note(c.seul(memoire.demande(question), null, 40, Memoire.CONSIGNE), question) else null)
                 ?: jeu.apprend(question, SystemClock.elapsedRealtime())?.let { (vu, nom) ->
                     memoire.change(memoire.nom, memoire.prenoms, memoire.faits + "$vu : $nom")

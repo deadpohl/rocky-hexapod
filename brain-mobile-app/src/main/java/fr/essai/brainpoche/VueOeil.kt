@@ -68,6 +68,7 @@ class VueOeil(contexte: Context, private val robot: Robot) : View(contexte), Sen
     var relief = 1; set(v) { field = v; capteur(); invalidate() }
 
     private val libre = OeilLibre()
+    private val redessine: () -> Unit = { postInvalidateOnAnimation() }
     private val incline = Inclinaison()
     private val capteurs = contexte.getSystemService(SensorManager::class.java)
     private var ecoute = false
@@ -90,8 +91,8 @@ class VueOeil(contexte: Context, private val robot: Robot) : View(contexte), Sen
         if (voulu) capteurs?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)?.let { capteurs.registerListener(this, it, 33_000) }
         else { capteurs?.unregisterListener(this); incline.repart() }
     }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); robot.oeilChange = { postInvalidateOnAnimation() }; capteur() }
-    override fun onDetachedFromWindow() { robot.oeilChange = null; capteurs?.unregisterListener(this); ecoute = false; super.onDetachedFromWindow() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); robot.oeilChange += redessine; capteur() }
+    override fun onDetachedFromWindow() { robot.oeilChange -= redessine; capteurs?.unregisterListener(this); ecoute = false; super.onDetachedFromWindow() }
     override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); capteur(); if (v == VISIBLE) { avant = 0; invalidate() } }
     override fun onAccuracyChanged(s: Sensor?, precision: Int) {}
 

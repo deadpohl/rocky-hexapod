@@ -340,5 +340,32 @@ class Ecran(private val a: Activity, private val robot: Robot, private val fais:
         titre("Le reste")
         grille(listOf(bouton("Adresse du robot") { ferme(); fais.relier() }, bouton("Ce qu'il retient") { ferme(); fais.souvenirs() }, bouton("Copier le bilan") { ferme(); fais.bilan() }), 3)
         note(fais.jauges())
+        grille(listOf(bouton(Credits.TITRE) { credits() }), 1)
     } }
+
+    private var outils = false
+
+    private fun credits() {
+        outils = false
+        panneau?.let { racine.removeView(it) }      // pour repartir du haut de la page
+        panneau = null
+        ouvre { colonne(Credits.TITRE) {
+            // Couché, l'œil reste visible à côté du panneau
+            if (!couche) addView(VueOeil(a, robot).also { it.relief = oeil.relief }, marge(MATCH_PARENT, dp(150), haut = 10))
+            addView(mots(17f).apply { text = Credits.PHRASE; gravity = Gravity.CENTER }, marge(MATCH_PARENT, WRAP_CONTENT, haut = 10))
+            for (p in Credits.PARTIES) {
+                titre(p.titre)
+                addView(mots(15f).apply { text = p.texte }, marge(MATCH_PARENT, WRAP_CONTENT, bas = if (p.liens.isEmpty()) 0 else 8))
+                if (p.liens.isNotEmpty()) grille(p.liens.map { (nom, lien) -> bouton(nom) { visite(lien) } }, 2)
+            }
+            titre("Outils utilisés")
+            grille(listOf(bouton(if (outils) "Replier la liste" else "Voir la liste : Claude, Gemma, Kyutai, Kroko…") { outils = !outils; rouvre() }), 1)
+            if (outils) for (o in Credits.OUTILS) note(o)
+        } }
+    }
+
+    private fun visite(lien: String) {
+        try { a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(lien))) }
+        catch (_: android.content.ActivityNotFoundException) { info.text = lien }
+    }
 }

@@ -40,7 +40,8 @@ Permissions : le micro (au premier appui) et internet (pour ce téléchargement)
 - **Couché** : une manette (marcher et tourner) ou deux (marcher dans toutes les directions, tourner), au choix dans les options.
 - **« Œil »** cache tout le reste : toucher l'écran lui parle.
 - **L'effet hologramme** suit l'inclinaison du téléphone, comme si l'œil était au fond d'un tube. Il s'éteint dans les options.
-- **« Options »** réunit le caractère, la voix, les manettes, les expressions à essayer, la curiosité, le micro et le son du robot, ce qu'il retient et le bilan.
+- **« Options »** réunit le caractère, la voix, les manettes, les expressions à essayer, la curiosité, le micro et le son du robot, ce qu'il retient et le bilan. Tout en bas, « Qui m'a fabriqué ? » ouvre
+  les crédits (`Credits.kt`) ; il répond aussi quand on le lui demande à voix haute.
 
 Les gestes se lancent par le bouton « Gestes », même sans réveiller le modèle, ou à la voix : « danse », « tourne à gauche », « dis
 bonjour », « tape du pied », « montre tes muscles », « lève-toi », « stop »... Ils sont reconnus par le code (`Ordres.kt`).

@@ -450,7 +450,7 @@ class Robot(private val change: () -> Unit) {
 
     /** Une expression à essayer, à la place de celle du moment ; null : fini. */
     var forcee: String? = null
-        @Synchronized set(v) { if (field != v) { field = v; envoieVisage(); oeilChange?.invoke() } }
+        @Synchronized set(v) { if (field != v) { field = v; envoieVisage(); oeilChange.forEach { it() } } }
 
     /** Ce que l'œil montre en ce moment, d'après nos ordres. */
     fun mine(): Mine {
@@ -482,8 +482,8 @@ class Robot(private val change: () -> Unit) {
     @Volatile private var vuA = 0L
     /** Null sans nouvelles : pas de robot, un vrai robot (il n'envoie pas son œil) ou un simulateur plus ancien. */
     val oeil get() = vu?.takeIf { maintenant() - vuA < OEIL_MS }
-    /** Appelé, depuis n'importe quel fil, à chaque nouveau dessin. */
-    @Volatile var oeilChange: (() -> Unit)? = null
+    /** Appelés, depuis n'importe quel fil, à chaque nouveau dessin. */
+    val oeilChange = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
     private var priseOeil: WebSocket? = null
 
     @Synchronized private fun ouvreOeil() {
@@ -494,8 +494,8 @@ class Robot(private val change: () -> Unit) {
             override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) { if (webSocket === priseOeil) { vuA = maintenant(); montreOeil(Oeil(null, bytes.toByteArray())) } }
         })
     }
-    private fun montreOeil(o: Oeil) { vu = o; oeilChange?.invoke() }
-    @Synchronized private fun fermeOeil() { priseOeil?.cancel(); priseOeil = null; vu = null; oeilChange?.invoke() }
+    private fun montreOeil(o: Oeil) { vu = o; oeilChange.forEach { it() } }
+    @Synchronized private fun fermeOeil() { priseOeil?.cancel(); priseOeil = null; vu = null; oeilChange.forEach { it() } }
 
     companion object {
         const val PORT_CAMERA = 8080

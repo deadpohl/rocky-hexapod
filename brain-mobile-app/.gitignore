@@ -1,0 +1,13 @@
+build/
+.gradle/
+.kotlin/
+local.properties
+libs/
+src/main/assets/ecoute/
+src/main/assets/voix/
+src/main/assets/voix10/
+src/main/assets/voixk/*
+!src/main/assets/voixk/timbres/
+src/main/assets/voixk/timbres/*
+!src/main/assets/voixk/timbres/rocky*
+src/main/assets/visages/

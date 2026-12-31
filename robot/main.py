@@ -45,6 +45,7 @@ from robot_activity import write_activity
 from display_state import read_display_on
 from trajectory import TrajectoryRecorder
 from pose_builder import PoseBuilder
+from robot_state import write_state
 
 ALL_LEGS = [m[4] for m in LEG_MOUNTS]
 EMOTES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "emotes")
@@ -84,6 +85,33 @@ def _freeze_static_legs(emote, reference):
 
 # Recorded trajectories ("Big Red Button"): 18-angle format.
 TRAJECTORIES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "trajectories")
+
+
+class MoveStopped(Exception):
+    """Emergency stop while a move was writing to the servos."""
+
+
+class StoppableDriver:
+    """The robot's driver for one move (emote, stand up, one control tick...).
+
+    These moves write to the driver from their own thread. After an emergency
+    stop their next frame would switch the relaxed servos on again, so from
+    then on every call raises MoveStopped, which ends the move. Re-arming does
+    not bring an interrupted move back."""
+
+    def __init__(self, robot):
+        self._robot = robot
+        self._count = robot._stop_count
+
+    def __getattr__(self, name):
+        method = getattr(self._robot.driver, name)
+
+        def call(*args, **kwargs):
+            with self._robot._stop_lock:
+                if self._robot._stop_count != self._count:
+                    raise MoveStopped
+                return method(*args, **kwargs)
+        return call
 
 
 class Hexapod:
@@ -148,6 +176,10 @@ class Hexapod:
         # "toggle_stand").
         self.standing = False
         self._driver_busy = threading.Lock()
+        # Emergency stop: number of stops so far, and the lock that puts each
+        # servo write either before the stop or nowhere (see StoppableDriver).
+        self._stop_count = 0
+        self._stop_lock = threading.RLock()
 
         # "Rough ground" high step (D-pad down toggle, see gamepad_bridge.py).
         # ON by default: the normal walk (per gait cap, see
@@ -294,6 +326,19 @@ class Hexapod:
         self._finish_step_s = 0.0
         self._gait_anchors.clear()
 
+    def stoppable_driver(self):
+        """The driver, for ONE move: raises MoveStopped after an emergency stop."""
+        return StoppableDriver(self)
+
+    def _stopped_lying(self, what):
+        """Emergency stop while standing up or sitting down: the servos are
+        relaxed, he is on the floor. Marked as not standing, so that the next
+        stand up starts from the ground."""
+        self.standing = False
+        write_state(False)
+        self._reset_foot_state()
+        print(f"[CMD] {what} interrupted by the emergency stop.")
+
     def stand_up(self):
         """Safe stand up sequence (staged, see startup.py), NOT go_to_rest()
         which is a direct unstaged move. Holds _driver_busy during the whole
@@ -302,10 +347,12 @@ class Hexapod:
             print("[CMD] Already moving, stand up ignored.")
             return
         try:
-            boot_sequence(self.driver, relax_wait=0.0)
+            boot_sequence(self.stoppable_driver(), relax_wait=0.0)
             self.standing = True
             self._reset_foot_state()
             print("[CMD] Standing.")
+        except MoveStopped:
+            self._stopped_lying("Stand up")
         finally:
             self._driver_busy.release()
 
@@ -319,10 +366,12 @@ class Hexapod:
             print("[CMD] Already moving, theatrical wake up ignored.")
             return
         try:
-            boot_sequence_theatrical(self.driver)
+            boot_sequence_theatrical(self.stoppable_driver())
             self.standing = True
             self._reset_foot_state()
             print("[CMD] Standing (theatrical wake up).")
+        except MoveStopped:
+            self._stopped_lying("Theatrical wake up")
         finally:
             self._driver_busy.release()
 
@@ -332,10 +381,12 @@ class Hexapod:
             print("[CMD] Already moving, sit down ignored.")
             return
         try:
-            startup_sit_down(self.driver)
+            startup_sit_down(self.stoppable_driver())
             self.standing = False
             self._reset_foot_state()
             print("[CMD] Lying down.")
+        except MoveStopped:
+            self._stopped_lying("Sit down")
         finally:
             self._driver_busy.release()
 
@@ -348,10 +399,12 @@ class Hexapod:
             print("[CMD] Already moving, theatrical shutdown ignored.")
             return
         try:
-            startup_sit_down_theatrical(self.driver)
+            startup_sit_down_theatrical(self.stoppable_driver())
             self.standing = False
             self._reset_foot_state()
             print("[CMD] Lying down (theatrical shutdown).")
+        except MoveStopped:
+            self._stopped_lying("Theatrical shutdown")
         finally:
             self._driver_busy.release()
 
@@ -390,6 +443,10 @@ class Hexapod:
             print("[CMD] Already moving, emote ignored.")
             return
         try:
+            driver = self.stoppable_driver()
+            if not self.modes.armed:      # read after: a stop in between is caught by the driver
+                print(f"[CMD] Emote '{name}' ignored (emergency stop).")
+                return
             if emote_data is not None:
                 emote = emote_data
             else:
@@ -417,7 +474,7 @@ class Hexapod:
             # ramp_in_s/ramp_out_s: optional in the JSON (default 0.4s), to
             # slow down the entry/exit of one emote (e.g. curious_touch)
             # without touching the others.
-            play_on_driver(emote, self.driver, hz=50, legs=ALL_LEGS,
+            play_on_driver(emote, driver, hz=50, legs=ALL_LEGS,
                            ramp_from=current, ramp_in_s=emote.get("ramp_in_s", 0.4),
                            ramp_to=current, ramp_s=emote.get("ramp_out_s", 0.4),
                            body_height=emote.get("body_height"))
@@ -427,6 +484,8 @@ class Hexapod:
             # jump to the true rest pose on the next tick.
             self._reset_foot_state(hold_wires=current)
             print(f"[CMD] Emote '{name}' done.")
+        except MoveStopped:
+            print(f"[CMD] Emote '{name}' interrupted by the emergency stop.")
         except FileNotFoundError:
             print(f"[CMD] ⚠️ emote not found: emotes/{name}.json")
         finally:
@@ -486,6 +545,11 @@ class Hexapod:
             self._curious_pressed = False
             return
         try:
+            driver = self.stoppable_driver()
+            if not self.modes.armed:
+                print("[CMD] Curious gesture ignored (emergency stop).")
+                self._curious_pressed = False
+                return
             from ik import solve_leg
             from fk import fk_leg
             leg = getattr(self, "_curious_leg", "R1")
@@ -556,8 +620,8 @@ class Hexapod:
                     last_goal = goal
                 if all(abs(a - b) < 0.3 for a, b in zip(current, goal)):
                     current = goal
-                    self.driver.set_leg_angles(leg, *current, smooth=False)
-                    self.driver.commit()
+                    driver.set_leg_angles(leg, *current, smooth=False)
+                    driver.commit()
                     if not pressed:
                         # Signal the end THEN read the button again: a press
                         # that arrived in between is seen here, or by
@@ -573,8 +637,8 @@ class Hexapod:
                     phase = "sweep"
                 waypoint = lift_waypoint if phase == "lift" else goal
                 current = tuple(c + (w - c) * STEP_FRAC for c, w in zip(current, waypoint))
-                self.driver.set_leg_angles(leg, *current, smooth=False)
-                self.driver.commit()
+                driver.set_leg_angles(leg, *current, smooth=False)
+                driver.commit()
                 time.sleep(dt)
             # Same reason as play_emote: R1 was moved directly in the driver,
             # and the break above guarantees current == rest_r1, so the feet
@@ -584,6 +648,9 @@ class Hexapod:
             hold_wires[leg] = current
             self._reset_foot_state(hold_wires=hold_wires)
             print("[CMD] Curious gesture: done (released).")
+        except MoveStopped:
+            self._curious_pressed = False
+            print("[CMD] Curious gesture interrupted by the emergency stop.")
         finally:
             self._driver_busy.release()
 
@@ -656,7 +723,9 @@ class Hexapod:
         self._turbo_blend = 0.0      # same
         self._switch_v = None        # same: no leftover speed ramp
         print("[CMD] !!! EMERGENCY STOP !!!")
-        self.driver.relax()
+        with self._stop_lock:
+            self._stop_count += 1    # every move in progress ends at its next write
+            self.driver.relax()
 
     def set_gait(self, gait):
         """Request a gait. control_step adopts it as soon as the 6 feet are on
@@ -815,6 +884,7 @@ class Hexapod:
         if not self._driver_busy.acquire(blocking=False):
             return   # stand_up()/sit_down() running: this tick writes nothing
         try:
+            self._tick_driver = self.stoppable_driver()
             cmds = self.modes.update(dt, gait, speed_scale=speed)
             if not cmds["armed"]:
                 return   # estop: total silence until re-armed (arm)
@@ -1070,7 +1140,7 @@ class Hexapod:
             wires = []   # 18 wire angles, LEG_MOUNTS order (L1,L2,L3,R1,R2,R3), see trajectory.py
             for i, result in enumerate(results):
                 label = LEG_MOUNTS[i][4]
-                self.driver.set_leg_angles(
+                self._tick_driver.set_leg_angles(
                     label,
                     result["coxa_deg"],
                     result["femur_deg"],
@@ -1105,6 +1175,9 @@ class Hexapod:
                                     # itself, reused for the eye's up/down gaze
                 lr = max(-1.0, min(1.0, lx + rx))
                 write_activity(cmds["walk"], lr, omega=rx, ry=ry)
+        except MoveStopped:
+            self._did_output = False
+            return
         finally:
             self._driver_busy.release()
 

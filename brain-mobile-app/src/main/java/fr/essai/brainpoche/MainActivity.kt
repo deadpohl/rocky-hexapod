@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Debug
@@ -18,20 +17,10 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ImageSpan
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
@@ -45,14 +34,6 @@ class MainActivity : Activity() {
     private val ecran = Handler(Looper.getMainLooper())
     private lateinit var gardien: Gardien
     private lateinit var modele: Modele
-    private lateinit var jauges: TextView
-    private lateinit var info: TextView
-    private lateinit var dialogue: TextView
-    private lateinit var defile: ScrollView
-    private lateinit var bouton: Button
-    private lateinit var secondaire: Button
-    private lateinit var bilanBouton: Button
-    private lateinit var voixBouton: Button
     private lateinit var choix: Choix
     private lateinit var robot: Robot
     private lateinit var memoire: Memoire
@@ -60,10 +41,8 @@ class MainActivity : Activity() {
     private var inconnu: Vu? = null            // le visage dont il vient de demander le nom, et quand (fil de travail)
     private var inconnuA = 0L
     @Volatile private var rappel = ""         // ce qu'il vient d'apprendre, à glisser dans la prochaine question
-    private lateinit var robotBouton: Button
-    private lateinit var sonBouton: Button
-    private lateinit var urgence: Button
-    private lateinit var telecommande: View
+    private lateinit var ecranVu: Ecran
+    private var jauges = ""
 
     @Volatile private var phase = Phase.DORT
     @Volatile private var microRobot = false   // on lui parle par le micro du robot, sans toucher le téléphone
@@ -120,8 +99,12 @@ class MainActivity : Activity() {
                 montre()
             }
         }
-        dessine()
+        ecranVu = Ecran(this, robot, actions)
+        ecranVu.construit()
     }
+
+    /** Le téléphone tourne : seul l'écran est refait, la conversation continue. */
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); ecranVu.construit(); montre() }
 
     private val reglages get() = getPreferences(MODE_PRIVATE)
 
@@ -135,6 +118,7 @@ class MainActivity : Activity() {
         }
         // Le lien ne vit que quand l'app est à l'écran
         reglages.getString("robot", null)?.let { Adresse.lis(it) }?.let { robot.relie(it) }
+        ecran.removeCallbacks(battement)
         ecran.post(battement)
         dernierToucher = SystemClock.elapsedRealtime()
         if (microRobot) veille()
@@ -166,8 +150,7 @@ class MainActivity : Activity() {
     private fun surveille() {
         val e = gardien.etat()
         arret = gardien.limites.arret(e)
-        jauges.text = "Batterie ${e.niveau} %   ·   ${e.temperature} °C" +
-            if (e.chauffe > 0) "   ·   alerte chaleur ${e.chauffe}" else ""
+        jauges = "Téléphone : ${e.niveau} %, ${e.temperature} °C" + if (e.chauffe > 0) ", il chauffe" else ""
         if (arret != null && phase in listOf(Phase.PRET, Phase.ECOUTE, Phase.REPOND, Phase.REVEIL)) {
             bilan.append("arrêt : $arret\n")
             coupe()
@@ -291,38 +274,20 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ la voix
 
-    private fun proposeVoix() {
-        val voix = Choix.presentes(assets)
-        AlertDialog.Builder(this)
-            .setTitle("Choisir la voix")
-            .setSingleChoiceItems(voix.map { it.nom }.toTypedArray(), voix.indexOf(choix)) { fenetre, i ->
-                fenetre.dismiss()
-                changeVoix(voix[i])
-            }
-            .show()
-    }
-
-    private fun proposeCaractere() {
-        AlertDialog.Builder(this)
-            .setTitle("Son caractère")
-            .setSingleChoiceItems(Caractere.entries.map { it.nom }.toTypedArray(), caractere.ordinal) { fenetre, i ->
-                fenetre.dismiss()
-                val nouveau = Caractere.entries[i]
-                if (nouveau == caractere) return@setSingleChoiceItems
-                caractere = nouveau
-                jeu.caractere = nouveau
-                reglages.edit().putString("caractere", nouveau.name).apply()
-                // Le paysan arrive avec sa voix ; elle se change ensuite comme les autres
-                val siennes = Choix.presentes(assets)
-                val paysanne = choix.name.startsWith("PAYSAN")
-                val voulue = if (nouveau == Caractere.PAYSAN && !paysanne) siennes.firstOrNull { it.name.startsWith("PAYSAN") }
-                    else if (nouveau != Caractere.PAYSAN && paysanne) siennes.firstOrNull() else null
-                if (voulue != null) { choix = voulue; reglages.edit().putString("voix", voulue.name).apply() }
-                // Le caractère se lit au réveil
-                if (cerveau != null) { coupe(); travail.execute { libere() }; reveille() }
-                montre()
-            }
-            .show()
+    private fun change(nouveau: Caractere) {
+        if (nouveau == caractere) return
+        caractere = nouveau
+        jeu.caractere = nouveau
+        reglages.edit().putString("caractere", nouveau.name).apply()
+        // Le paysan arrive avec sa voix ; elle se change ensuite comme les autres
+        val siennes = Choix.presentes(assets)
+        val paysanne = choix.name.startsWith("PAYSAN")
+        val voulue = if (nouveau == Caractere.PAYSAN && !paysanne) siennes.firstOrNull { it.name.startsWith("PAYSAN") }
+            else if (nouveau != Caractere.PAYSAN && paysanne) siennes.firstOrNull() else null
+        if (voulue != null) { choix = voulue; reglages.edit().putString("voix", voulue.name).apply() }
+        // Le caractère se lit au réveil
+        if (cerveau != null) { coupe(); travail.execute { libere() }; if (arret == null) reveille() }
+        montre()
     }
 
     private fun changeVoix(nouvelle: Choix) {
@@ -357,6 +322,7 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------ un échange
 
     private fun appui() {
+        if (phase != Phase.PRET && phase != Phase.REPOND) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
             return
@@ -452,8 +418,7 @@ class MainActivity : Activity() {
             c.prepare()
             v.commence()
             val question = Ordres.corrige(entendu ?: o.ecoute({ if (t == tour) appuye else Appui.FINI }) { texte, volume ->
-                val barre = "▮".repeat((volume * 60).toInt().coerceIn(0, 12))
-                runOnUiThread { if (t == tour && phase == Phase.ECOUTE) info.text = "$texte\n$barre" }
+                runOnUiThread { if (t == tour && phase == Phase.ECOUTE) ecranVu.entend(texte, volume) }
             })
             val relache = SystemClock.elapsedRealtime()
             if (t != tour) return
@@ -531,6 +496,7 @@ class MainActivity : Activity() {
                 if (caractere == Caractere.ROCKY) v.joue(coeur.notes)
                 if (robot.empeche(Ordre.RIT) == null && !robot.occupe) { if (coeur == Coeur.JOIE) robot.fais(Ordre.RIT) else robot.joue(Jouer.PENCHE, true) }
             }
+            if (musique != null && t == tour) robot.expression = "dj"
             val reponse = if (direct != null) { if (fait.isEmpty()) parle(direct); if (musique != null && t == tour) { v.joue(musique); robot.fais(Ordre.BALANCE) }; direct } else {
                 val voir = Ordres.veutVoir(question)
                 if (voir && robot.etat.relie) {
@@ -800,7 +766,7 @@ class MainActivity : Activity() {
             k == Consigne.Tous && robot.empeche(Ordre.AVANCE) != null -> dis(robot.empeche(Ordre.AVANCE)!!)
             k == Consigne.Tous -> {
                 dis("Oh oui ! Je vais les voir, un par un.")
-                runOnUiThread { curieux = true; explore = true; prochaineP = 0; message = "Il joue tout seul. Pour l'arrêter : « Plus », « Curiosité »."; montre() }
+                runOnUiThread { curieux = true; explore = true; prochaineP = 0; message = "Il joue tout seul. Pour l'arrêter : « Options », « Curiosité »."; montre() }
             }
             k is Consigne.Interdit && objet == null -> dis("D'accord. À quoi je ne dois pas toucher ?")
             k is Consigne.Interdit -> { memoire.interdis(objet!!); dis("D'accord, je n'y touche plus. Interdit : $objet."); robot.fais(Ordre.RECULE) }
@@ -1024,7 +990,7 @@ class MainActivity : Activity() {
             .setNeutralButton("Tout oublier") { _, _ ->
                 garde("", "", "")
                 empreintes.garde(emptyList())
-                dialogue.text = ""
+                ecranVu.vide()
                 bilan.clear()
                 coupe()   // la conversation en cours contient encore ce qu'il doit oublier
                 montre()
@@ -1052,21 +1018,69 @@ class MainActivity : Activity() {
         montre()
     }
 
-    private fun proposeCuriosite() {
-        AlertDialog.Builder(this)
-            .setTitle("Curiosité")
-            .setSingleChoiceItems(arrayOf("Éteinte", "Il regarde, sans quitter sa place",
-                "Il joue : il va toucher ce qui l'intéresse, un objet après l'autre. Au sol seulement, sous surveillance : il ne voit ni les marches ni les petits obstacles."),
-                if (explore) 2 else if (curieux) 1 else 0) { fenetre, i ->
-                fenetre.dismiss()
-                curieux = i > 0
-                explore = i == 2
+    private val actions = object : Ecran.Actions {
+        override fun parleDebut() { if (phase == Phase.ECOUTE) appuye = Appui.FINI else if (arret == null) appui() }
+        override fun parleFin() = relache()
+        override fun principal() {
+            if (arret?.startsWith(FINIE) == true) { gardien.limites.nouvelleSeance(); surveille() }
+            when {
+                phase == Phase.DORT && arret == null -> reveille()
+                phase == Phase.ABSENT -> if (modele.place()) { message = ""; modele.demande(); phase = Phase.TELECHARGE } else message = "Il faut 3,5 Go libres sur le téléphone."
+                phase == Phase.TELECHARGE -> { modele.abandonne(); phase = Phase.ABSENT; message = "" }
+            }
+            montre()
+        }
+        override fun conduis(cote: Float, avant: Float, tourne: Float) {
+            dernierGeste = SystemClock.elapsedRealtime(); dernierToucher = dernierGeste
+            // La personne conduit : il laisse tomber ce qu'il faisait tout seul
+            if (regarde) { tour++; cerveau?.annule(); faisTaire(); if (phase == Phase.REPOND) finis() }
+            prochaineP = dernierGeste + REPRISE_MS
+            robot.conduis(cote, avant, tourne)
+        }
+        override fun leve() = touche(if (robot.etat.debout) Ordre.COUCHE else Ordre.LEVE)
+        override fun stop() { if (robot.etat.arme) { tour++; cerveau?.annule(); faisTaire(); if (phase == Phase.REPOND) finis(); robot.stop() } else robot.rearme() }
+        override fun coupeMoteurs() {
+            AlertDialog.Builder(this@MainActivity).setTitle("Couper tous les moteurs ?")
+                .setMessage("S'il est debout, il tombera.")
+                .setPositiveButton("Couper") { _, _ -> robot.urgence() }
+                .setNegativeButton("Annuler", null).show()
+        }
+        override fun geste(o: Ordre) = touche(o)
+        override fun relier() = proposeRobot()
+        override fun chercher() = cherche()
+        override fun souvenirs() = montreMemoire()
+        override fun bilan() {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("bilan", bilan))
+            message = "Bilan copié. Collez-le où vous voulez."; montre()
+        }
+        override fun jauges() = jauges
+        override val voix get() = Choix.presentes(assets)
+        override var voixChoisie get() = choix; set(v) { if (v != choix) changeVoix(v) }
+        override var caractere get() = this@MainActivity.caractere; set(v) = change(v)
+        override var curiosite get() = if (explore) 2 else if (curieux) 1 else 0
+            set(v) {
+                curieux = v > 0; explore = v == 2
                 reglages.edit().putBoolean("curieux", curieux).putBoolean("explore", explore).apply()
                 dernierUsage = SystemClock.elapsedRealtime()
+            }
+        override var microDuRobot get() = microRobot
+            set(v) {
+                microRobot = v
+                reglages.edit().putBoolean("micro_robot", v).apply()
+                message = if (v) "Dites son nom pour lui parler, sans toucher le téléphone." else ""
+                dernierUsage = SystemClock.elapsedRealtime()
+                if (v) veille()
                 montre()
             }
-            .show()
+        override var sonDuRobot get() = sonRobot; set(v) { sonRobot = v; reglages.edit().putBoolean("son_robot", v).apply() }
+        override fun reglage(nom: String, defaut: Int) = reglages.getInt(nom, defaut)
+        override fun regle(nom: String, valeur: Int) { reglages.edit().putInt(nom, valeur).apply() }
+        override fun rafraichis() = montre()
     }
+
+    private fun faisTaire() { voix?.tais() }
+    /** Coupé par le bouton Stop : la réponse en cours ne finira pas, on peut reparler tout de suite. */
+    private fun finis() { phase = Phase.PRET; pretA = SystemClock.elapsedRealtime(); dernierUsage = pretA; robot.humeur(null); montre() }
 
     private fun proposeRobot() {
         val champ = EditText(this).apply {
@@ -1114,12 +1128,8 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------ l'écran
 
-    private fun ecris(ligne: String) {
-        dialogue.append("$ligne\n\n")
-        defile.post { defile.fullScroll(View.FOCUS_DOWN) }
-    }
+    private fun ecris(ligne: String) = ecranVu.ecris(ligne)
 
-    /** Ce qu'il a vu, dans la conversation. L'image n'est gardée nulle part ailleurs. */
     /** Un objet seul, avec un peu de ce qui l'entoure. */
     private fun decoupe(jpeg: ByteArray, b: FloatArray): ByteArray {
         val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return jpeg
@@ -1143,211 +1153,59 @@ class MainActivity : Activity() {
     private fun montreImage(jpeg: ByteArray) {
         val photo = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return
         val large = (200 * resources.displayMetrics.density).toInt()
-        val petite = Bitmap.createScaledBitmap(photo, large, large * photo.height / photo.width, true)
-        dialogue.append(SpannableString(" ").apply { setSpan(ImageSpan(this@MainActivity, petite), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) })
-        ecris("")
+        ecranVu.image(Bitmap.createScaledBitmap(photo, large, large * photo.height / photo.width, true))
     }
 
     private fun montre() {
         val e = robot.etat
-        // Relié et maître du robot, l'écran reste allumé cinq minutes après le dernier geste : l'éteindre rendrait la main
-        val pilote = (e.autonome || ((curieux || microRobot) && e.relie && phase == Phase.PRET)) && SystemClock.elapsedRealtime() - maxOf(dernierGeste, dernierUsage) < (if (explore) EXPLORE_MS else if (curieux || microRobot) CURIEUX_MS else PILOTE_MS)
+        val maintenant = SystemClock.elapsedRealtime()
+        // Quand le robot obéit au téléphone, l'écran reste allumé cinq minutes après le dernier geste : l'éteindre couperait le lien
+        val pilote = (e.relie || ecranVu.oeilSeul) && maintenant - maxOf(dernierGeste, dernierUsage, dernierToucher) < (if (explore) EXPLORE_MS else if (curieux || microRobot) CURIEUX_MS else PILOTE_MS)
         val occupe = pilote || phase == Phase.ECOUTE || phase == Phase.REPOND || phase == Phase.REVEIL
-        // Écran éteint, le lien se coupe et l'œil s'arrête : pendant la sieste, il reste allumé mais presque noir
-        val sieste = phase == Phase.DORT && (e.autonome || (microRobot && e.relie)) && arret == null && SystemClock.elapsedRealtime() < finSieste
-        window.attributes = window.attributes.apply { screenBrightness = if (sieste) 0.01f else if (pilote && SystemClock.elapsedRealtime() - dernierToucher > SOMNOLE_MS) 0.05f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+        // Pendant la sieste, il reste allumé mais presque noir : son nom peut encore le réveiller
+        val sieste = phase == Phase.DORT && (e.autonome || (microRobot && e.relie)) && arret == null && maintenant < finSieste
+        window.attributes = window.attributes.apply { screenBrightness = if (sieste) 0.01f else if (pilote && !ecranVu.oeilSeul && maintenant - dernierToucher > SOMNOLE_MS) 0.05f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
         if (occupe || sieste) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val bloque = arret.takeIf { modele.present() }
-        val finie = bloque != null && bloque.startsWith("Séance finie")
-        bouton.text = when {
-            finie -> "Séance finie\nToucher pour\ncontinuer"
-            bloque != null -> "En pause\n" + when {
-                "ébranchez le" in bloque -> "débranchez-moi"
-                "chaud" in bloque -> "j'ai chaud"
-                else -> "batterie basse"
-            }
-            phase == Phase.ABSENT -> "Télécharger\nle modèle"
-            phase == Phase.TELECHARGE -> "Téléchargement"
-            phase == Phase.VERIFIE -> "Vérification"
-            phase == Phase.DORT -> "Réveiller"
-            phase == Phase.REVEIL -> "Je me réveille"
-            phase == Phase.ECOUTE -> "J'écoute"
-            phase == Phase.REPOND -> "Je réponds"
-            else -> "Toucher\net parler"
-        }
-        bouton.isEnabled = (bloque == null || finie) && phase !in listOf(Phase.TELECHARGE, Phase.VERIFIE, Phase.REVEIL)
-        bouton.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(when {
-                !bouton.isEnabled -> 0xFF333333.toInt()
-                phase == Phase.ECOUTE -> 0xFF66BB6A.toInt()
-                else -> 0xFFFFB74D.toInt()
-            })
-        }
-        bouton.setTextColor(if (bouton.isEnabled) Color.BLACK else Color.LTGRAY)
-        if (phase != Phase.ECOUTE) info.text = bloque ?: message.ifEmpty {
-            when (phase) {
-                Phase.ABSENT -> "2,5 Go à télécharger une fois, en Wi-Fi. Ensuite, plus besoin d'internet."
-                Phase.PRET -> "Touchez le bouton et parlez : je réponds au silence. Ou gardez-le appuyé en parlant."
-                Phase.REPOND -> "Appuyez pour me couper."
-                Phase.DORT -> "Je dors : rien ne tourne, rien n'est en mémoire."
-                else -> ""
-            }
-        }
-        robotBouton.text = when {
-            robot.adresse == null -> "Relier un robot"
-            !e.relie -> "Je cherche ${robot.adresse}…"
-            !e.arme -> "Relié · arrêt d'urgence"
-            !e.debout -> "Relié · couché"
-            !e.autonome -> "Relié · donnez-moi la main (K, ou L1+B)"
-            else -> "Relié · prêt à bouger"
-        }
-        robotBouton.setTextColor(if (e.relie && e.arme && e.autonome) 0xFF66BB6A.toInt() else Color.WHITE)
-        telecommande.visibility = if (e.relie) View.VISIBLE else View.GONE
-        urgence.text = if (e.arme) "Urgence" else "Réarmer"
-        val taille = ((if (e.relie) 120 else 190) * resources.displayMetrics.density).toInt()
-        if (bouton.layoutParams.width != taille) {
-            bouton.layoutParams = bouton.layoutParams.apply { width = taille; height = taille }
-            bouton.textSize = if (e.relie) 14f else 20f
-        }
-        sonBouton.visibility = if (robot.adresse != null) View.VISIBLE else View.GONE
-        sonBouton.text = if (sonRobot) "Son : robot" else "Son : téléphone"
-        voixBouton.text = "Voix : ${choix.nom}"
-        voixBouton.isEnabled = phase == Phase.PRET || phase == Phase.DORT
-        secondaire.visibility = if (phase == Phase.TELECHARGE) View.VISIBLE else View.GONE
-        secondaire.text = "Annuler"
-    }
-
-    private fun petit(texte: String, action: () -> Unit) = Button(this).apply {
-        text = texte
-        textSize = 12f
-        isAllCaps = false
-        maxLines = 2
-        setPadding(0, 0, 0, 0)
-        minWidth = 0; minimumWidth = 0
-        setOnClickListener { action() }
-    }
-
-    private fun dessine() {
-        val d = resources.displayMetrics.density
-        fun texte(taille: Float, couleur: Int) = TextView(this).apply {
-            textSize = taille; setTextColor(couleur); gravity = Gravity.CENTER
-        }
-        jauges = texte(14f, Color.GRAY)
-        info = texte(17f, Color.WHITE).apply { minLines = 2 }
-        dialogue = texte(17f, Color.LTGRAY).apply { gravity = Gravity.START; setTextIsSelectable(true) }
-        defile = ScrollView(this).apply { addView(dialogue) }
-        bouton = Button(this).apply {
-            textSize = 20f
-            isAllCaps = false
-            stateListAnimator = null
-            setOnTouchListener { _, geste ->
-                if (phase == Phase.PRET || phase == Phase.REPOND || phase == Phase.ECOUTE) {
-                    if (isEnabled && geste.action == MotionEvent.ACTION_DOWN) {
-                        // Un second appui pendant l'écoute libre la termine
-                        if (phase == Phase.ECOUTE) appuye = Appui.FINI else appui()
-                    }
-                    if (geste.action == MotionEvent.ACTION_UP || geste.action == MotionEvent.ACTION_CANCEL) relache()
-                    true
-                } else false
-            }
-            setOnClickListener {
-                if (arret?.startsWith("Séance finie") == true) { gardien.limites.nouvelleSeance(); surveille() }
-                if (phase == Phase.DORT && arret == null) reveille()
-                if (phase == Phase.ABSENT) {
-                    if (modele.place()) { message = ""; modele.demande(); phase = Phase.TELECHARGE }
-                    else message = "Il faut 3,5 Go libres sur le téléphone."
+        val finie = bloque?.startsWith(FINIE) == true
+        ecranVu.montre(Ecran.Vue(
+            parler = when {
+                finie -> "Continuer"
+                bloque != null -> "En pause"
+                phase == Phase.ABSENT -> "Télécharger le modèle"
+                phase == Phase.TELECHARGE -> "Annuler"
+                phase == Phase.VERIFIE -> "Vérification"
+                phase == Phase.DORT -> "Réveiller"
+                phase == Phase.REVEIL -> "Il se réveille…"
+                phase == Phase.ECOUTE -> "J'écoute"
+                phase == Phase.REPOND -> "Le couper"
+                else -> "Parler"
+            },
+            parlerActif = (bloque == null || finie) && phase !in listOf(Phase.VERIFIE, Phase.REVEIL),
+            ecoute = phase == Phase.ECOUTE,
+            // Ces moments-là réagissent à l'appui ; les autres, au toucher
+            parlerDirect = bloque == null && phase in listOf(Phase.PRET, Phase.REPOND, Phase.ECOUTE),
+            info = bloque ?: message.ifEmpty {
+                when (phase) {
+                    Phase.ABSENT -> "2,5 Go à télécharger une fois, en Wi-Fi. Ensuite, il parle sans internet. L'œil et les manettes marchent déjà."
+                    Phase.DORT -> "Il dort. On peut le conduire sans le réveiller."
+                    Phase.PRET -> if (e.relie && e.debout && !e.autonome) "Pour qu'il bouge seul, donnez-lui la main : touche K, ou L1+B sur la manette." else ""
+                    else -> ""
                 }
-                montre()
-            }
-        }
-        secondaire = Button(this).apply {
-            isAllCaps = false
-            setOnClickListener {
-                if (phase == Phase.TELECHARGE) { modele.abandonne(); phase = Phase.ABSENT; message = "" }
-                surveille(); montre()
-            }
-        }
-        voixBouton = Button(this).apply {
-            isAllCaps = false
-            setOnClickListener { proposeVoix() }
-        }
-        bilanBouton = Button(this).apply {
-            text = "Plus"
-            isAllCaps = false
-            setOnClickListener {
-                AlertDialog.Builder(context).setItems(arrayOf("Ce qu'il retient",
-                    "Curiosité : " + if (explore) "il joue" else if (curieux) "il regarde" else "éteinte",
-                    "Micro du robot : " + if (microRobot) "allumé" else "éteint",
-                    "Caractère : ${caractere.nom}",
-                    "Copier le bilan")) { _, i ->
-                    if (i == 0) montreMemoire()
-                    else if (i == 1) {
-                        proposeCuriosite()
-                    } else if (i == 2) {
-                        microRobot = !microRobot
-                        reglages.edit().putBoolean("micro_robot", microRobot).apply()
-                        message = if (microRobot) "Dites son nom pour lui parler, sans toucher le téléphone." else ""
-                        dernierUsage = SystemClock.elapsedRealtime()
-                        if (microRobot) veille()
-                        montre()
-                    } else if (i == 3) {
-                        proposeCaractere()
-                    } else getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("bilan", bilan))
-                }.show()
-            }
-        }
-        robotBouton = Button(this).apply { isAllCaps = false; setOnClickListener { proposeRobot() } }
-        sonBouton = Button(this).apply {
-            isAllCaps = false
-            setOnClickListener { sonRobot = !sonRobot; reglages.edit().putBoolean("son_robot", sonRobot).apply(); montre() }
-        }
-        urgence = petit("Urgence") {
-            if (!robot.etat.arme) robot.rearme()
-            else AlertDialog.Builder(this).setTitle("Couper tous les moteurs ?")
-                .setMessage("S'il est debout, il tombera.")
-                .setPositiveButton("Couper") { _, _ -> robot.urgence() }
-                .setNegativeButton("Annuler", null).show()
-        }
-        telecommande = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            for (ligne in listOf(
-                listOf(Ordre.LEVE, Ordre.COUCHE, Ordre.STOP),
-                listOf(Ordre.SALUE, Ordre.DANSE, Ordre.BALANCE, Ordre.RIT),
-                listOf(Ordre.TAPE, Ordre.FORT, Ordre.DEFEND, Ordre.HAUT),
-                listOf(Ordre.GAUCHE, Ordre.AVANCE, Ordre.RECULE, Ordre.DROITE),
-            )) addView(LinearLayout(context).apply {
-                val largeur = LinearLayout.LayoutParams(0, (46 * d).toInt(), 1f)
-                ligne.forEach { o -> addView(petit(o.bouton) { touche(o) }, largeur) }
-                if (Ordre.STOP in ligne) addView(urgence, largeur)
-            })
-        }
-        val marge = (16 * d).toInt()
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setOnApplyWindowInsetsListener { v, i ->
-                val b = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                v.setPadding(marge + b.left, marge + b.top, marge + b.right, marge + b.bottom)
-                WindowInsets.CONSUMED
-            }
-            val large = LinearLayout.LayoutParams.MATCH_PARENT
-            val juste = LinearLayout.LayoutParams.WRAP_CONTENT
-            addView(jauges, LinearLayout.LayoutParams(large, juste))
-            addView(robotBouton, LinearLayout.LayoutParams(juste, juste))
-            addView(defile, LinearLayout.LayoutParams(large, 0, 1f))
-            addView(info, LinearLayout.LayoutParams(large, juste))
-            addView(telecommande, LinearLayout.LayoutParams(large, juste))
-            addView(bouton, LinearLayout.LayoutParams((190 * d).toInt(), (190 * d).toInt()).apply { setMargins(0, marge / 2, 0, marge / 2) })
-            addView(secondaire, LinearLayout.LayoutParams(juste, juste))
-            addView(LinearLayout(context).apply { addView(voixBouton); addView(sonBouton); addView(bilanBouton) },
-                LinearLayout.LayoutParams(juste, juste))
-        })
+            },
+            robot = when {
+                robot.adresse == null -> "Relier un robot"
+                !e.relie -> "Je cherche ${robot.adresse}…"
+                else -> memoire.nom.ifEmpty { "Rocky" } + if (e.debout) "" else " (couché)"
+            },
+            alerte = if (e.relie && !e.arme) "Arrêt d'urgence : moteurs coupés" else "",
+            relie = e.relie, autonome = e.autonome, arme = e.arme, debout = e.debout))
     }
 
     // Partagés par tout le processus : deux écrans successifs ne chargent jamais deux modèles.
     private companion object {
+        const val FINIE = "Séance finie"
         const val VEILLE_MS = 120_000L
         const val CALME = 5
         const val EXPLORE_MAX = 37.0f          // au-dessus, il se contente de regarder

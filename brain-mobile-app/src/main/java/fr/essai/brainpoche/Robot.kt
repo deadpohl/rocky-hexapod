@@ -5,6 +5,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -73,6 +74,7 @@ class Robot(private val change: () -> Unit) {
     private var poumons: ScheduledFuture<*>? = null
     private var battement: ScheduledFuture<*>? = null
     private var visage: ScheduledFuture<*>? = null
+    @Volatile private var vire = 0f            // le stick de rotation du moment, que l'œil suit
     private var essais = 0
 
     // ------------------------------------------------------------ le lien
@@ -98,6 +100,7 @@ class Robot(private val change: () -> Unit) {
             it.close(1000, null)
         }
         prise = null
+        fermeOeil()
         adresse = null
         montre(Etat())
     }
@@ -130,6 +133,7 @@ class Robot(private val change: () -> Unit) {
             if (!vie) { marche = j.optBoolean("walking"); return }
             dernierSigne = maintenant()
             essais = 0
+            if (!etat.relie) ouvreOeil()
             val n = j.optInt("halt_seq")
             if (arrets != -1 && n != arrets) geste++   // STOP à la manette
             arrets = n
@@ -144,6 +148,7 @@ class Robot(private val change: () -> Unit) {
     private fun perdu(p: WebSocket) {
         if (p !== prise) return
         prise = null
+        fermeOeil()
         geste++
         montre(Etat())
     }
@@ -154,6 +159,7 @@ class Robot(private val change: () -> Unit) {
     @Synchronized private fun bat() {
         val a = adresse ?: return
         val p = prise
+        if (vu != null && oeil == null) { vu = null; ouvreOeil() }     // ce lien-là s'est tu : on le rouvre
         val silence = maintenant() - dernierSigne
         if (p == null) {
             if (silence > minOf(20_000L, 2000L * (essais + 1))) { essais++; ouvre(a) }
@@ -170,6 +176,18 @@ class Robot(private val change: () -> Unit) {
         champs.forEach { (n, v) -> j.put(n, v) }
         return prise?.send(j.toString()) ?: false
     }
+
+    // ------------------------------------------------------------ les manettes de l'écran
+
+    /** Conduit par la personne, comme avec la manette du robot : sans lui avoir donné la main. De -1 à 1, à répéter ; tout à zéro l'arrête. */
+    fun conduis(cote: Float, avant: Float, tourne: Float) {
+        if (!enMarche) { geste++; if (nezLeve) pose() }
+        vire = tourne
+        enMarche = cote != 0f || avant != 0f || tourne != 0f
+        repeat(if (enMarche) 1 else 3) { envoie("sticks", "lx" to centieme(cote), "ly" to centieme(-avant), "rx" to centieme(tourne), "ry" to 0) }
+    }
+
+    private fun centieme(v: Float) = Math.round(v * 100) / 100.0
 
     // ------------------------------------------------------------ les gestes
 
@@ -264,11 +282,13 @@ class Robot(private val change: () -> Unit) {
         immobile(g)
         val fin = maintenant() + duree
         enMarche = true
+        vire = rx.toFloat()
         while (maintenant() < fin && va(g)) {
             envoie("rocky_sticks", "lx" to lx, "ly" to ly, "rx" to rx, "ry" to 0.0)
             Thread.sleep(100)
         }
         enMarche = false
+        vire = 0f
         prise?.let { freine(it) }
     }
 
@@ -419,25 +439,67 @@ class Robot(private val change: () -> Unit) {
 
     // ------------------------------------------------------------ l'œil
 
-    /** standby, listening, thinking, speaking, somnole (yeux mi-clos) ou dort ; null rend l'œil à sa vie normale et n'envoie plus rien. */
+    /** listening, thinking, speaking, somnole (yeux mi-clos) ou dort ; null rend l'œil à sa vie normale et n'envoie plus rien. */
     @Synchronized fun humeur(nouvelle: String?, son: () -> Float = { 0f }) {
         niveau = son
         if (nouvelle == null) expression = null
         if (humeur == nouvelle) return
         humeur = nouvelle
+        envoieVisage()
+    }
+
+    /** Une expression à essayer, à la place de celle du moment ; null : fini. */
+    var forcee: String? = null
+        @Synchronized set(v) { if (field != v) { field = v; envoieVisage(); oeilChange?.invoke() } }
+
+    /** Ce que l'œil montre en ce moment, d'après nos ordres. */
+    fun mine(): Mine {
+        val h = humeur; val f = forcee
+        val yeux = h?.let { Souffle.yeux(it, maintenant()) }
+        val e = etat
+        return when {
+            f != null -> Mine("standby", f)
+            yeux != null -> Mine("standby", yeux, bas = true, couche = e.relie && !e.debout)
+            else -> Mine(h, expression, tourne = vire, marche = enMarche, couche = e.relie && !e.debout)
+        }
+    }
+    fun niveau() = if (humeur == "speaking") niveau.invoke().coerceIn(0f, 1f) else 0f
+
+    private fun envoieVisage() {
         visage?.cancel(false)
         visage = null
-        if (nouvelle == null) envoie("rocky_face", "state" to "standby")
-        else if (adresse != null) visage = rythme.scheduleWithFixedDelay({
+        if (humeur == null && forcee == null) envoie("rocky_face", "state" to "standby")
+        else if (adresse != null) visage = rythme.scheduleWithFixedDelay({ runCatching {
             // L'œil oublie après 1,5 s ; pendant la parole, il suit le volume
-            val yeux = Souffle.yeux(nouvelle, maintenant())
-            runCatching { if (yeux != null) envoie("rocky_face", "state" to "standby", "look" to org.json.JSONArray(listOf(0.5, 0.75)), "expr" to yeux)
-                else envoie("rocky_face", "state" to nouvelle, "level" to (niveau() * 100).toInt() / 100.0, "look" to "ahead", *(expression?.let { arrayOf<Pair<String, Any>>("expr" to it) } ?: emptyArray())) }
-        }, 0, if (nouvelle == "speaking") 100 else 500, TimeUnit.MILLISECONDS)
+            val m = mine()
+            envoie("rocky_face", "state" to m.etat!!, "level" to centieme(niveau()), "look" to if (m.bas) JSONArray(listOf(0.5, 0.75)) else "ahead", *(m.expr?.let { arrayOf<Pair<String, Any>>("expr" to it) } ?: emptyArray()))
+        } }, 0, if (humeur == "speaking") 100 else 500, TimeUnit.MILLISECONDS)
     }
+
+    /** Ce que montre l'œil du robot simulé : un dessin, ou l'image elle-même (JPEG) pour ses autres apparences. */
+    class Oeil(val dessin: Dessin?, val image: ByteArray?)
+    @Volatile private var vu: Oeil? = null
+    @Volatile private var vuA = 0L
+    /** Null sans nouvelles : pas de robot, un vrai robot (il n'envoie pas son œil) ou un simulateur plus ancien. */
+    val oeil get() = vu?.takeIf { maintenant() - vuA < OEIL_MS }
+    /** Appelé, depuis n'importe quel fil, à chaque nouveau dessin. */
+    @Volatile var oeilChange: (() -> Unit)? = null
+    private var priseOeil: WebSocket? = null
+
+    @Synchronized private fun ouvreOeil() {
+        val a = adresse ?: return
+        priseOeil?.cancel()
+        priseOeil = client.newWebSocket(Request.Builder().url("http://${a.hote}:${a.port}/sim/eye").build(), object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) { if (webSocket === priseOeil) { vuA = maintenant(); Dessin.lis(text)?.let { montreOeil(Oeil(it, null)) } } }
+            override fun onMessage(webSocket: WebSocket, bytes: okio.ByteString) { if (webSocket === priseOeil) { vuA = maintenant(); montreOeil(Oeil(null, bytes.toByteArray())) } }
+        })
+    }
+    private fun montreOeil(o: Oeil) { vu = o; oeilChange?.invoke() }
+    @Synchronized private fun fermeOeil() { priseOeil?.cancel(); priseOeil = null; vu = null; oeilChange?.invoke() }
 
     companion object {
         const val PORT_CAMERA = 8080
+        private const val OEIL_MS = 3000L          // il donne signe de vie chaque seconde
         private const val SOUFFLE_MS = 200L
         private const val IMAGE_MAX = 2_000_000
 

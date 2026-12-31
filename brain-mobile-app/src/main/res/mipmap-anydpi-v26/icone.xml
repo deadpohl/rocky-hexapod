@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rocky : image tirée des modèles 3D de DeadPohl (https://www.instagram.com/_deadpohl_), CC BY-NC-SA 4.0. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/icone_fond" />
+    <foreground android:drawable="@drawable/icone_rocky" />
+    <monochrome android:drawable="@drawable/icone_yeux" />
+</adaptive-icon>

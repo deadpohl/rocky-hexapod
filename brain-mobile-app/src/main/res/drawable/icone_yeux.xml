@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pour les icônes d'une seule couleur : l'œil rond et ses deux yeux. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="240" android:viewportHeight="240">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:pathData="M120,62a58,58 0,1 0,0.1 0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M95,99h8a9,9 0,0 1,9 9v24a9,9 0,0 1,-9 9h-8a9,9 0,0 1,-9 -9v-24a9,9 0,0 1,9 -9z M137,99h8a9,9 0,0 1,9 9v24a9,9 0,0 1,-9 9h-8a9,9 0,0 1,-9 -9v-24a9,9 0,0 1,9 -9z" />
+</vector>

@@ -1,8 +1,11 @@
-# Brain de poche
+# Rocky's brain
+
+(Appelée « Brain de poche » jusqu'à la 2.2.)
 
 App Android d'essai : on parle au téléphone en français, il répond, sans internet, et il fait bouger le robot ou le
 simulateur étendu par le Wi-Fi. Prévue pour un Pixel 8.
-Code écrit de zéro, sans rien reprendre du code de Rocky.
+Code écrit de zéro, sauf l'œil (`Oeil.kt`), qui reprend les formes et les réglages de `robot/display/` (PolyForm Noncommercial 1.0.0), et l'icône,
+tirée des modèles 3D (CC BY-NC-SA 4.0).
 
 **État : expérimental.** Essayée sur un Pixel 8 le 27 décembre 2026, reliée au simulateur étendu, avec la 0.4.x : 44 échanges,
 premier son en 1,9 s en moyenne (2,3 au plus), 18,5 jetons/s, 32 J par échange, soit 2,2 % de batterie en tout.
@@ -18,29 +21,40 @@ La batterie est passée de 31,8 à 35,1 °C. Mémoire : 2,1 Go. Pas encore essay
 Le premier réveil est plus long : un fichier de travail (0,8 Go) est préparé, une seule fois.
 Permissions : le micro (au premier appui) et internet (pour ce téléchargement). Désinstaller l'app efface tout.
 
-Le bouton « Voix » change la voix. Les nombres sont écrits en lettres avant d'être lus (`Lettres.kt`).
+« Options », puis « Voix » change la voix. Les nombres sont écrits en lettres avant d'être lus (`Lettres.kt`).
 
 ## Le relier au robot ou au simulateur
 
 1. Sur l'ordinateur : `python sim/extended/run.py --lan` (ou `Simulator.command --lan`), sur le même Wi-Fi que le téléphone.
    Il n'y a pas de mot de passe : seulement sur un réseau de confiance.
 2. Dans l'app : « Relier un robot », puis « Chercher », ou tapez l'adresse affichée par le simulateur.
-3. « Debout », puis donnez la main au téléphone : touche K dans la page `/sim`, ou L1+B sur la manette. Le robot refuse
-   sinon les gestes ; seuls Debout, Couché, Stop et Urgence marchent sans cela.
+3. « Se lever ». Téléphone couché, les manettes le conduisent tout de suite, comme celle du robot.
+4. Pour qu'il bouge de lui-même, donnez-lui la main : touche K dans la page `/sim`, ou L1+B sur la manette. Le robot refuse
+   sinon les gestes et les déplacements demandés à la voix.
 
-Les gestes se lancent par les boutons, même sans réveiller le modèle, ou à la voix : « danse », « tourne à gauche », « dis
+## L'écran
+
+- **Son œil** est le même que sur le robot (`Oeil.kt`, `VueOeil.kt`). Relié au simulateur étendu, l'app dessine exactement ce que montre l'écran rond simulé :
+  il envoie chaque nouveau dessin sur `/sim/eye` (branche `full-test`), et rien quand l'œil ne bouge pas. Un vrai robot n'envoie pas son œil : l'app l'anime alors elle-même, avec les
+  mêmes formes et d'après les mêmes ordres ; seuls les coups d'œil au hasard ne tombent pas au même moment.
+- **Couché** : une manette (marcher et tourner) ou deux (marcher dans toutes les directions, tourner), au choix dans les options.
+- **« Œil »** cache tout le reste : toucher l'écran lui parle.
+- **L'effet hologramme** suit l'inclinaison du téléphone, comme si l'œil était au fond d'un tube. Il s'éteint dans les options.
+- **« Options »** réunit le caractère, la voix, les manettes, les expressions à essayer, la curiosité, le micro et le son du robot, ce qu'il retient et le bilan.
+
+Les gestes se lancent par le bouton « Gestes », même sans réveiller le modèle, ou à la voix : « danse », « tourne à gauche », « dis
 bonjour », « tape du pied », « montre tes muscles », « lève-toi », « stop »... Ils sont reconnus par le code (`Ordres.kt`).
-« Stop » arrête la marche et la danse ; une emote commencée va jusqu'au bout. « Urgence » coupe les moteurs : il tombe.
+« Stop » arrête la marche et la danse ; une emote commencée va jusqu'au bout. « Couper les moteurs » (dans « Gestes ») les coupe : il tombe.
 
 Dit autrement, un déplacement est traduit en ordre par le modèle (`Plans.CONSIGNE`). « Va vers elle », « oui » ou « recommence »
 reprennent le dernier objet. S'il prétend bouger sans le faire, l'app remplace sa phrase. Le bilan note ses réponses et ses trajets.
 
 Les ordres s'enchaînent : « tourne à gauche, avance et décris ce que tu vois ». Pour « va vers la balle jaune », « viens vers moi »
 ou « cherche la porte » (sans avancer), il prend une image, demande au modèle où est l'objet, tourne ou avance un peu, et
-recommence jusqu'à 35 cm (`Pilote.kt`, deux minutes au plus). Toucher le gros bouton l'arrête. **Il ne voit ni les marches ni les
+recommence jusqu'à 35 cm (`Pilote.kt`, deux minutes au plus). « Stop » ou le gros bouton l'arrête. **Il ne voit ni les marches ni les
 petits obstacles : à n'essayer qu'au sol, sous surveillance.** Réglé dans le simulateur ; un vrai robot demandera un réglage.
 
-Le bouton « Son » choisit où sort la voix : le robot (port 8091) ou le téléphone. Si le robot ne la prend pas, elle sort du
+« Options », « Sa voix sort » choisit où sort la voix : le robot (port 8091) ou le téléphone. Si le robot ne la prend pas, elle sort du
 téléphone. L'œil montre s'il écoute, réfléchit ou parle. Le micro est encore celui du téléphone : le protocole actuel
 ([docs/protocol.md](https://github.com/fbizot/macrocky/blob/full-test/docs/protocol.md)) n'a pas de micro côté robot.
 
@@ -52,7 +66,7 @@ Dans le simulateur, la page `/sim` doit être ouverte : c'est elle qui filme, da
 L'image compte pour 70 jetons, le plus petit budget du modèle. Sur le Pixel 8, il commence à répondre en 2,1 s en
 moyenne (six images), pour environ 50 J par échange.
 
-« Plus », puis « Curiosité » (éteinte au départ) : il regarde de lui-même après un déplacement, puis toutes les vingt secondes.
+« Options », puis « Curiosité » (éteinte au départ) : il regarde de lui-même après un déplacement, puis toutes les vingt secondes.
 L'image est d'abord comparée aux six dernières, sans le modèle, qui ne sert que si elle est nouvelle. Quand rien n'a changé et
 qu'il a la main, il tourne la tête d'un côté puis de l'autre, sans quitter sa place. Il s'en souvient pour la question suivante et
 en parle au plus une fois par minute. 
@@ -78,7 +92,7 @@ Sans qu'on lui parle, il s'endort en le disant : après dix minutes, ou un quart
 
 ## Lui parler sans toucher le téléphone
 
-« Plus », puis « Micro du robot » (éteint au départ) : l'app écoute par le micro du robot (port 8092, voir docs/protocol.md). Le micro du
+« Options », puis « Micro du robot » (éteint au départ) : l'app écoute par le micro du robot (port 8092, voir docs/protocol.md). Le micro du
 téléphone, lui, ne s'ouvre toujours que pendant l'appui. Pour l'essayer : `python sim/extended/run.py --lan --mic`, sur la branche `full-test`.
 - Le robot n'envoie le son que s'il y a quelque chose à entendre ; dans le silence, le téléphone ne calcule rien.
 - Il répond si la phrase contient son nom (« Rocky » ou « robot » s'il n'en a pas), ou dans les trente secondes après sa dernière réponse. Une phrase sans
@@ -108,7 +122,7 @@ le robot s'arrête de lui-même à 25 cm. Pour l'essayer : `python sim/extended/
 ## Ce qu'il retient
 
 Son nom (« tu t'appelles... »), les prénoms (« je m'appelle... ») et quelques faits (« mon chat s'appelle... », « j'aime... »,
-« retiens que... »), repérés par le code (`Memoire.kt`). « Plus », puis « Ce qu'il retient » les montre, les corrige ou les efface.
+« retiens que... »), repérés par le code (`Memoire.kt`). « Options », puis « Ce qu'il retient » les montre, les corrige ou les efface.
 Pour « le chat noir s'appelle... » ou « non, c'est... », le modèle remplit un carnet (« chat noir : Moustache ») : l'app refuse un nom
 qui n'est pas dans la phrase, et remet les lignes utiles à côté de la question. Tout reste dans un fichier privé de l'app, sur le téléphone : 5 prénoms et 16 faits au plus, les plus récents.
 
@@ -119,7 +133,7 @@ qui n'est pas dans la phrase, et remet les lignes utiles à côté de la questio
 « Tu me vois ? » reçoit une réponse tirée des visages trouvés dans l'image, pas du modèle, qui dit oui trop facilement. Il voit un
 visage à partir de 11 points de large et ne l'apprend qu'à partir de 28, soit environ un mètre avec la caméra du robot.
 Il ne garde que des empreintes de 128 nombres (`Empreintes.kt`), jamais de photo, dans un fichier privé du téléphone, exclu des
-sauvegardes : 8 personnes au plus. « Oublie mon visage », ou « Plus » puis « Ce qu'il retient », les efface.
+sauvegardes : 8 personnes au plus. « Oublie mon visage », ou « Options » puis « Ce qu'il retient », les efface.
 Modèles d'[OpenCV Zoo](https://github.com/opencv/opencv_zoo), à placer dans `src/main/assets/visages` sous les noms `detecte.onnx` et
 `reconnait.onnx` : YuNet (`face_detection_yunet_2023mar.onnx`, licence MIT) et SFace
 (`face_recognition_sface_2021dec_int8.onnx`, Apache 2.0). Sur 400 paires de photos publiques (LFW) : 91 à 96 % de reconnus,
@@ -127,7 +141,7 @@ personne pris pour un autre. Ce sont des adultes : les enfants et les frères et
 
 ## Son caractère
 
-Trois au choix, dans « Plus », « Caractère » :
+Trois au choix, dans « Options », « Caractère » :
 - **Le paysan bourru** : `caractere-paysan.txt`, écrit comme celui de Rocky. Il s'emporte pour un rien, défend ses choux et déteste Bobby, l'aspirateur.
   Les fleurs l'apaisent : sa voix se calme aussitôt, comme pour consoler. Dans l'esprit des paysans de comédie comme Guethenoc, dans « Kaamelott » ;
   aucune réplique n'est reprise, et ses voix n'imitent aucun acteur. Pas de gros mots : l'app s'adresse aussi au jeune public. Le reste est dans
@@ -149,11 +163,12 @@ le caractère : en parler à un adulte de confiance, et le 3114 ou le 119. **Ce 
 - Quitter l'app, ou deux minutes sans parler, retire le modèle de la mémoire.
 - Arrêt à 38 °C de batterie (reprise à 36 °C), ou si Android signale une chauffe.
 - Arrêt sous 10 % de batterie, ou si le téléphone est branché.
+- L'œil ne se redessine que s'il bouge, sur fond noir, qui ne consomme presque rien sur un écran OLED.
 - Une séance : 5 points de batterie ou 15 minutes de travail au plus, puis il faut toucher le bouton pour continuer.
 
 Le gros bouton dit pourquoi l'app est en pause. Les gestes du robot restent utilisables.
 
-« Plus », puis « Copier le bilan » donne la vitesse, la mémoire, l'énergie et la température de chaque échange, avec vos questions.
+« Options », puis « Copier le bilan » donne la vitesse, la mémoire, l'énergie et la température de chaque échange, avec vos questions.
 
 ## Ce qu'il y a dedans
 

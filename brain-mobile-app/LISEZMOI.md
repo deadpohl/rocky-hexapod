@@ -1,5 +1,7 @@
 # Rocky's brain
 
+Short guide in English: [README.md](README.md).
+
 (Appelée « Brain de poche » jusqu'à la 2.2.)
 
 App Android d'essai : on parle au téléphone en français, il répond, sans internet, et il fait bouger le robot ou le
@@ -7,7 +9,7 @@ simulateur étendu par le Wi-Fi. Prévue pour un Pixel 8.
 Code écrit de zéro, sauf l'œil (`Oeil.kt`), qui reprend les formes et les réglages de `robot/display/` (PolyForm Noncommercial 1.0.0), et l'icône,
 tirée des modèles 3D (CC BY-NC-SA 4.0).
 
-**État : expérimental.** Essayée sur un Pixel 8 le 27 décembre 2026, reliée au simulateur étendu, avec la 0.4.x : 44 échanges,
+**État : expérimental.** La 3.3 marche sur un Pixel 8 (31 décembre 2026). Mesures du 27 décembre, avec la 0.4.x reliée au simulateur étendu : 44 échanges,
 premier son en 1,9 s en moyenne (2,3 au plus), 18,5 jetons/s, 32 J par échange, soit 2,2 % de batterie en tout.
 La batterie est passée de 31,8 à 35,1 °C. Mémoire : 2,1 Go. Pas encore essayée avec un vrai robot.
 
@@ -135,8 +137,7 @@ qui n'est pas dans la phrase, et remet les lignes utiles à côté de la questio
 visage à partir de 11 points de large et ne l'apprend qu'à partir de 28, soit environ un mètre avec la caméra du robot.
 Il ne garde que des empreintes de 128 nombres (`Empreintes.kt`), jamais de photo, dans un fichier privé du téléphone, exclu des
 sauvegardes : 8 personnes au plus. « Oublie mon visage », ou « Options » puis « Ce qu'il retient », les efface.
-Modèles d'[OpenCV Zoo](https://github.com/opencv/opencv_zoo), à placer dans `src/main/assets/visages` sous les noms `detecte.onnx` et
-`reconnait.onnx` : YuNet (`face_detection_yunet_2023mar.onnx`, licence MIT) et SFace
+Modèles d'[OpenCV Zoo](https://github.com/opencv/opencv_zoo), pris par `recupere-modeles.sh` : YuNet (`face_detection_yunet_2023mar.onnx`, licence MIT) et SFace
 (`face_recognition_sface_2021dec_int8.onnx`, Apache 2.0). Sur 400 paires de photos publiques (LFW) : 91 à 96 % de reconnus,
 personne pris pour un autre. Ce sont des adultes : les enfants et les frères et sœurs sont plus difficiles à distinguer.
 
